@@ -15,6 +15,11 @@ PHYSICS_VERSION = "3.1"
 BALANCE_TOLERANCE_KWH = 1e-6
 
 
+def _validate_permissions(neighbor, grid_import, grid_export):
+    if any(type(flag) is not bool for flag in (neighbor, grid_import, grid_export)):
+        raise ValueError("Dispatch permissions must be booleans")
+
+
 def settle_interval(
     gen_kw,
     load_kw,
@@ -34,6 +39,7 @@ def settle_interval(
     line_loss_kwh: float = 0.0,
 ):
     """Settle one interval across N households using unrounded kWh accounting."""
+    _validate_permissions(allow_neighbor_trade, allow_grid_import, allow_grid_export)
     n = len(gen_kw)
     if not (len(load_kw) == len(stored_kwh) == len(capacity_kwh) == n):
         raise ValueError("All household arrays must have the same length")
@@ -260,6 +266,7 @@ class AegisGridPhysics:
             raise ValueError("Invalid noise scale")
         if not math.isfinite(battery_capacity_kwh) or battery_capacity_kwh < 0:
             raise ValueError("Invalid battery capacity")
+        _validate_permissions(allow_neighbor_trade, allow_grid_import, allow_grid_export)
         self.num_nodes = num_nodes
         self.seed = seed
         self.interval_hours = float(interval_hours)
