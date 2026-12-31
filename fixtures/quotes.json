@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "units": {
+    "energy": "Wh",
+    "stable": "micro-USDC",
+    "fee": "bps",
+    "energyScale": 1000,
+    "stableScale": 1000000,
+    "feeDenominator": 10000
+  },
+  "initialReserves": {
+    "energyReserveWh": 5000000,
+    "stableReserveMinor": 421000000
+  },
+  "roundingRule": "floor fee_amount = (amount_in * fee_bps) // 10000; net_in = amount_in - fee_amount; floor amount_out = (reserve_out * net_in) // (reserve_in + net_in); full amount_in credited to input reserve",
+  "legacyDiscrepancy": {
+    "description": "Worked regression fixture at 5,000 kWh / 421 USDC paying 10 USDC at 134 bps.",
+    "legacyUiBugOutput": 0.84,
+    "legacyUiBugCause": "Used swapped reserves (421 * 10) / (5000 + 10), effectively computing USDC for selling 10 kWh while labeling inputs USDC -> kWh.",
+    "legacySolidityRawOutput": 117,
+    "legacySolidityCause": "Used integer k // (y + net_in) on raw unscaled reserves (5000, 421, 10), rounding remaining reserve down and dropping the 134 bps fee to 0.",
+    "targetIntegerOutputWh": 114490,
+    "targetIntegerOutputKwh": 114.49
+  },
+  "cases": [
+    {
+      "name": "buy_10_usdc_10bps",
+      "side": "stable_to_energy",
+      "energyReserveWh": 5000000,
+      "stableReserveMinor": 421000000,
+      "amountIn": 10000000,
+      "feeBps": 10,
+      "expected": {
+        "feeAmount": 10000,
+        "netAmountIn": 9990000,
+        "amountOut": 115895,
+        "newEnergyReserveWh": 4884105,
+        "newStableReserveMinor": 431000000
+      }
+    },
+    {
+      "name": "buy_10_usdc_134bps",
+      "side": "stable_to_energy",
+      "energyReserveWh": 5000000,
+      "stableReserveMinor": 421000000,
+      "amountIn": 10000000,
+      "feeBps": 134,
+      "expected": {
+        "feeAmount": 134000,
+        "netAmountIn": 9866000,
+        "amountOut": 114490,
+        "newEnergyReserveWh": 4885510,
+        "newStableReserveMinor": 431000000
+      }
+    },
+    {
+      "name": "buy_10_usdc_500bps",
+      "side": "stable_to_energy",
+      "energyReserveWh": 5000000,
+      "stableReserveMinor": 421000000,
+      "amountIn": 10000000,
+      "feeBps": 500,
+      "expected": {
+        "feeAmount": 500000,
+        "netAmountIn": 9500000,
+        "amountOut": 110336,
+        "newEnergyReserveWh": 4889664,
+        "newStableReserveMinor": 431000000
+      }
+    },
+    {
+      "name": "sell_10_kwh_10bps",
+      "side": "energy_to_stable",
+      "energyReserveWh": 5000000,
+      "stableReserveMinor": 421000000,
+      "amountIn": 10000,
+      "feeBps": 10,
+      "expected": {
+        "feeAmount": 10,
+        "netAmountIn": 9990,
+        "amountOut": 839480,
+        "newEnergyReserveWh": 5010000,
+        "newStableReserveMinor": 420160520
+      }
+    },
+    {
+      "name": "sell_10_kwh_134bps",
+      "side": "energy_to_stable",
+      "energyReserveWh": 5000000,
+      "stableReserveMinor": 421000000,
+      "amountIn": 10000,
+      "feeBps": 134,
+      "expected": {
+        "feeAmount": 134,
+        "netAmountIn": 9866,
+        "amountOut": 829081,
+        "newEnergyReserveWh": 5010000,
+        "newStableReserveMinor": 420170919
+      }
+    },
+    {
+      "name": "sell_10_kwh_500bps",
+      "side": "energy_to_stable",
+      "energyReserveWh": 5000000,
+      "stableReserveMinor": 421000000,
+      "amountIn": 10000,
+      "feeBps": 500,
+      "expected": {
+        "feeAmount": 500,
+        "netAmountIn": 9500,
+        "amountOut": 798383,
+        "newEnergyReserveWh": 5010000,
+        "newStableReserveMinor": 420201617
+      }
+    }
+  ]
+}

@@ -87,7 +87,21 @@ function stream(io, engine, now = Date.now) {
         }
     }
 
-    return { poll, command }
+    function recordSwapEvent(fill) {
+        const id = fill.runId + ':swap:' + fill.commandId
+        if (emitted.has(id)) return
+        emitted.add(id)
+        if (emitted.size > 512) emitted.delete(emitted.values().next().value)
+        const inLabel = fill.side === 'stable_to_energy'
+            ? `${(fill.amountIn / 1e6).toFixed(2)} USDC → ${(fill.amountOut / 1000).toFixed(3)} kWh`
+            : `${(fill.amountIn / 1000).toFixed(3)} kWh → ${(fill.amountOut / 1e6).toFixed(4)} USDC`
+        io.emit('grid_event', {
+            id, runId: fill.runId, type: 'SWAP', timestamp: now(),
+            message: `Simulated swap · ${inLabel} (fee ${fill.feeBps} bps)`,
+        })
+    }
+
+    return { poll, command, stale, recordSwapEvent }
 }
 
 module.exports = { stream }

@@ -29,6 +29,16 @@ import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
 
+from dispatch import DEFAULT_FLEXIBLE_FRACTION, clear_household_dispatch, default_household_accounts
+from market import (
+    ENERGY_SCALE,
+    FEE_BPS_MAX,
+    FEE_BPS_MIN,
+    INITIAL_ENERGY_WH,
+    INITIAL_STABLE_MINOR,
+    STABLE_SCALE,
+    SimulatedMarket,
+)
 from physics import AegisGridPhysics
 
 
@@ -86,15 +96,28 @@ class AegisEnv(gym.Env):
         dtype=np.float32,
     )
 
-    def __init__(self):
+    def __init__(self, *, flexible_fraction: float = DEFAULT_FLEXIBLE_FRACTION,
+                 wtp_micro_per_kwh: list[int] | None = None,
+                 wta_micro_per_kwh: list[int] | None = None):
         super().__init__()
+        self.flexible_fraction = flexible_fraction
+        self.wtp_micro_per_kwh = wtp_micro_per_kwh
+        self.wta_micro_per_kwh = wta_micro_per_kwh
         self.physics        = AegisGridPhysics(num_nodes=15)
-        self._amm_x         = ENERGY_INIT
-        self._amm_y         = STABLE_INIT
+        self.market         = SimulatedMarket(
+            run_id="env",
+            energy_wh=INITIAL_ENERGY_WH,
+            stable_minor=INITIAL_STABLE_MINOR,
+            initial_accounts=default_household_accounts(15),
+        )
+        self._amm_x         = self.market.energy_wh / ENERGY_SCALE
+        self._amm_y         = self.market.stable_minor / STABLE_SCALE
         self._step_count    = 0
-        self._prev_price    = STABLE_INIT / ENERGY_INIT  # for volatility term
+        self._prev_price    = self.market.spot_price
         self._current_state = np.zeros(7, dtype=np.float32)
+        self._market_step   = 0
         self.last_truth: dict | None = None
+        self.last_dispatch: dict | None = None
 
         # Chaos state flags (set by chaos methods, consumed in step)
         self._chaos_queue: list[str] = []
@@ -129,44 +152,79 @@ class AegisEnv(gym.Env):
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
+        run_id = (options or {}).get("run_id", self.market.run_id)
+        preserve_market = bool((options or {}).get("preserve_market", False))
         self.physics        = AegisGridPhysics(num_nodes=15, seed=seed)
-        self._amm_x         = ENERGY_INIT
-        self._amm_y         = STABLE_INIT
+        if not preserve_market:
+            self.market.reset(
+                run_id=run_id,
+                energy_wh=INITIAL_ENERGY_WH,
+                stable_minor=INITIAL_STABLE_MINOR,
+                initial_accounts=default_household_accounts(15),
+            )
+            self._market_step = 0
+        self._amm_x         = self.market.energy_wh / ENERGY_SCALE
+        self._amm_y         = self.market.stable_minor / STABLE_SCALE
         self._step_count    = 0
-        self._prev_price    = STABLE_INIT / ENERGY_INIT
+        self._prev_price    = self.market.spot_price
         self.last_truth     = None
+        self.last_dispatch  = None
         # Return initial observation without advancing time, batteries, or RNG streams.
         obs = self._make_obs_from_dict(self.physics.observe(
-            swap_fee=0.01, energy_reserve=self._amm_x, stable_reserve=self._amm_y
+            swap_fee=0.0134, energy_reserve=self._amm_x, stable_reserve=self._amm_y
         ))
         self._current_state = obs
         return obs, {}
 
     def step(self, action):
-        # Clamp action to valid fee range
-        # Support both scalar float and 1-D array (e.g. np.array([0.03]))
+        # Clamp action to valid fee fraction [0.001, 0.05] -> integer basis points [10, 500].
         _a = float(np.asarray(action).flat[0])
+        if not np.isfinite(_a):
+            _a = 0.0134
         swap_fee = float(np.clip(_a, FEE_MIN, FEE_MAX))
+        fee_bps = int(np.clip(round(swap_fee * 10_000), FEE_BPS_MIN, FEE_BPS_MAX))
+        swap_fee = fee_bps / 10_000.0
 
-        # Advance physics
+        # Freeze exogenous physics first using exact current AMM reserves.
         raw = self.physics.step(
             swap_fee=swap_fee,
-            energy_reserve=self._amm_x,
-            stable_reserve=self._amm_y,
+            energy_reserve=self.market.energy_wh / ENERGY_SCALE,
+            stable_reserve=self.market.stable_minor / STABLE_SCALE,
         )
 
-        # Persist updated reserves
-        self._amm_x = raw["energyReserve"]
-        self._amm_y = raw["stableReserve"]
+        # Clear fee-responsive household bids/offers against the simulated AMM once.
+        dispatch_step = self._market_step + 1
+        dispatch = clear_household_dispatch(
+            raw["truth"],
+            self.market,
+            fee_bps,
+            step=dispatch_step,
+            flexible_fraction=self.flexible_fraction,
+            wtp_micro_per_kwh=self.wtp_micro_per_kwh,
+            wta_micro_per_kwh=self.wta_micro_per_kwh,
+        )
 
-        obs    = self._make_obs_from_dict(raw)
-        reward = self._compute_reward(raw, swap_fee)
+        # Re-read authoritative integer pool reserves (no float rounding loss).
+        self._amm_x = self.market.energy_wh / ENERGY_SCALE
+        self._amm_y = self.market.stable_minor / STABLE_SCALE
+        raw["energyReserve"] = self._amm_x
+        raw["stableReserve"] = self._amm_y
+        raw["price"] = self.market.spot_price
+        raw["swapFee"] = swap_fee
+        raw["feeBps"] = fee_bps
+        raw["energyWh"] = self.market.energy_wh
+        raw["stableMinor"] = self.market.stable_minor
+
+        obs = self._make_obs_from_dict(raw)
+        reward, reward_terms = self._compute_reward_with_terms(raw, dispatch)
 
         self._step_count += 1
+        self._market_step += 1
         terminated = self._step_count >= MAX_STEPS
         truncated  = False
 
         self.last_truth = raw["truth"]
+        self.last_dispatch = dispatch
         info = {
             "physicsVersion": raw["physicsVersion"],
             "hour": raw["hour"],
@@ -174,13 +232,19 @@ class AegisEnv(gym.Env):
             "gridLoad":      raw["gridLoad"],
             "generation":    raw["generation"],
             "gridImbalance": raw["gridImbalance"],
-            "energyReserve": raw["energyReserve"],
-            "stableReserve": raw["stableReserve"],
+            "energyReserve": self._amm_x,
+            "stableReserve": self._amm_y,
+            "energyWh":      self.market.energy_wh,
+            "stableMinor":   self.market.stable_minor,
             "price":         raw["price"],
             "swapFee":       swap_fee,
+            "feeBps":        fee_bps,
             "reward":        reward,
+            "rewardTerms":   reward_terms,
             "slashEvents":   raw.get("slashEvents", []),
+            "settlementMode": "simulated",
             "truth":         raw["truth"],
+            "dispatch":      dispatch,
         }
 
         self._current_state = obs
@@ -191,29 +255,36 @@ class AegisEnv(gym.Env):
     # REWARD FUNCTION   R_t = (w1·GridBalance) − (w2·EnergyWaste) − (w3·PriceVol)
     # ═══════════════════════════════════════════════════════════════════════════
 
+    def _compute_reward_with_terms(self, raw: dict, dispatch: dict) -> tuple[float, dict]:
+        """Compute reward from post-dispatch unmet energy, waste, and price volatility."""
+        req_kwh = max(raw["truth"]["requested_load_kwh"], 1e-6)
+        gen_kwh = max(raw["truth"]["generation_kwh"], 1.0)
+        unmet_frac = min(1.0, dispatch["unmetAfterMarketKwh"] / req_kwh)
+        waste_frac = min(1.0, dispatch["spillAfterMarketKwh"] / gen_kwh)
+        price = raw["price"]
+        price_volatility = min(1.0, abs(price - self._prev_price) / max(self._prev_price, 1e-6))
+
+        grid_balance = max(0.0, 1.0 - unmet_frac)
+        reward = round(float((W1 * grid_balance) - (W2 * waste_frac) - (W3 * price_volatility)), 4)
+        terms = {
+            "gridBalance": round(grid_balance, 6),
+            "unmetAfterMarketKwh": round(dispatch["unmetAfterMarketKwh"], 6),
+            "spillAfterMarketKwh": round(dispatch["spillAfterMarketKwh"], 6),
+            "wastePenalty": round(W2 * waste_frac, 6),
+            "priceVolatilityPenalty": round(W3 * price_volatility, 6),
+            "fillsExecuted": dispatch["fillsExecuted"],
+        }
+        return reward, terms
+
     def _compute_reward(self, raw: dict, swap_fee: float) -> float:
-        """
-        Implements the reward function from the SDD §3.1.4:
-          R_t = (w1·grid_balance) − (w2·energy_waste) − (w3·price_volatility)
-
-        All components are normalised to [0, 1] so the weights have equal footing.
-        """
-        imbalance   = raw["gridImbalance"]
-        generation  = max(raw["generation"], 1.0)
-        price       = raw["price"]
-
-        # grid_balance — penalises deviation from zero imbalance; peaks at 1.0 when balanced
-        grid_balance = max(0.0, 1.0 - abs(imbalance) / MAX_KW)
-
-        # energy_waste — excess solar generation that goes unabsorbed (surplus only)
-        energy_waste = max(0.0, imbalance) / generation
-
-        # price_volatility — relative swing in spot price vs previous tick
-        price_volatility = abs(price - self._prev_price) / max(self._prev_price, 1e-6)
-        price_volatility = min(price_volatility, 1.0)   # cap at 100% swing
-
-        reward = (W1 * grid_balance) - (W2 * energy_waste) - (W3 * price_volatility)
-        return round(float(reward), 4)
+        del swap_fee
+        dummy_dispatch = {
+            "unmetAfterMarketKwh": raw["truth"]["unserved_kwh"] if "truth" in raw else max(0.0, -raw["gridImbalance"]) * 0.5,
+            "spillAfterMarketKwh": raw["truth"]["spill_kwh"] if "truth" in raw else max(0.0, raw["gridImbalance"]) * 0.5,
+            "fillsExecuted": 0,
+        }
+        reward, _ = self._compute_reward_with_terms(raw, dummy_dispatch)
+        return reward
 
     # ═══════════════════════════════════════════════════════════════════════════
     # OBSERVATION BUILDER

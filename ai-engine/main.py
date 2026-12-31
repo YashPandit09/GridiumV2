@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from aegis_env import AegisEnv, MAX_STEPS
 from ddpg_agent import DDPGAgent, DEVICE
+from market import MarketError
 
 TICK_INTERVAL = 0.5
 TRAIN_EVERY = 20
@@ -60,8 +61,17 @@ def utc_string(value):
 
 
 def snapshot(info, run, step):
-    # Keep hidden physical truth strictly internal; downstream consumers see reported fields only.
-    public = {k: v for k, v in info.items() if k != "truth"}
+    # Keep hidden physical truth and per-node dispatch bids internal.
+    public = {k: v for k, v in info.items() if k not in ("truth", "dispatch")}
+    dispatch = info.get("dispatch")
+    if dispatch:
+        public["dispatchSummary"] = {
+            "fillsExecuted": dispatch["fillsExecuted"],
+            "marketBoughtWh": dispatch["marketBoughtWh"],
+            "marketSoldWh": dispatch["marketSoldWh"],
+            "unmetAfterMarketKwh": round(dispatch["unmetAfterMarketKwh"], 6),
+            "spillAfterMarketKwh": round(dispatch["spillAfterMarketKwh"], 6),
+        }
     nodes = [
         dict(n, nodeId=i, generationKW=n["current_gen"], loadKW=n["current_load"],
              socPct=n["battery_soc"])
@@ -70,7 +80,10 @@ def snapshot(info, run, step):
     if len(nodes) != 15 or any(n["id"] != f"0xNode_{n['nodeId']}" for n in nodes):
         raise ValueError("Incomplete or conflicting node inventory")
     now = datetime.now(timezone.utc)
-    fee = round(public["swapFee"] * 100, 3)
+    fee_bps = int(public.get("feeBps", round(public["swapFee"] * 10_000)))
+    fee_pct = fee_bps / 100.0
+    energy_wh = int(public.get("energyWh", round(public["energyReserve"] * 1000)))
+    stable_minor = int(public.get("stableMinor", round(public["stableReserve"] * 1_000_000)))
     record = {
         **public, "nodes": nodes, "events": public["slashEvents"],
         "schemaVersion": 1, "runId": run, "step": step, "eventId": f"{run}:{step}",
@@ -82,11 +95,12 @@ def snapshot(info, run, step):
         "units": {"power": "kW", "charge": "%", "fee": "bps", "energy": "Wh",
                   "stable": "micro-USDC", "price": "USDC/kWh"},
         "batterySoc": round(sum(n["socPct"] for n in nodes) / len(nodes), 3),
-        "swapFee": fee, "feeBps": round(fee * 100, 1),
-        "energyWh": round(public["energyReserve"] * 1000),
-        "stableMinor": round(public["stableReserve"] * 1_000_000),
+        "swapFee": fee_pct, "feeBps": fee_bps,
+        "energyWh": energy_wh, "stableMinor": stable_minor,
+        "energyReserve": energy_wh / 1000.0,
+        "stableReserve": stable_minor / 1_000_000.0,
         "ddpgActive": True, "policyMode": "pretrained" if _ddpg_pretrained else "online",
-        "settlementMode": "unavailable",
+        "settlementMode": public.get("settlementMode", "simulated"),
     }
     return json.dumps(record, allow_nan=False, separators=(",", ":"))
 
@@ -100,14 +114,32 @@ class Command(CommandIdentity):
     type: str
 
 
+class QuoteRequest(BaseModel):
+    side: str
+    amountIn: int = Field(ge=1)
+    minAmountOut: int = Field(default=0, ge=0)
+
+
+class SwapRequest(BaseModel):
+    commandId: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    expectedRunId: str
+    side: str
+    amountIn: int = Field(ge=1)
+    minAmountOut: int = Field(ge=0)
+    step: int = Field(ge=0)
+    nodeId: int | None = Field(default=None, ge=0, le=14)
+    quoteId: str | None = None
+
+
 class Simulation:
     # All writers execute synchronously on the same ASGI loop, with no await
     # between choosing an effective step, mutating the environment and publishing.
     def __init__(self):
         self.run = str(uuid4())
         self.env = AegisEnv()
-        self.obs, _ = self.env.reset()
+        self.obs, _ = self.env.reset(options={"run_id": self.run})
         self.step = 0
+        self.last_fee_bps = 134
         self.record = None
         self.commands = OrderedDict()
         self.listeners = set()
@@ -115,15 +147,60 @@ class Simulation:
     def advance(self, manual=False):
         fee = agent.select_action(self.obs, explore=not manual and not _ddpg_pretrained)
         obs, reward, terminated, truncated, info = self.env.step(np.array([fee], dtype=np.float32))
+        self.last_fee_bps = info["feeBps"]
         done = terminated or truncated
-        agent.store(self.obs, fee, reward, obs, float(done))
+        agent.store(self.obs, info["swapFee"], reward, obs, float(done))
         self.step += 1
         if not manual and not _ddpg_pretrained and self.step % TRAIN_EVERY == 0:
             agent.update()
         self.record = snapshot(info, self.run, self.step)
-        self.obs = self.env.reset()[0] if done else obs
+        self.obs = self.env.reset(options={"run_id": self.run, "preserve_market": True})[0] if done else obs
         for listener in self.listeners:
             listener.set()
+
+    def _refresh_record_market(self):
+        if self.record is None:
+            return
+        data = json.loads(self.record)
+        market = self.env.market
+        data["energyWh"] = market.energy_wh
+        data["stableMinor"] = market.stable_minor
+        data["energyReserve"] = market.energy_wh / 1000.0
+        data["stableReserve"] = market.stable_minor / 1_000_000.0
+        data["price"] = market.spot_price
+        self.record = json.dumps(data, allow_nan=False, separators=(",", ":"))
+
+    def quote(self, req: QuoteRequest):
+        try:
+            return self.env.market.create_quote(
+                req.side, req.amountIn, self.last_fee_bps,
+                step=self.step, min_amount_out=req.minAmountOut,
+            )
+        except MarketError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
+
+    def swap(self, req: SwapRequest):
+        try:
+            result = self.env.market.execute_swap(
+                command_id=req.commandId,
+                expected_run_id=req.expectedRunId,
+                side=req.side,
+                amount_in=req.amountIn,
+                min_amount_out=req.minAmountOut,
+                fee_bps=self.last_fee_bps,
+                current_step=self.step,
+                step=req.step,
+                node_id=req.nodeId,
+                quote_id=req.quoteId,
+            )
+        except MarketError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
+        if result["status"] == "filled":
+            self._refresh_record_market()
+            for listener in self.listeners:
+                listener.set()
+            return result
+        raise HTTPException(422, detail=result)
 
     def command(self, req):
         if (req.expectedRunId is None) != (req.commandId is None):
@@ -205,7 +282,34 @@ async def state():
 @app.get("/market-state")
 async def market_state():
     tick = json.loads(completed())
-    return dict(tick, k=round(tick["energyReserve"] * tick["stableReserve"]), spotPrice=tick["price"])
+    sim = app.state.simulation
+    return dict(tick, k=sim.env.market.k, spotPrice=tick["price"],
+                energyReserveWh=sim.env.market.energy_wh,
+                stableReserveMinor=sim.env.market.stable_minor,
+                settlementMode="simulated")
+
+
+@app.post("/quote")
+async def post_quote(req: QuoteRequest):
+    return app.state.simulation.quote(req)
+
+
+@app.post("/swap")
+async def post_swap(req: SwapRequest):
+    return app.state.simulation.swap(req)
+
+
+@app.get("/swap/{command_id}")
+async def get_swap(command_id: str):
+    order = app.state.simulation.env.market.get_order(command_id)
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    return order
+
+
+@app.get("/market-ledger")
+async def get_market_ledger(limit: int = 50):
+    return app.state.simulation.env.market.ledger_snapshot(limit=limit)
 
 
 @app.post("/step")

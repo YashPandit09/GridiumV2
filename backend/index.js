@@ -67,8 +67,57 @@ app.get('/market-state', async (_req, res) => {
     }
 })
 
-app.post('/execute-trade', (_req, res) => {
-    res.status(501).json({ status: 'unavailable', reason: 'Simulation trades are not implemented' })
+app.post('/quote', async (req, res) => {
+    try {
+        const { data } = await engine.post('/quote', req.body, { timeout: 1000 })
+        res.json(data)
+    } catch (error) {
+        if (error.response) {
+            return res.status(error.response.status).json(error.response.data)
+        }
+        res.status(503).json({ status: 'unavailable', error: 'AI engine offline' })
+    }
+})
+
+app.post('/execute-trade', async (req, res) => {
+    const reason = feed.stale()
+    if (reason) {
+        return res.status(503).json({ status: 'rejected', reason })
+    }
+    try {
+        const { data } = await engine.post('/swap', req.body, { timeout: 1500 })
+        if (data?.status === 'filled') feed.recordSwapEvent(data)
+        res.json(data)
+    } catch (error) {
+        if (error.response) {
+            return res.status(error.response.status).json(error.response.data)
+        }
+        res.status(503).json({ status: 'unavailable', error: 'AI engine offline' })
+    }
+})
+
+app.get('/swap/:commandId', async (req, res) => {
+    if (!/^[\w-]{1,80}$/.test(req.params.commandId)) return res.sendStatus(400)
+    try {
+        const { data } = await engine.get('/swap/' + req.params.commandId, { timeout: 1000 })
+        res.json(data)
+    } catch (error) {
+        if (error.response) {
+            return res.status(error.response.status).json(error.response.data)
+        }
+        res.status(503).json({ error: 'AI engine offline' })
+    }
+})
+
+app.get('/market-ledger', async (req, res) => {
+    const rawLimit = Number(req.query.limit ?? 50)
+    const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50
+    try {
+        const { data } = await engine.get('/market-ledger', { params: { limit }, timeout: 1000 })
+        res.json(data)
+    } catch {
+        res.status(503).json({ error: 'AI engine offline' })
+    }
 })
 
 app.get('/node/:id', async (req, res) => {

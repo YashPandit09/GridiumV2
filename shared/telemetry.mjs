@@ -47,7 +47,7 @@ export function complete(t) {
             t.energyReserve, t.stableReserve].every(natural)
         || !Number.isFinite(t.reward) || !Number.isFinite(t.gridImbalance)
         || !['pretrained','online','unavailable'].includes(t.policyMode)
-        || t.settlementMode !== 'unavailable' || typeof t.ddpgActive !== 'boolean'
+        || !['unavailable','simulated'].includes(t.settlementMode) || typeof t.ddpgActive !== 'boolean'
         || !Number.isSafeInteger(t.energyWh) || !Number.isSafeInteger(t.stableMinor)
         || !near(t.energyWh, t.energyReserve * 1000) || !near(t.stableMinor, t.stableReserve * 1e6)
         || !near(t.feeBps, t.swapFee * 100) || t.feeBps < 10 || t.feeBps > 500) return false

@@ -79,7 +79,10 @@
       ]
     },
     "settlementMode": {
-      "const": "unavailable"
+      "enum": [
+        "unavailable",
+        "simulated"
+      ]
     },
     "feeBps": {
       "type": "number",
