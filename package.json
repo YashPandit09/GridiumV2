@@ -1,20 +1,14 @@
 {
-  "name": "live-ai",
+  "name": "gridium-v2",
   "version": "1.0.0",
-  "main": "index.js",
+  "private": true,
+  "description": "Gridium local microgrid simulation lab",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "python -m pytest -q ai-engine/tests && node --test backend/test/gateway.test.cjs && python -m pytest -q tests"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YashPandit09/Live-Ai.git"
+    "url": "git+https://github.com/YashPandit09/GridiumV2.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "bugs": {
-    "url": "https://github.com/YashPandit09/Live-Ai/issues"
-  },
-  "homepage": "https://github.com/YashPandit09/Live-Ai#readme",
-  "description": ""
+  "license": "ISC"
 }
