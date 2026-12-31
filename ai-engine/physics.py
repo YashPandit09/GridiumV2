@@ -257,6 +257,7 @@ class AegisGridPhysics:
         allow_grid_import=False,
         allow_grid_export=False,
         noise_std=0.2,
+        external_profile: list[tuple[float, float]] | None = None,
     ):
         if not isinstance(num_nodes, int) or num_nodes < 1:
             raise ValueError("A positive integer node count is required")
@@ -281,6 +282,7 @@ class AegisGridPhysics:
         self.allow_grid_import = bool(allow_grid_import)
         self.allow_grid_export = bool(allow_grid_export)
         self.noise_std = float(noise_std)
+        self.external_profile = list(external_profile) if external_profile is not None else None
 
         ss = np.random.SeedSequence(seed)
         h_seed, s_seed, l_seed, e_seed = ss.spawn(4)
@@ -370,6 +372,19 @@ class AegisGridPhysics:
         price_vol = abs(swap_fee - 1.34) / 4.9
         return round(0.6 * balance_norm - 0.2 * waste - 0.2 * price_vol, 4)
 
+    def _base_solar_load(self, hour, node_idx, node):
+        if self.external_profile is not None:
+            row_idx = min(self.step_index, len(self.external_profile) - 1)
+            ext_solar, ext_load = self.external_profile[row_idx]
+            solar = max(0.0, float(ext_solar)) * (node["solar_capacity"] / 6.0)
+            load = max(0.0, float(ext_load)) * (node["base_load"] / 1.75)
+            if self._chaos_cloud:
+                solar *= 0.60
+            if self._chaos_peak:
+                load *= 1.60
+            return solar, load
+        return self.get_solar_yield(hour, node["solar_capacity"]), self.get_duck_curve_load(hour, node["base_load"])
+
     def observe(self, swap_fee: float = 0.0134, energy_reserve: float = 5000.0,
                 stable_reserve: float = 421.0):
         """Return initial state at current_hour without advancing time, batteries, or RNG."""
@@ -378,8 +393,9 @@ class AegisGridPhysics:
         load_total = 0.0
         nodes = []
         for i, node in enumerate(self.nodes):
-            true_gen = max(0.0, self.get_solar_yield(hour, node["solar_capacity"]))
-            true_load = max(0.0, self.get_duck_curve_load(hour, node["base_load"]))
+            raw_solar, raw_load = self._base_solar_load(hour, i, node)
+            true_gen = max(0.0, raw_solar)
+            true_load = max(0.0, raw_load)
             reported_gen = true_gen * 0.1 if i == self._chaos_malicious else true_gen
             if i in self.reported_override:
                 reported_gen = self.reported_override[i]
@@ -425,13 +441,12 @@ class AegisGridPhysics:
         slash_events = []
 
         for i, node in enumerate(self.nodes):
-            base_solar = self.get_solar_yield(hour, node["solar_capacity"])
-            solar_noise = float(self._solar_rng.normal(0.0, self.noise_std)) if (base_solar > 0.0 and self.noise_std > 0.0) else 0.0
+            base_solar, base_demand = self._base_solar_load(hour, i, node)
+            solar_noise = float(self._solar_rng.normal(0.0, self.noise_std)) if (base_solar > 0.0 and self.noise_std > 0.0 and self.external_profile is None) else 0.0
             # Keep nighttime generation strictly 0.0 (no stochastic solar in darkness).
             true_gen = max(0.0, base_solar + solar_noise) if base_solar > 0.0 else 0.0
 
-            base_demand = self.get_duck_curve_load(hour, node["base_load"])
-            load_noise = float(self._load_rng.normal(0.0, self.noise_std)) if self.noise_std > 0.0 else 0.0
+            load_noise = float(self._load_rng.normal(0.0, self.noise_std)) if (self.noise_std > 0.0 and self.external_profile is None) else 0.0
             true_load = max(0.0, base_demand + load_noise)
 
             reported_gen = true_gen * 0.1 if i == self._chaos_malicious else true_gen

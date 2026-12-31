@@ -5,55 +5,35 @@ import os
 from collections import OrderedDict
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
-import torch
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 
-from aegis_env import AegisEnv, MAX_STEPS
-from ddpg_agent import DDPGAgent, DEVICE
+from aegis_env import AegisEnv, BASELINE_FEE_BPS, MAX_STEPS
+from ddpg_agent import DDPGAgent
 from market import MarketError
+from model_registry import DEFAULT_MANIFEST_PATH, load_approved_policy
 
 TICK_INTERVAL = 0.5
 TRAIN_EVERY = 20
+ENABLE_ONLINE_LEARNING = os.getenv("ENABLE_ONLINE_LEARNING", "0") == "1"
 # reset() observes hour 0.0 without consuming an interval; step 1 covers 00:00 UTC.
 SIM_START = datetime(2000, 1, 1, 0, 0, tzinfo=timezone.utc)
+COMPARISON_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "policy-comparison.json"
+
 agent = DDPGAgent()
-
-
-def _try_load_pretrained_actor() -> bool:
-    """
-    Attempts to load pre-trained Actor weights into the DDPG agent.
-
-    This function searches for 'aegis_actor_weights.pth' in the module directory.
-    If found, it initializes the Actor and Actor-Target networks with these weights,
-    placing the model in evaluation mode for inference.
-
-    Returns:
-        bool: True if weights were loaded successfully, False otherwise.
-    """
-    weights_path = os.path.join(os.path.dirname(__file__), "aegis_actor_weights.pth")
-    if not os.path.exists(weights_path):
-        print("[INFO] aegis_actor_weights.pth not found — using untrained DDPG actor.")
-        print("       Run train_agent.py to pre-train, then restart the server.")
-        return False
-    try:
-        agent.actor.load_state_dict(
-            torch.load(weights_path, map_location=DEVICE, weights_only=True)
-        )
-        agent.actor_target.load_state_dict(agent.actor.state_dict())
-        agent.actor.eval()
-        print("[OK] Pre-trained DDPG Actor loaded from aegis_actor_weights.pth")
-        return True
-    except Exception as e:
-        print(f"[WARN] Could not load actor weights: {e} — using untrained actor.")
-        return False
-
-_ddpg_pretrained = _try_load_pretrained_actor()
+_manifest_env = os.getenv("AI_MODEL_MANIFEST")
+policy_controller = load_approved_policy(Path(_manifest_env) if _manifest_env else DEFAULT_MANIFEST_PATH)
+_ddpg_pretrained = policy_controller.policy_mode == "pretrained"
+if _ddpg_pretrained:
+    print(f"[OK] Approved DDPG bundle loaded: {policy_controller.model_version}")
+else:
+    print(f"[INFO] DDPG fallback active ({policy_controller.fallback_reason}) — using fixed {BASELINE_FEE_BPS} bps baseline.")
 
 
 def utc_string(value):
@@ -99,10 +79,19 @@ def snapshot(info, run, step):
         "energyWh": energy_wh, "stableMinor": stable_minor,
         "energyReserve": energy_wh / 1000.0,
         "stableReserve": stable_minor / 1_000_000.0,
-        "ddpgActive": True, "policyMode": "pretrained" if _ddpg_pretrained else "online",
+        "ddpgActive": active_policy_mode() == "pretrained",
+        "policyMode": active_policy_mode(),
+        "modelVersion": policy_controller.model_version,
+        "fallbackReason": policy_controller.fallback_reason,
         "settlementMode": public.get("settlementMode", "simulated"),
     }
     return json.dumps(record, allow_nan=False, separators=(",", ":"))
+
+
+def active_policy_mode() -> str:
+    if ENABLE_ONLINE_LEARNING and not _ddpg_pretrained:
+        return "online"
+    return policy_controller.policy_mode
 
 
 class CommandIdentity(BaseModel):
@@ -145,13 +134,18 @@ class Simulation:
         self.listeners = set()
 
     def advance(self, manual=False):
-        fee = agent.select_action(self.obs, explore=not manual and not _ddpg_pretrained)
+        if ENABLE_ONLINE_LEARNING and not _ddpg_pretrained:
+            fee = agent.select_action(self.obs, explore=not manual)
+        else:
+            decision = policy_controller.select_fee(self.obs)
+            fee = decision["feeFraction"]
         obs, reward, terminated, truncated, info = self.env.step(np.array([fee], dtype=np.float32))
         self.last_fee_bps = info["feeBps"]
         done = terminated or truncated
-        agent.store(self.obs, info["swapFee"], reward, obs, float(done))
+        if ENABLE_ONLINE_LEARNING and not _ddpg_pretrained:
+            agent.store(self.obs, info["swapFee"], reward, obs, float(done))
         self.step += 1
-        if not manual and not _ddpg_pretrained and self.step % TRAIN_EVERY == 0:
+        if ENABLE_ONLINE_LEARNING and not manual and not _ddpg_pretrained and self.step % TRAIN_EVERY == 0:
             agent.update()
         self.record = snapshot(info, self.run, self.step)
         self.obs = self.env.reset(options={"run_id": self.run, "preserve_market": True})[0] if done else obs
@@ -262,7 +256,30 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 async def health():
     sim = app.state.simulation
     return dict(status="ok", engine="Gridium", step=sim.step, runId=sim.run,
-                ddpgMode="pretrained" if _ddpg_pretrained else "online")
+                ddpgMode=active_policy_mode(),
+                modelVersion=policy_controller.model_version,
+                fallbackReason=policy_controller.fallback_reason,
+                onlineLearningEnabled=ENABLE_ONLINE_LEARNING)
+
+
+@app.get("/policy-status")
+async def get_policy_status():
+    sim = app.state.simulation
+    return dict(
+        policy_controller.status(online_learning_enabled=ENABLE_ONLINE_LEARNING),
+        policyMode=active_policy_mode(),
+        step=sim.step,
+        runId=sim.run,
+        lastFeeBps=sim.last_fee_bps,
+        lastInputs=sim.env.get_state_dict(),
+    )
+
+
+@app.get("/policy-comparison")
+async def get_policy_comparison():
+    if not COMPARISON_PATH.exists():
+        raise HTTPException(503, "Policy comparison artifact unavailable")
+    return json.loads(COMPARISON_PATH.read_text(encoding="utf-8"))
 
 
 def completed():

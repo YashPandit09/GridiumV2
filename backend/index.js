@@ -120,6 +120,25 @@ app.get('/market-ledger', async (req, res) => {
     }
 })
 
+app.get('/policy-status', async (_req, res) => {
+    try {
+        const { data } = await engine.get('/policy-status', { timeout: 1000 })
+        res.json(data)
+    } catch {
+        res.status(503).json({ error: 'Policy status unavailable' })
+    }
+})
+
+app.get('/policy-comparison', async (_req, res) => {
+    try {
+        const { data } = await engine.get('/policy-comparison', { timeout: 1000 })
+        res.json(data)
+    } catch (error) {
+        if (error.response) return res.status(error.response.status).json(error.response.data)
+        res.status(503).json({ error: 'Policy comparison unavailable' })
+    }
+})
+
 app.get('/node/:id', async (req, res) => {
     if (!/^(?:[0-9]|1[0-4])$/.test(req.params.id)) return res.sendStatus(404)
     try {

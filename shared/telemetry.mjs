@@ -46,7 +46,7 @@ export function complete(t) {
         || ![t.gridLoad, t.generation, t.batterySoc, t.swapFee, t.feeBps, t.price,
             t.energyReserve, t.stableReserve].every(natural)
         || !Number.isFinite(t.reward) || !Number.isFinite(t.gridImbalance)
-        || !['pretrained','online','unavailable'].includes(t.policyMode)
+        || !['pretrained','online','fallback_baseline','unavailable'].includes(t.policyMode)
         || !['unavailable','simulated'].includes(t.settlementMode) || typeof t.ddpgActive !== 'boolean'
         || !Number.isSafeInteger(t.energyWh) || !Number.isSafeInteger(t.stableMinor)
         || !near(t.energyWh, t.energyReserve * 1000) || !near(t.stableMinor, t.stableReserve * 1e6)

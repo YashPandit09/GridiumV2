@@ -75,6 +75,7 @@
       "enum": [
         "online",
         "pretrained",
+        "fallback_baseline",
         "unavailable"
       ]
     },

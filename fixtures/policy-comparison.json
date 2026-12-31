@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "source": "synthetic",
+  "heldOutSeeds": [
+    100,
+    101,
+    102
+  ],
+  "flexibleFraction": 0.3,
+  "explorationDisabled": true,
+  "updatesDisabled": true,
+  "constraints": {
+    "feeRangeBps": [
+      10,
+      500
+    ],
+    "authority": "recommend_fee_only",
+    "note": "Held-out comparison is illustrative; formal improvement claims wait for Phase 14."
+  },
+  "policies": {
+    "fixed_134bps": {
+      "policyMode": "baseline",
+      "modelVersion": "fixed_134bps",
+      "fallbackReason": null,
+      "meanTotalReward": 30.7964,
+      "meanUnmetAfterMarketKwh": 575.7832,
+      "meanSpillAfterMarketKwh": 0.0007,
+      "meanPriceVolatilityPenalty": 0.0154,
+      "meanFeeBps": 134.0,
+      "totalFillsExecuted": 682,
+      "episodes": [
+        {
+          "seed": 100,
+          "stepsCount": 48,
+          "totalReward": 29.8578,
+          "unmetAfterMarketKwh": 626.7424,
+          "spillAfterMarketKwh": 0.0005,
+          "priceVolatilityPenalty": 0.016,
+          "meanFeeBps": 134.0,
+          "fillsExecuted": 225
+        },
+        {
+          "seed": 101,
+          "stepsCount": 48,
+          "totalReward": 30.1834,
+          "unmetAfterMarketKwh": 600.1109,
+          "spillAfterMarketKwh": 0.0004,
+          "priceVolatilityPenalty": 0.0157,
+          "meanFeeBps": 134.0,
+          "fillsExecuted": 234
+        },
+        {
+          "seed": 102,
+          "stepsCount": 48,
+          "totalReward": 32.348,
+          "unmetAfterMarketKwh": 500.4963,
+          "spillAfterMarketKwh": 0.0012,
+          "priceVolatilityPenalty": 0.0146,
+          "meanFeeBps": 134.0,
+          "fillsExecuted": 223
+        }
+      ]
+    },
+    "rule_based": {
+      "policyMode": "rule_based",
+      "modelVersion": "rule_based",
+      "fallbackReason": null,
+      "meanTotalReward": 31.1579,
+      "meanUnmetAfterMarketKwh": 562.8302,
+      "meanSpillAfterMarketKwh": 3.0679,
+      "meanPriceVolatilityPenalty": 0.0166,
+      "meanFeeBps": 107.93,
+      "totalFillsExecuted": 733,
+      "episodes": [
+        {
+          "seed": 100,
+          "stepsCount": 48,
+          "totalReward": 30.2707,
+          "unmetAfterMarketKwh": 612.4544,
+          "spillAfterMarketKwh": 2.9984,
+          "priceVolatilityPenalty": 0.0174,
+          "meanFeeBps": 103.88,
+          "fillsExecuted": 246
+        },
+        {
+          "seed": 101,
+          "stepsCount": 48,
+          "totalReward": 30.6359,
+          "unmetAfterMarketKwh": 585.1749,
+          "spillAfterMarketKwh": 0.0004,
+          "priceVolatilityPenalty": 0.0175,
+          "meanFeeBps": 105.62,
+          "fillsExecuted": 254
+        },
+        {
+          "seed": 102,
+          "stepsCount": 48,
+          "totalReward": 32.5671,
+          "unmetAfterMarketKwh": 490.8613,
+          "spillAfterMarketKwh": 6.2049,
+          "priceVolatilityPenalty": 0.015,
+          "meanFeeBps": 114.29,
+          "fillsExecuted": 233
+        }
+      ]
+    },
+    "ddpg": {
+      "policyMode": "pretrained",
+      "modelVersion": "ddpg-v1-s42-e6",
+      "fallbackReason": null,
+      "meanTotalReward": 30.3271,
+      "meanUnmetAfterMarketKwh": 587.9175,
+      "meanSpillAfterMarketKwh": 2.0686,
+      "meanPriceVolatilityPenalty": 0.0137,
+      "meanFeeBps": 194.33,
+      "totalFillsExecuted": 612,
+      "episodes": [
+        {
+          "seed": 100,
+          "stepsCount": 48,
+          "totalReward": 29.4432,
+          "unmetAfterMarketKwh": 638.5304,
+          "spillAfterMarketKwh": 0.0005,
+          "priceVolatilityPenalty": 0.0146,
+          "meanFeeBps": 194.31,
+          "fillsExecuted": 205
+        },
+        {
+          "seed": 101,
+          "stepsCount": 48,
+          "totalReward": 29.7388,
+          "unmetAfterMarketKwh": 612.7969,
+          "spillAfterMarketKwh": 0.0004,
+          "priceVolatilityPenalty": 0.0141,
+          "meanFeeBps": 194.42,
+          "fillsExecuted": 213
+        },
+        {
+          "seed": 102,
+          "stepsCount": 48,
+          "totalReward": 31.7992,
+          "unmetAfterMarketKwh": 512.4253,
+          "spillAfterMarketKwh": 6.2049,
+          "priceVolatilityPenalty": 0.0124,
+          "meanFeeBps": 194.27,
+          "fillsExecuted": 194
+        }
+      ]
+    }
+  }
+}

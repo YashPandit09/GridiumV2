@@ -36,21 +36,31 @@ BATCH_SIZE   = 256
 HIDDEN_DIM   = 256
 
 # Swap fee rescaling helpers
-FEE_MIN = 0.001              # 0.1%
-FEE_MAX = 0.05               # 5.0%
+FEE_MIN = 0.001              # 0.1%  (10 bps)
+FEE_MAX = 0.05               # 5.0%  (500 bps)
+BASELINE_FEE = 0.0134        # 1.34% (134 bps)
+BASELINE_FEE_BPS = 134
+
+
+def action_to_fee(action_01: float) -> float:
+    """Rescale normalized actor output [0, 1] to scalar fee fraction [0.001, 0.05]."""
+    clipped = float(np.clip(float(action_01), 0.0, 1.0))
+    return FEE_MIN + clipped * (FEE_MAX - FEE_MIN)
+
+
+def fee_to_bps(fee_fraction: float) -> int:
+    """Convert scalar fee fraction [0.001, 0.05] to integer basis points [10, 500]."""
+    clipped = float(np.clip(float(fee_fraction), FEE_MIN, FEE_MAX))
+    return int(np.clip(round(clipped * 10_000), 10, 500))
+
+
+def fee_to_pct(fee_fraction: float) -> float:
+    """Convert scalar fee fraction to percentage for display only (e.g. 0.0134 -> 1.34)."""
+    return fee_to_bps(fee_fraction) / 100.0
 
 
 def _action_to_fee(action_01: float) -> float:
-    """
-    Rescales a normalized agent action [0, 1] to the physical swap fee range.
-
-    Args:
-        action_01 (float): Raw sigmoid output from the Actor network.
-
-    Returns:
-        float: Scaled fee percentage (e.g., 0.0134 for 1.34%).
-    """
-    return FEE_MIN + float(action_01) * (FEE_MAX - FEE_MIN)
+    return action_to_fee(action_01)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -223,20 +233,29 @@ class DDPGAgent:
     # ── Action selection ──────────────────────────────────────────────────────
     def select_action(self, state: np.ndarray, explore: bool = True) -> float:
         """
-        Returns swap fee in [FEE_MIN, FEE_MAX] with optional OU exploration.
+        Returns scalar fee fraction in [FEE_MIN, FEE_MAX] with optional OU exploration.
         """
-        t = torch.tensor(state, dtype=torch.float32).unsqueeze(0).to(DEVICE)
+        arr = np.asarray(state, dtype=np.float32)
+        if arr.shape != (STATE_DIM,):
+            raise ValueError(f"Expected state shape ({STATE_DIM},), got {arr.shape}")
+        if not np.isfinite(arr).all():
+            raise ValueError("State contains nonfinite values")
+        t = torch.from_numpy(arr).unsqueeze(0).to(DEVICE)
         with torch.no_grad():
             action_norm = self.actor(t).cpu().numpy().flatten()
         if explore:
             action_norm = action_norm + self.noise.sample()
         action_norm = np.clip(action_norm, 0.0, 1.0)
-        return float(_action_to_fee(action_norm[0]))
+        return float(action_to_fee(action_norm[0]))
 
     # ── Store experience ──────────────────────────────────────────────────────
     def store(self, state, action_fee, reward, next_state, done):
-        """Normalise fee back to [0,1] before storing."""
-        action_norm = (action_fee - FEE_MIN) / (FEE_MAX - FEE_MIN)
+        """Normalize scalar fee fraction [0.001, 0.05] to [0, 1] once for replay storage."""
+        fee = float(action_fee)
+        if not np.isfinite(fee):
+            raise ValueError("action_fee must be finite")
+        clipped = float(np.clip(fee, FEE_MIN, FEE_MAX))
+        action_norm = (clipped - FEE_MIN) / (FEE_MAX - FEE_MIN)
         self.buffer.push(state, [action_norm], reward, next_state, done)
 
     # ── Learning step ─────────────────────────────────────────────────────────

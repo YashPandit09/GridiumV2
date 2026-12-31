@@ -25,6 +25,10 @@ Chaos Injection (callable at any time via FastAPI):
   simulate_delivery_failure() — random node flagged for slashing
 """
 
+import csv
+import hashlib
+from pathlib import Path
+
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
@@ -60,9 +64,57 @@ STABLE_INIT  = 421.0
 # ── Action bounds → swap fee ──────────────────────────────────────────────────
 FEE_MIN = 0.001   # 0.1%
 FEE_MAX = 0.05    # 5.0%
+BASELINE_FEE = 0.0134
+BASELINE_FEE_BPS = 134
+
+FEATURE_ORDER = [
+    "grid_load_norm",
+    "generation_norm",
+    "imbalance_norm",
+    "energy_reserve_norm",
+    "stable_reserve_norm",
+    "price_norm",
+    "battery_soc_norm",
+]
+NORMALIZATION_CONSTANTS = {
+    "max_kw": MAX_KW,
+    "max_energy_res": MAX_ENERGY_RES,
+    "max_stable_res": MAX_STABLE_RES,
+    "max_price": MAX_PRICE,
+    "soc_max": 100.0,
+}
 
 # ── Episode length ────────────────────────────────────────────────────────────
 MAX_STEPS = 48    # 48 × 30min = 24h per episode
+DEFAULT_CSV_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "sample_day.csv"
+
+
+def load_csv_profile(csv_path: str | Path, *, day_start: int = 0, day_count: int | None = None) -> tuple[list[tuple[float, float]], str]:
+    """Load half-hourly (solar_kw, load_kw) rows and return (profile, sha256_hex)."""
+    path = Path(csv_path)
+    raw_bytes = path.read_bytes()
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    rows: list[tuple[float, float]] = []
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            if "solar_kw" in row and "load_kw" in row:
+                solar, load = float(row["solar_kw"]), float(row["load_kw"])
+            elif "solar_norm" in row and "load_norm" in row:
+                solar, load = float(row["solar_norm"]) * 8.0, float(row["load_norm"]) * 5.0
+            else:
+                raise ValueError("CSV must contain solar_kw/load_kw or solar_norm/load_norm columns")
+            if not (np.isfinite(solar) and np.isfinite(load)) or solar < 0 or load < 0:
+                raise ValueError("CSV profile values must be finite and nonnegative")
+            rows.append((solar, load))
+    if not rows:
+        raise ValueError("CSV profile is empty")
+    start = day_start * MAX_STEPS
+    end = None if day_count is None else start + day_count * MAX_STEPS
+    sliced = rows[start:end]
+    if not sliced:
+        raise ValueError("Requested CSV day slice is empty")
+    return sliced, digest
 
 
 class AegisEnv(gym.Env):
@@ -96,14 +148,32 @@ class AegisEnv(gym.Env):
         dtype=np.float32,
     )
 
-    def __init__(self, *, flexible_fraction: float = DEFAULT_FLEXIBLE_FRACTION,
+    def __init__(self, *,
+                 source: str = "synthetic",
+                 csv_path: str | Path | None = None,
+                 day_start: int = 0,
+                 day_count: int | None = None,
+                 flexible_fraction: float = DEFAULT_FLEXIBLE_FRACTION,
                  wtp_micro_per_kwh: list[int] | None = None,
                  wta_micro_per_kwh: list[int] | None = None):
         super().__init__()
+        if source not in ("synthetic", "csv"):
+            raise ValueError(f"Unsupported data source: {source}")
+        self.source = source
+        self.csv_path = Path(csv_path) if csv_path is not None else DEFAULT_CSV_PATH
+        self._external_profile: list[tuple[float, float]] | None = None
+        if self.source == "csv":
+            self._external_profile, self.data_digest = load_csv_profile(
+                self.csv_path, day_start=day_start, day_count=day_count
+            )
+            self.max_steps = len(self._external_profile)
+        else:
+            self.data_digest = "synthetic-v3.1"
+            self.max_steps = MAX_STEPS
         self.flexible_fraction = flexible_fraction
         self.wtp_micro_per_kwh = wtp_micro_per_kwh
         self.wta_micro_per_kwh = wta_micro_per_kwh
-        self.physics        = AegisGridPhysics(num_nodes=15)
+        self.physics        = AegisGridPhysics(num_nodes=15, external_profile=self._external_profile)
         self.market         = SimulatedMarket(
             run_id="env",
             energy_wh=INITIAL_ENERGY_WH,
@@ -154,7 +224,7 @@ class AegisEnv(gym.Env):
         super().reset(seed=seed)
         run_id = (options or {}).get("run_id", self.market.run_id)
         preserve_market = bool((options or {}).get("preserve_market", False))
-        self.physics        = AegisGridPhysics(num_nodes=15, seed=seed)
+        self.physics        = AegisGridPhysics(num_nodes=15, seed=seed, external_profile=self._external_profile)
         if not preserve_market:
             self.market.reset(
                 run_id=run_id,
@@ -171,10 +241,10 @@ class AegisEnv(gym.Env):
         self.last_dispatch  = None
         # Return initial observation without advancing time, batteries, or RNG streams.
         obs = self._make_obs_from_dict(self.physics.observe(
-            swap_fee=0.0134, energy_reserve=self._amm_x, stable_reserve=self._amm_y
+            swap_fee=BASELINE_FEE, energy_reserve=self._amm_x, stable_reserve=self._amm_y
         ))
         self._current_state = obs
-        return obs, {}
+        return obs, {"source": self.source, "dataDigest": self.data_digest, "maxSteps": self.max_steps}
 
     def step(self, action):
         # Clamp action to valid fee fraction [0.001, 0.05] -> integer basis points [10, 500].
@@ -220,7 +290,7 @@ class AegisEnv(gym.Env):
 
         self._step_count += 1
         self._market_step += 1
-        terminated = self._step_count >= MAX_STEPS
+        terminated = self._step_count >= self.max_steps
         truncated  = False
 
         self.last_truth = raw["truth"]

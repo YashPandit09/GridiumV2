@@ -1,210 +1,244 @@
+"""Unified DDPG training CLI using the 7-dim AegisEnv contract (Phase 5).
+
+Fixes legacy mismatches:
+- Runs the same 7-dim observation vector and Gymnasium step contract as serving.
+- Uses scalar fee fractions in [0.001, 0.05] and normalizes once in agent.store().
+- Optimizes the exact same post-dispatch reward function logged by AegisEnv.
+- Logs per-update critic/actor losses (checking finiteness) and reward terms.
+- Saves weights + approved manifest via model_registry.save_bundle() and verifies
+  a reloaded actor reproduces the exact fixed-input decision.
 """
-train_agent.py — DDPG Offline Reinforcement Learning Training Loop
-==================================================================
-Trains the DDPG agent for 500 episodes using the AegisGridEnv 
-environment loaded from aegis_training_data.csv.
+from __future__ import annotations
 
-Reward function (mathematically defined):
-  r = -α·|net_imbalance|
-      - β·max(0, SOC_threshold - aggregate_soc)    ← low-battery penalty
-      - BLACKOUT_PENALTY  if deficit AND soc < 20   ← severe event
-      + SURPLUS_BONUS     if small surplus AND soc > 70 ← efficiency reward
-
-Outputs:
-  aegis_actor_weights.pth  ← trained actor for Phase 4 on-chain integration
-  training_log.csv         ← episode rewards for visualization
-"""
-
-import os
-import numpy as np
+import argparse
 import csv
+import math
+from pathlib import Path
+import random
 import time
 
-# Local imports
-from ddpg_agent import DDPGAgent, DEVICE
-from aegis_training_env import AegisGridEnv
+import numpy as np
+import torch
 
-# ── Config ────────────────────────────────────────────────────────────────────
-EPISODES          = 500
-WARMUP_STEPS      = 2048       # well-populate buffer before sparse updates
-EVAL_INTERVAL     = 50         # print progress every N episodes
-UPDATE_EVERY      = 16         # gradient update every N env steps (not every step)
-                               # cuts GPU calls: 1,632 → ~102 per episode
-SAVE_PATH         = os.path.join(os.path.dirname(__file__), "aegis_actor_weights.pth")
-LOG_PATH          = os.path.join(os.path.dirname(__file__), "training_log.csv")
+from aegis_env import AegisEnv, FEE_MAX, FEE_MIN
+from ddpg_agent import BATCH_SIZE, DDPGAgent, fee_to_bps
+from model_registry import DEFAULT_MANIFEST_PATH, DEFAULT_STORE_DIR, load_approved_policy, save_bundle
 
-# ── Reward hyperparameters ────────────────────────────────────────────────────
-ALPHA             = 2.0        # imbalance penalty weight
-BETA              = 0.5        # low-SOC penalty weight
-SOC_THRESHOLD     = 20.0       # % below which battery is "critically low"
-BLACKOUT_PENALTY  = -50.0      # fired when deficit AND soc < 20%
-SURPLUS_BONUS     = +2.0       # small reward for efficient surplus state
+DEFAULT_WEIGHTS_PATH = DEFAULT_STORE_DIR / "aegis_actor_weights.pth"
+DEFAULT_LOG_PATH = Path(__file__).resolve().parent / "training_log.csv"
 
 
-def compute_reward(net_imbalance: float, aggregate_soc: float) -> float:
-    """
-    Mathematically defined reward function for microgrid fee optimization.
-
-    This objective function implements multi-objective reward shaping:
-        1. Imbalance Penalty: Scaled absolute difference between generation and load.
-        2. Low-SOC Penalty: Penalizes states where the grid aggregate battery level
-           drops below a critical threshold (BETA=0.5).
-        3. Blackout/Surplus Logic: Discrete bonuses/penalties for extreme or 
-           highly efficient states.
-
-    Args:
-        net_imbalance (float): Total grid generation minus total load in kW.
-        aggregate_soc (float): Mean State-of-Charge [%] across all 15 prosumer nodes.
-
-    Returns:
-        float: Scalar reward signal for the DDPG Critic.
-    """
-    # Primary penalty: discourage any imbalance in either direction
-    r = -ALPHA * abs(net_imbalance)
-
-    # Secondary penalty: encourage keeping batteries charged
-    if aggregate_soc < SOC_THRESHOLD:
-        r -= BETA * (SOC_THRESHOLD - aggregate_soc)
-
-    # Blackout event: deficit AND critically low battery → severe penalty
-    if net_imbalance < -0.5 and aggregate_soc < SOC_THRESHOLD:
-        r += BLACKOUT_PENALTY
-
-    # Efficiency bonus: small surplus with healthy battery = ideal
-    if 0.0 <= net_imbalance <= 2.0 and aggregate_soc > 70.0:
-        r += SURPLUS_BONUS
-
-    return float(r)
+def _seed_all(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
 
 
-def train():
-    print("=" * 60)
-    print("  AegisGrid DDPG Training — Phase 3")
-    print(f"  Device : {DEVICE}")
-    print(f"  Episodes: {EPISODES}")
-    print(f"  Warmup  : {WARMUP_STEPS} random steps")
-    print("=" * 60)
+def train(
+    *,
+    source: str = "synthetic",
+    data_path: str | Path | None = None,
+    day_start: int = 0,
+    day_count: int | None = None,
+    episodes: int = 10,
+    warmup_steps: int = 256,
+    update_every: int = 8,
+    seed: int = 42,
+    flexible_fraction: float = 0.30,
+    weights_path: str | Path = DEFAULT_WEIGHTS_PATH,
+    manifest_path: str | Path = DEFAULT_MANIFEST_PATH,
+    log_path: str | Path = DEFAULT_LOG_PATH,
+    model_version: str | None = None,
+) -> dict:
+    if warmup_steps < BATCH_SIZE:
+        raise ValueError(f"warmup_steps must be >= BATCH_SIZE ({BATCH_SIZE})")
+    _seed_all(seed)
+    rng = np.random.default_rng(seed)
+    env = AegisEnv(
+        source=source,
+        csv_path=data_path,
+        day_start=day_start,
+        day_count=day_count,
+        flexible_fraction=flexible_fraction,
+    )
+    agent = DDPGAgent()
 
-    # ── Init environment and agent ────────────────────────────────
-    env     = AegisGridEnv()
-    agent   = DDPGAgent()
-    
-    episode_rewards = []
-    best_avg_reward = -float('inf')
+    # Warmup fills the replay buffer with uniform scalar fee fractions.
+    obs, _ = env.reset(seed=seed)
+    for _ in range(warmup_steps):
+        fee = float(rng.uniform(FEE_MIN, FEE_MAX))
+        next_obs, reward, terminated, truncated, info = env.step(np.array([fee], dtype=np.float32))
+        done = terminated or truncated
+        agent.store(obs, info["swapFee"], reward, next_obs, float(done))
+        obs = env.reset(seed=seed + 1)[0] if done else next_obs
 
-    # Prepare CSV log file
-    with open(LOG_PATH, 'w', newline='') as f:
-        writer = csv.writer(f)
-        writer.writerow(['episode', 'total_reward', 'avg_reward_50', 
-                         'critic_loss', 'actor_loss', 'mean_fee_bps'])
+    log_file = Path(log_path)
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    t_start = time.perf_counter()
+    update_losses: list[dict] = []
+    episode_summaries: list[dict] = []
+    global_step = 0
 
-    # ── Warmup: fill replay buffer with random actions ────────────
-    print(f"\n[Warmup] Filling replay buffer with {WARMUP_STEPS} random transitions...")
-    state = env.reset()
-    for step in range(WARMUP_STEPS):
-        action = np.random.uniform(0.0, 1.0, size=(1,))
-        next_state, done, info = env.step(action[0])
-        reward = compute_reward(info['net_imbalance'], info['aggregate_soc'])
-        agent.buffer.push(state, action, reward, next_state, done)
-        state = env.reset() if done else next_state
-    print(f"[Warmup] Buffer size: {len(agent.buffer):,}  ✅\n")
+    with log_file.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([
+            "episode", "total_reward", "avg_reward", "mean_critic_loss",
+            "mean_actor_loss", "num_updates", "mean_fee_bps",
+            "unmet_after_kwh", "spill_after_kwh", "price_vol_penalty",
+        ])
+        for ep in range(1, episodes + 1):
+            obs, _ = env.reset(seed=seed + ep * 17)
+            agent.noise.reset()
+            ep_reward = 0.0
+            ep_critic: list[float] = []
+            ep_actor: list[float] = []
+            ep_fees_bps: list[int] = []
+            ep_unmet = 0.0
+            ep_spill = 0.0
+            ep_vol = 0.0
+            ep_steps = 0
 
-    # ── Training loop ─────────────────────────────────────────────
-    t_start = time.time()
+            while True:
+                fee = agent.select_action(obs, explore=True)
+                next_obs, reward, terminated, truncated, info = env.step(np.array([fee], dtype=np.float32))
+                done = terminated or truncated
+                agent.store(obs, info["swapFee"], reward, next_obs, float(done))
+                global_step += 1
 
-    for episode in range(1, EPISODES + 1):
-        state = env.reset()
-        agent.noise.reset()
+                if global_step % update_every == 0:
+                    c_loss, a_loss = agent.update()
+                    if c_loss is not None:
+                        if not (math.isfinite(c_loss) and math.isfinite(a_loss)):
+                            raise RuntimeError(f"Nonfinite loss detected: critic={c_loss}, actor={a_loss}")
+                        ep_critic.append(float(c_loss))
+                        ep_actor.append(float(a_loss))
+                        update_losses.append({
+                            "step": global_step,
+                            "criticLoss": round(float(c_loss), 6),
+                            "actorLoss": round(float(a_loss), 6),
+                        })
 
-        ep_reward    = 0.0
-        ep_steps     = 0
-        ep_critic_l  = 0.0
-        ep_actor_l   = 0.0
-        ep_fee_sum   = 0.0
+                terms = info["rewardTerms"]
+                ep_reward += float(reward)
+                ep_fees_bps.append(int(info["feeBps"]))
+                ep_unmet += float(terms["unmetAfterMarketKwh"])
+                ep_spill += float(terms["spillAfterMarketKwh"])
+                ep_vol += float(terms["priceVolatilityPenalty"])
+                ep_steps += 1
+                obs = next_obs
+                if done:
+                    break
 
-        while True:
-            # Agent selects action with OU exploration noise
-            action = agent.select_action(state, explore=True)
-            next_state, done, info = env.step(action[0])
-
-            reward = compute_reward(info['net_imbalance'], info['aggregate_soc'])
-            agent.buffer.push(state, action, reward, next_state, float(done))
-
-            # DDPG gradient update every UPDATE_EVERY steps
-            # (GPU latency dominates when called every single step)
-            if ep_steps % UPDATE_EVERY == 0:
-                c_loss, a_loss = agent.update()
-                if c_loss is not None:
-                    ep_critic_l += c_loss
-                    ep_actor_l  += a_loss
-
-            ep_reward  += reward
-            ep_fee_sum += action[0] * 1000
-            ep_steps   += 1
-            state       = next_state
-
-            if done:
-                break
-
-        # ── Episode bookkeeping ───────────────────────────────────
-        episode_rewards.append(ep_reward)
-        avg_50 = np.mean(episode_rewards[-50:])
-        mean_fee = ep_fee_sum / max(ep_steps, 1)
-        n_upd    = max(ep_steps, 1)
-
-        # Save best model
-        if avg_50 > best_avg_reward and episode >= 50:
-            best_avg_reward = avg_50
-            agent.save(SAVE_PATH)
-
-        # Log to CSV
-        with open(LOG_PATH, 'a', newline='') as f:
-            csv.writer(f).writerow([
-                episode, round(ep_reward, 4), round(avg_50, 4),
-                round(ep_critic_l / n_upd, 6),
-                round(ep_actor_l  / n_upd, 6),
-                round(mean_fee, 1)
+            avg_r = float(np.mean([e["totalReward"] for e in episode_summaries] + [ep_reward]))
+            summary = {
+                "episode": ep,
+                "totalReward": round(ep_reward, 4),
+                "avgReward": round(avg_r, 4),
+                "meanCriticLoss": round(float(np.mean(ep_critic)), 6) if ep_critic else None,
+                "meanActorLoss": round(float(np.mean(ep_actor)), 6) if ep_actor else None,
+                "numUpdates": len(ep_critic),
+                "meanFeeBps": round(float(np.mean(ep_fees_bps)), 2),
+                "unmetAfterKwh": round(ep_unmet, 4),
+                "spillAfterKwh": round(ep_spill, 4),
+                "priceVolPenalty": round(ep_vol, 4),
+            }
+            episode_summaries.append(summary)
+            writer.writerow([
+                ep, summary["totalReward"], summary["avgReward"],
+                summary["meanCriticLoss"] if summary["meanCriticLoss"] is not None else "",
+                summary["meanActorLoss"] if summary["meanActorLoss"] is not None else "",
+                summary["numUpdates"], summary["meanFeeBps"],
+                summary["unmetAfterKwh"], summary["spillAfterKwh"],
+                summary["priceVolPenalty"],
             ])
 
-        # ── Progress print ────────────────────────────────────────
-        if episode % EVAL_INTERVAL == 0 or episode == 1:
-            elapsed = time.time() - t_start
-            print(
-                f"  Ep {episode:>4}/{EPISODES} │ "
-                f"Reward: {ep_reward:>8.2f} │ "
-                f"Avg50: {avg_50:>8.2f} │ "
-                f"Fee: {mean_fee:>6.1f} bps │ "
-                f"Steps: {ep_steps:>4} │ "
-                f"{elapsed:.0f}s"
-            )
+    if not update_losses:
+        raise RuntimeError("Training completed with zero gradient updates")
 
-    # Final save (most recent weights, regardless of best)
-    final_path = SAVE_PATH.replace('.pth', '_final.pth')
-    agent.save(final_path)
+    agent.actor.eval()
+    probe = np.array([0.2, 0.3, 0.1, 0.5, 0.421, 0.0421, 0.5], dtype=np.float32)
+    orig_fee = agent.select_action(probe, explore=False)
+    orig_bps = fee_to_bps(orig_fee)
+    elapsed_s = time.perf_counter() - t_start
+    version = model_version or f"ddpg-v1-s{seed}-e{episodes}"
+    manifest = save_bundle(
+        agent.actor,
+        weights_path,
+        manifest_path,
+        model_version=version,
+        training_seed=seed,
+        data_digest=env.data_digest,
+        validation_results={
+            "source": source,
+            "episodes": episodes,
+            "warmupSteps": warmup_steps,
+            "updatesCompleted": len(update_losses),
+            "finalCriticLoss": update_losses[-1]["criticLoss"],
+            "finalActorLoss": update_losses[-1]["actorLoss"],
+            "meanEpisodeReward": round(float(np.mean([e["totalReward"] for e in episode_summaries])), 4),
+            "elapsedSeconds": round(elapsed_s, 3),
+            "probeFeeBps": orig_bps,
+        },
+    )
 
-    # ── Summary ───────────────────────────────────────────────────
-    elapsed_total = time.time() - t_start
-    print("\n" + "=" * 60)
-    print("  TRAINING COMPLETE")
-    print("=" * 60)
-    print(f"  Total episodes : {EPISODES}")
-    print(f"  Total time     : {elapsed_total:.1f}s")
-    print(f"  Best avg reward: {best_avg_reward:.4f}  (window=50)")
-    print(f"  Best weights   → {SAVE_PATH}")
-    print(f"  Final weights  → {final_path}")
-    print(f"  Training log   → {LOG_PATH}")
+    reloaded = load_approved_policy(manifest_path, allowed_dir=Path(manifest_path).resolve().parent)
+    if reloaded.policy_mode != "pretrained":
+        raise RuntimeError(f"Saved bundle failed reload verification: {reloaded.fallback_reason}")
+    reloaded_decision = reloaded.select_fee(probe)
+    if reloaded_decision["feeBps"] != orig_bps:
+        raise RuntimeError(
+            f"Reloaded actor mismatch: expected {orig_bps} bps, got {reloaded_decision['feeBps']} bps"
+        )
 
-    # Convergence check
-    if len(episode_rewards) >= 100:
-        first_100  = np.mean(episode_rewards[:100])
-        last_100   = np.mean(episode_rewards[-100:])
-        improvement = last_100 - first_100
-        trend = "📈 IMPROVING" if improvement > 0 else "📉 DEGRADING"
-        print(f"\n  Reward trend: {trend}")
-        print(f"  First-100 avg: {first_100:.4f}")
-        print(f"  Last-100  avg: {last_100:.4f}")
-        print(f"  Δ improvement: {improvement:.4f}")
+    return {
+        "manifest": manifest,
+        "updatesCompleted": len(update_losses),
+        "updateLosses": update_losses,
+        "episodes": episode_summaries,
+        "probeFeeBps": orig_bps,
+        "reloadedFeeBps": reloaded_decision["feeBps"],
+        "weightsPath": str(Path(weights_path).resolve()),
+        "manifestPath": str(Path(manifest_path).resolve()),
+        "logPath": str(log_file.resolve()),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Train the unified 7-dim Gridium DDPG agent.")
+    parser.add_argument("--source", choices=["synthetic", "csv"], default="synthetic")
+    parser.add_argument("--data", type=str, default=None, help="CSV path when --source=csv")
+    parser.add_argument("--day-start", type=int, default=0)
+    parser.add_argument("--day-count", type=int, default=None)
+    parser.add_argument("--episodes", type=int, default=10)
+    parser.add_argument("--warmup", type=int, default=256)
+    parser.add_argument("--update-every", type=int, default=8)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output", type=str, default=str(DEFAULT_WEIGHTS_PATH))
+    parser.add_argument("--manifest", type=str, default=str(DEFAULT_MANIFEST_PATH))
+    parser.add_argument("--log", type=str, default=str(DEFAULT_LOG_PATH))
+    parser.add_argument("--model-version", type=str, default=None)
+    args = parser.parse_args()
+    result = train(
+        source=args.source,
+        data_path=args.data,
+        day_start=args.day_start,
+        day_count=args.day_count,
+        episodes=args.episodes,
+        warmup_steps=args.warmup,
+        update_every=args.update_every,
+        seed=args.seed,
+        weights_path=args.output,
+        manifest_path=args.manifest,
+        log_path=args.log,
+        model_version=args.model_version,
+    )
+    print(
+        f"PASS train: model={result['manifest']['modelVersion']} "
+        f"updates={result['updatesCompleted']} "
+        f"final_critic={result['updateLosses'][-1]['criticLoss']} "
+        f"probe={result['probeFeeBps']}bps reload={result['reloadedFeeBps']}bps"
+    )
 
 
 if __name__ == "__main__":
-    train()
+    main()
