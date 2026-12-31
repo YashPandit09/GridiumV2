@@ -72,7 +72,7 @@ export default function OverviewPage() {
   const navigate = useNavigate()
   const [showContent, setShowContent] = useState(false)
   const [showBanner, setShowBanner] = useState(true)
-  const activeNodes = nodes?.length || 15
+  const activeNodes = nodes.length
 
   // Trigger content animation after mount
   useEffect(() => {
@@ -85,7 +85,7 @@ export default function OverviewPage() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
-      className="h-full flex flex-col"
+      className="h-full flex flex-col p-5"
     >
       {/* Header */}
       <motion.div 
@@ -95,7 +95,7 @@ export default function OverviewPage() {
         transition={{ duration: 0.5, delay: 0.2 }}
       >
         <p className="text-base font-semibold text-slate-200">Microgrid Network</p>
-        <p className="text-[11px] text-slate-500">{activeNodes} nodes • P2P trading • ERC-1155</p>
+        <p className="text-[11px] text-slate-500">{activeNodes} households • simulation only</p>
       </motion.div>
 
       {/* Main Canvas Container with Telemetry Inside */}

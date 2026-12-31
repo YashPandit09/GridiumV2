@@ -52,6 +52,15 @@ Test-GridiumEndpoint "gateway health" {
 Test-GridiumEndpoint "gateway to engine" {
     $r = Invoke-RestMethod "$Gateway/market-state" -TimeoutSec 4
     if ($r.spotPrice -le 0) { throw "Missing market snapshot" }
+    $zero = Invoke-RestMethod "$Gateway/node/0" -TimeoutSec 4
+    if ($zero.nodeId -ne 0 -or $zero.id -ne "0xNode_0") { throw "Gateway node 0 mismatch" }
+    try {
+        Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body '{}' -TimeoutSec 4 | Out-Null
+        throw "Expected /execute-trade to be unavailable"
+    } catch {
+        $code = [int]$_.Exception.Response.StatusCode
+        if ($code -ne 501) { throw "Expected HTTP 501 from /execute-trade, got $code" }
+    }
 }
 Test-GridiumEndpoint "chaos acceptance" {
     $run = (Invoke-RestMethod "$Engine/health" -TimeoutSec 4).runId

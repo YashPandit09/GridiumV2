@@ -104,17 +104,14 @@ export default function ZkTerminalPage() {
                         className="text-[11px] uppercase tracking-wider font-mono mt-0.5"
                         style={{ color: '#9DA7B3' }}
                     >
-                        Cryptographic proof settlement · On-chain slash registry
+                        Simulation events · Proof verification unavailable
                     </p>
                 </div>
                 <div className="mt-0.5">
                     <PageInfo
                         title="Cryptographic Settlement"
                         description={[
-                            "The Privacy Engine: This page is the live security checkpoint for the entire microgrid. It processes all the 'Zero-Knowledge' math for the network.",
-                            "The Secret Receipt: When a house wants to sell energy, it creates a complex mathematical puzzle. This puzzle proves the house actually has the energy it claims to have, but completely hides the house's physical location and private hardware data.",
-                            "The Blockchain Bouncer: Before any trade is allowed, the central smart contract checks this math puzzle. If the math is perfect, the trade is verified (shown in green).",
-                            "The Penalty Box: You will also see a 'Slash Registry' here. If a hacker or a broken node tries to lie and submit a fake energy proof to steal money, the network instantly catches the bad math, blocks the trade, and records the penalty."
+                            "Only acknowledged commands and simulation penalties appear here. This lab has no verified settlement feed."
                         ]}
                     />
                 </div>
@@ -123,9 +120,9 @@ export default function ZkTerminalPage() {
             {/* ── Main 3-col grid ─────────────────────────────────── */}
             <div className="flex-1 grid grid-cols-3 gap-4 min-h-0">
 
-                {/* ── Live Event Stream (col-span-2) ───────────────── */}
+                {/* ── Session events (col-span-2) ───────────────── */}
                 <TermCard className="col-span-2 overflow-hidden p-4">
-                    <TermLabel>Live Event Stream</TermLabel>
+                    <TermLabel>Session events</TermLabel>
 
                     <div
                         className="flex-1 overflow-y-auto space-y-1 pr-1"

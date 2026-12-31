@@ -1,8 +1,8 @@
 
 import { NavLink } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useGridStore } from '../../store/useGridStore'
+import { useGridStore, type Source } from '../../store/useGridStore'
 import { useSocketEmit } from '../../providers/SocketContext'
 
 const ROUTES = [
@@ -17,18 +17,27 @@ const CHAOS_BTNS = [
     { label: 'Cloud Cover', desc: 'Solar −40%', event: 'chaos:cloud_cover' },
     { label: 'Peak Demand', desc: 'Load +60%', event: 'chaos:peak_demand' },
     { label: 'Bad Actor', desc: 'Fraud inject', event: 'chaos:malicious_actor' },
-    { label: 'Trade Fail', desc: 'Slash trigger', event: 'chaos:delivery_fail' },
+    { label: 'Trade Fail', desc: 'Simulated penalty', event: 'chaos:delivery_fail' },
+    { label: 'Reset', desc: 'Clear all modifiers', event: 'chaos:reset' },
 ]
 
 export default function TopNavbar() {
-    const { connected } = useGridStore()
+    const { connected, source, fresh, tick, fault, gap, pending, selectSource, command, lastTickAt } = useGridStore()
+    const [now, setNow] = useState(Date.now)
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 250)
+        return () => clearInterval(timer)
+    }, [])
+    const status = source === 'mock' ? 'Mock' : source === 'replay' ? 'Replay' : fresh ? 'Live' : tick ? 'Stale' : 'Waiting'
+    const age = Math.max(0, now - lastTickAt) / 1000
+    const skew = tick?.receivedAt && Math.abs(Date.parse(tick.receivedAt) - tick.timestamp) > 5000
     const emit = useSocketEmit()
     const [open, setOpen] = useState(false)
 
     const toggleChaos = () => setOpen(v => !v)
 
     return (
-        <header className="h-18 flex items-center justify-between px-6 border-b border-slate-800 bg-slate-950/80 backdrop-blur z-20">
+        <><header className="relative z-40 shrink-0 h-18 flex items-center justify-between px-6 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
             <div className="flex items-center gap-3">
                 <img src="/logo.png" alt="Gridium" className="w-8 h-8 rounded-lg object-cover" />
                 <div className="leading-tight">
@@ -62,18 +71,12 @@ export default function TopNavbar() {
             </nav>
 
             <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2 text-[13px]">
-                    <span
-                        className={[
-                            'w-2 h-2 rounded-full',
-                            connected ? 'bg-emerald-400 shadow-[0_0_0_4px_rgba(16,185,129,0.25)]' : 'bg-amber-400 shadow-[0_0_0_4px_rgba(245,158,11,0.25)]',
-                        ].join(' ')}
-                    />
-                    <span className={connected ? 'text-emerald-300' : 'text-amber-300'}>
-                        {connected ? 'Live WebSocket' : 'Mock Mode'}
-                    </span>
-                </div>
-
+                <select aria-label="Data source" value={source} onChange={e => selectSource(e.target.value as Source)}
+                    className="text-xs px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-200">
+                    <option value="engine">Engine</option>
+                    <option value="mock">Mock</option>
+                    <option value="replay">Replay</option>
+                </select>
                 <div className="relative">
                     <button
                         type="button"
@@ -106,8 +109,9 @@ export default function TopNavbar() {
                                         <button
                                             key={btn.event}
                                             type="button"
+                                            disabled={!fresh || pending || tick?.runId === "legacy"}
                                             onClick={() => emit(btn.event)}
-                                            className="w-full text-left px-3 py-1.5 text-[13px] hover:bg-slate-900 flex flex-col"
+                                            className="w-full text-left px-3 py-1.5 text-[13px] hover:bg-slate-900 disabled:opacity-40 flex flex-col"
                                         >
                                             <span className="text-slate-100 font-medium">
                                                 {btn.label}
@@ -124,5 +128,18 @@ export default function TopNavbar() {
                 </div>
             </div>
         </header>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 px-6 py-2 bg-slate-900/80 border-b border-slate-800 text-xs text-slate-400">
+            <strong data-testid="feed" className={fresh ? 'text-emerald-400' : 'text-amber-300'}>● {status}</strong>
+            <span>Gateway {source !== 'engine' ? 'off' : connected ? 'connected' : 'disconnected'}</span>
+            {tick && <>
+                <span className="font-mono text-slate-200" title={tick.eventId} data-testid="identity">Episode {tick.episode} · Step {tick.step}</span>
+                <span>Sim {tick.simTime.slice(11,16)} UTC · 30 min</span>
+                <span>Policy {tick.policyMode}</span>
+                {source === 'engine' && <span title={tick.observedAt}>Received {age.toFixed(1)}s ago</span>}
+            </>}
+            {skew && <span className="text-amber-300">Check engine clock</span>}
+            <span className="text-amber-300">{fault} {gap}</span>
+            <span role="status" className="ml-auto text-sky-300">{command}</span>
+        </div></>
     )
 }

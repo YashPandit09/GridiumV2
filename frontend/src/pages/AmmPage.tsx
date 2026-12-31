@@ -56,6 +56,7 @@ function DarkCard({ children, className = '', style }: { children: React.ReactNo
 }
 
 function buildCurveData(x: number, y: number) {
+    if (x <= 0) return []
     const k = x * y
     const pts = []
     for (let xi = x * 0.2; xi <= x * 2.5; xi += x * 0.05)
@@ -74,22 +75,6 @@ const CurveTooltip = ({ active, payload, label }:
     )
 }
 
-interface ZKRow { hash: string; amount: string; status: 'verified' | 'pending' | 'failed'; t: string }
-function fakeRows(): ZKRow[] {
-    return Array.from({ length: 6 }, (_, i) => ({
-        hash: '0x' + Math.random().toString(16).slice(2, 8).toUpperCase(),
-        amount: (Math.random() * 15 + 1).toFixed(2) + ' kWh',
-        status: i === 0 ? 'pending' : 'verified',
-        t: new Date(Date.now() - i * 3100).toLocaleTimeString(),
-    }))
-}
-
-const ZK_STATUS = {
-    verified: { bg: 'rgba(0,200,120,0.10)', dot: '#00C878', label: 'Verified' },
-    pending: { bg: 'rgba(255,145,0,0.10)', dot: '#FF9100', label: 'Pending' },
-    failed: { bg: 'rgba(255,77,109,0.10)', dot: '#FF4D6D', label: 'Failed' },
-}
-
 const CH = { line: '#2563EB', grid: 'rgba(255,255,255,0.04)', tick: '#5D7896', ref: '#4DA3FF' }
 
 export default function AmmPage() {
@@ -98,10 +83,7 @@ export default function AmmPage() {
     const [activeTab, setActiveTab] = useState<'chart' | 'execute'>('chart')
 
     const [payAmount, setPayAmount] = useState('10')
-    const [executing, setExecuting] = useState(false)
     const [lastTx, setLastTx] = useState<string | null>(null)
-    const [zkRows] = useState<ZKRow[]>(() => fakeRows())
-
     const [zkSolar, setZkSolar] = useState('10')
     const [zkLoad, setZkLoad] = useState('5')
     const [zkStable, setZkStable] = useState('20')
@@ -114,16 +96,7 @@ export default function AmmPage() {
     const receive = pay > 0 ? ((stableReserve * pay) / (energyReserve + pay)).toFixed(3) : '0.000'
     const slippage = (pay / (energyReserve + pay) * 100).toFixed(2)
     const tvl = (energyReserve * price + stableReserve).toFixed(2)
-    const spotPx = (stableReserve / energyReserve).toFixed(5)
-
-    const handleSwap = () => {
-        if (executing) return
-        setExecuting(true)
-        setTimeout(() => {
-            setExecuting(false)
-            setLastTx('0x' + Math.random().toString(16).slice(2, 12).toUpperCase())
-        }, 1700)
-    }
+    const spotPx = energyReserve > 0 ? (stableReserve / energyReserve).toFixed(5) : 'Unavailable'
 
     const handleZkAddLiquidity = async () => {
         const solar = parseFloat(zkSolar) || 0
@@ -151,7 +124,7 @@ export default function AmmPage() {
                     <div>
                         <h1 className="text-xl font-bold tracking-tight" style={{ color: '#EAE7DF' }}>AMM Trading Floor</h1>
                         <p className="text-[11px] mt-0.5 uppercase tracking-widest" style={{ color: '#5D7896' }}>
-                            x · y = k · RL Fee Control · ZK-Verified Settlement
+                            x · y = k · RL Fee Control · Settlement unavailable
                         </p>
                     </div>
                     <div className="mt-0.5">
@@ -204,7 +177,7 @@ export default function AmmPage() {
 
                     {/* Sub-header */}
                     <div className="flex items-center gap-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: '#5D7896' }}>Live Market Data</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: '#5D7896' }}>Simulation snapshot</p>
                         <PageInfo
                             title="Market Telemetry"
                             description={[
@@ -278,13 +251,11 @@ export default function AmmPage() {
 
                     {/* Sub-header */}
                     <div className="flex items-center gap-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: '#5D7896' }}>On-Chain Settlement</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: '#5D7896' }}>Quote preview · settlement unavailable</p>
                         <PageInfo
                             title="Execution Engine"
                             description={[
-                                "Swap Energy: This is the actual cash register. Nodes put digital dollars (USDC) in, and take physical energy (kWh) out.",
-                                "Provide Liquidity: If you have extra energy, you can 'lend' it to the vending machine. In return, you earn a cut of all the trading fees the AI collects.",
-                                "The Ledger: The list on the right is the blockchain receipt book. Every trade is permanently recorded and verified, but Zero-Knowledge cryptography keeps the real-world identities completely hidden."
+                                "This is an illustrative quote. It does not submit an order or create a settlement receipt."
                             ]}
                         />
                     </div>
@@ -346,18 +317,9 @@ export default function AmmPage() {
                                         </div>
                                     ))}
                                 </div>
-                                <motion.button onClick={handleSwap} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                                    disabled={executing || pay <= 0}
-                                    className="w-full py-3 rounded-xl font-bold text-[13px] border-0 cursor-pointer"
-                                    style={{
-                                        background: (executing || pay <= 0) ? '#1E2531' : 'linear-gradient(135deg,#1565C0,#2563EB,#60A5FA)',
-                                        color: (executing || pay <= 0) ? '#5D7896' : '#fff',
-                                        boxShadow: (executing || pay <= 0) ? 'none' : '0 6px 20px rgba(37,99,235,0.35)',
-                                    }}>
-                                    {executing
-                                        ? <span className="flex items-center justify-center gap-2"><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />Proving…</span>
-                                        : pay <= 0 ? 'Enter amount' : 'Execute Swap →'}
-                                </motion.button>
+                                <button disabled className="w-full py-3 rounded-xl bg-slate-800 text-amber-300">
+                                    Trading unavailable
+                                </button>
                                 {lastTx && (
                                     <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
                                         className="flex items-center gap-1.5 justify-center">
@@ -437,41 +399,9 @@ export default function AmmPage() {
                             {zkError && <p className="text-[9px] mt-2" style={{ color: '#FF4D6D' }}>{zkError}</p>}
                         </DarkCard>
 
-                        {/* ZK Settlement Ledger */}
-                        <DarkCard className="p-5 flex flex-col">
-                            <div className="flex items-center justify-between mb-4">
-                                <p className="text-[13px] font-bold" style={{ color: '#EAE7DF' }}>ZK Settlement Ledger</p>
-                                <span className="text-[9px] font-semibold px-2 py-0.5 rounded-full"
-                                    style={{ background: 'rgba(77,163,255,0.10)', color: '#4DA3FF' }}>
-                                    {zkRows.filter(r => r.status === 'verified').length} verified
-                                </span>
-                            </div>
-                            <div className="flex-1 overflow-y-auto space-y-1" style={{ scrollbarWidth: 'none' }}>
-                                <div className="grid grid-cols-[20px_1fr_auto_auto] gap-3 px-2 pb-2"
-                                    style={{ borderBottom: '1px solid #2A2E39' }}>
-                                    {['#', 'Hash', 'Amt', 'State'].map(h => (
-                                        <p key={h} className="text-[8px] uppercase tracking-widest font-semibold" style={{ color: '#5D7896' }}>{h}</p>
-                                    ))}
-                                </div>
-                                {zkRows.map((row, i) => {
-                                    const s = ZK_STATUS[row.status]
-                                    return (
-                                        <motion.div key={row.hash}
-                                            initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }}
-                                            transition={{ delay: 0.04 * i }}
-                                            className="grid grid-cols-[20px_1fr_auto_auto] gap-3 items-center px-2 py-2 rounded-lg"
-                                            style={{ background: i % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'transparent' }}>
-                                            <span className="text-[8px] font-mono" style={{ color: '#5D7896' }}>{i + 1}</span>
-                                            <span className="text-[9px] font-mono truncate" style={{ color: '#9DA7B3' }}>{row.hash}</span>
-                                            <span className="text-[10px] font-bold" style={{ color: '#00C878' }}>{row.amount}</span>
-                                            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full" style={{ background: s.bg }}>
-                                                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: s.dot }} />
-                                                <span className="text-[8px] font-semibold" style={{ color: s.dot }}>{s.label}</span>
-                                            </div>
-                                        </motion.div>
-                                    )
-                                })}
-                            </div>
+                        <DarkCard className="p-5">
+                            <p className="text-sm font-bold text-slate-200">Settlement ledger</p>
+                            <p className="mt-3 text-xs text-slate-400">Unavailable · no verified settlement feed</p>
                         </DarkCard>
                     </div>
                 </div>

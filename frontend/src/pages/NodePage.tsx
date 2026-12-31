@@ -28,7 +28,7 @@
  *
  * @see {@link https://github.com/YashPandit09/Live-Ai} Gridium Protocol Repository
  */
-import { useMemo } from 'react'
+
 import { useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useGridStore } from '../store/useGridStore'
@@ -167,7 +167,7 @@ function Gauge3D({ value, max, label, unit, color, icon, delay = 0 }: {
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center" style={{ transform: 'translateZ(10px)' }}>
             <span className="text-2xl">{icon}</span>
-            <span className="text-2xl font-bold text-slate-100">{value.toFixed(1)}</span>
+            <span className="text-2xl font-bold text-slate-100">{value.toFixed(2)}</span>
           </div>
         </div>
       </div>
@@ -231,20 +231,20 @@ function AgentDecisionMatrix({ nodeGen, nodeLoad, batSoc, price, swapFee }: {
   const isBuying = surplus < -1 && batSoc > 20
 
   const stateConfig = isSelling ? {
-    badge: '⚡ EXECUTING: SELLING TO AMM',
+    badge: '⚡ SURPLUS',
     color: '#F59E0B',
     bg: 'rgba(245, 158, 11, 0.15)',
-    action: `Selling ${surplus.toFixed(1)}kW surplus at ${price.toFixed(4)} USDC/kWh`
+    action: `Surplus ${surplus.toFixed(1)} kW · reference price ${price.toFixed(4)} USDC/kWh`
   } : isCharging ? {
     badge: '🔋 CHARGING BATTERY',
     color: '#00A152',
     bg: 'rgba(0, 161, 82, 0.15)',
     action: `Storing ${surplus.toFixed(1)}kW excess (Battery at ${batSoc.toFixed(1)}%)`
   } : isBuying ? {
-    badge: '⚡ ACQUIRING ENERGY',
+    badge: '⚡ DEFICIT',
     color: '#2563EB',
     bg: 'rgba(37, 99, 235, 0.15)',
-    action: `Purchasing ${Math.abs(surplus).toFixed(1)}kW deficit at ${price.toFixed(4)} USDC/kWh`
+    action: `Deficit ${Math.abs(surplus).toFixed(1)} kW · reference price ${price.toFixed(4)} USDC/kWh`
   } : {
     badge: '💤 IDLE: OPTIMAL STATE',
     color: '#64748B',
@@ -262,7 +262,7 @@ function AgentDecisionMatrix({ nodeGen, nodeLoad, batSoc, price, swapFee }: {
   return (
     <div className="h-full flex flex-col">
       <div className="flex items-center justify-between mb-5">
-        <p className="text-base font-bold text-slate-200 uppercase tracking-wider">Auto-Gridium Agent</p>
+        <p className="text-base font-bold text-slate-200 uppercase tracking-wider">Illustrative signals</p>
         <motion.div
           className="px-4 py-2 rounded-full text-sm font-bold"
           style={{ background: stateConfig.bg, color: stateConfig.color }}
@@ -329,31 +329,27 @@ function MiniSparkline({ data, color }: { data: number[]; color: string }) {
 export default function NodePage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const nodeId = Math.max(0, Math.min(14, parseInt(id ?? '0')))
-
-  const { generation, gridLoad, swapFee, energyReserve, stableReserve, nodes: storeNodes, price } = useGridStore()
-
-  const liveNode = storeNodes?.[nodeId]
-  const nodeGen = liveNode ? liveNode.current_gen : generation * (0.06 + Math.sin(nodeId * 1.7) * 0.04)
-  const nodeLoad = liveNode ? liveNode.current_load : gridLoad * (0.06 + Math.cos(nodeId * 2.1) * 0.03)
-  const batSoc = liveNode ? liveNode.battery_soc : 30 + (Math.sin(nodeId * 1.1) * 0.5 + 0.5) * 65
+  const nodeId = /^(?:[0-9]|1[0-4])$/.test(id ?? '') ? Number(id) : -1
+  const { swapFee, energyReserve, stableReserve, nodes, price, tick, source } = useGridStore()
+  const node = nodes.find(item => item.nodeId === nodeId)
+  if (!node || !tick) return <p className="p-8 text-amber-300">Node unavailable</p>
+  const { generationKW: nodeGen, loadKW: nodeLoad, socPct: batSoc } = node
 
   const usdcBal = (energyReserve / 100 * (0.5 + nodeId * 0.1)).toFixed(2)
   const lpTokens = (stableReserve / 10 * (0.5 + nodeId * 0.08)).toFixed(2)
   const collat = (parseFloat(usdcBal) * 1.5).toFixed(2)
   const pnl = ((nodeGen - nodeLoad) * swapFee * 0.1)
 
-  const pnlHistory = useMemo(() => {
-    return Array.from({ length: 20 }, (_, i) => {
+  const pnlHistory = Array.from({ length: 20 }, (_, i) => {
       const t = i / 19
       return pnl * (0.7 + t * 0.6 + Math.sin(t * Math.PI) * 0.3)
     })
-  }, [pnl])
+
 
   const zkId = `demo-node-${nodeId}`
 
   return (
-    <motion.div {...fadeUp} className="h-full flex flex-col gap-6" style={{ perspective: '1200px' }}>
+    <motion.div {...fadeUp} className="min-h-full flex flex-col gap-6 p-6" style={{ perspective: '1200px' }}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-start gap-2">
@@ -367,17 +363,15 @@ export default function NodePage() {
             <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Prosumer Node #{nodeId}</h1>
             <p className="text-[11px] text-slate-500 uppercase tracking-wider">
               Experimental prosumer · Verification unavailable
-              {liveNode && <span className="ml-2 text-emerald-400">● LIVE</span>}
+              <span data-testid="node-reading" className="ml-2 text-sky-300">{nodeGen.toFixed(2)} kW solar · {nodeLoad.toFixed(2)} kW load · {batSoc.toFixed(2)}% charge</span>
             </p>
           </div>
           <div className="mt-6">
             <PageInfo
               title="Prosumer Terminal"
               description={[
-                "What is this?: This is the live dashboard for a single 'Smart House' in our neighborhood. We call it a Prosumer because it both produces solar energy and consumes power.",
-                "The AI Brain: Instead of a human flipping switches, an AI (the Auto-Gridium Agent) runs this house. It constantly checks the battery level, the weather, and the current price of electricity.",
-                "Autonomous Trading: If the house has extra solar power, the AI automatically sells it to the network for a profit. If the house is running low, the AI automatically buys power. It acts like a robotic day-trader for electricity.",
-                "The Privacy Mask: When the house makes a trade, it uses 'Zero-Knowledge' cryptography. This acts like a secret digital mask—it proves the house has real energy to sell, without ever revealing its physical location or private data to the public."
+                "This panel reads the same household snapshot as the network view.",
+                "Surplus and deficit are illustrative signals. Trading, verification and portfolio accounting are unavailable."
               ]}
             />
           </div>
@@ -421,7 +415,7 @@ export default function NodePage() {
       </div>
 
       {/* 12-col bento grid */}
-      <div className="flex-1 grid grid-cols-12 gap-6 min-h-0 items-stretch">
+      <div className="grid grid-cols-12 gap-6 items-start">
 
         {/* Node Identity */}
         <div className="col-span-4 min-h-[16rem]">
@@ -450,7 +444,17 @@ export default function NodePage() {
           </HolographicCard>
         </div>
 
-        {/* DeFi Portfolio */}
+        {source !== 'mock' ? (
+          <div className="col-span-8">
+            <HolographicCard delay={0.3} className="p-6">
+              <p className="text-xs uppercase tracking-wider text-slate-400">Household snapshot</p>
+              <p className="my-4 text-3xl font-semibold text-sky-300">{(nodeGen - nodeLoad).toFixed(2)} kW net power</p>
+              <p className="font-mono text-xs text-slate-400 break-all">Event {tick.eventId}</p>
+              <p className="mt-2 text-sm text-slate-400">Observed {tick.observedAt}</p>
+              <p className="mt-6 text-slate-400">Portfolio, trading and settlement unavailable</p>
+            </HolographicCard>
+          </div>
+        ) : (
         <div className="col-span-8" style={{ height: '500px' }}>
           <HolographicCard delay={0.3} className="h-full flex flex-col">
             <div className="p-6 flex flex-col h-full">
@@ -498,35 +502,32 @@ export default function NodePage() {
           </HolographicCard>
         </div>
 
+        )}
         {/* Right column */}
-        <div className="col-span-4 flex flex-col gap-6" style={{ height: '500px' }}>
-          <HolographicCard delay={0.4} className="flex-1 flex flex-col min-h-0">
-            <div className="p-6 flex-1 flex flex-col min-h-0">
+        <div className="col-span-4 flex flex-col gap-6">
+          <HolographicCard delay={0.4} className="flex flex-col">
+            <div className="p-6 flex flex-col">
               <AgentDecisionMatrix
                 nodeGen={nodeGen} nodeLoad={nodeLoad} batSoc={batSoc}
-                price={price || 0.084} swapFee={swapFee}
+                price={price} swapFee={swapFee}
               />
             </div>
           </HolographicCard>
 
           <HolographicCard delay={0.5} className="flex-shrink-0">
             <div className="p-6">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">ZK Identity</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Simulation identity</p>
               <div className="flex items-start gap-3 mb-4">
                 <span className="text-sm text-slate-500 font-mono flex-shrink-0 pt-0.5">zkID:</span>
                 <span className="text-sm font-mono font-semibold break-all leading-snug" style={{ color: '#EAE7DF' }}>{zkId}</span>
               </div>
-              <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                <motion.div
-                  className="w-2.5 h-2.5 rounded-full bg-emerald-400 flex-shrink-0"
-                  animate={{ scale: [1, 1.4, 1], opacity: [1, 0.5, 1] }}
-                  transition={{ duration: 1.5, repeat: Infinity }}
-                />
-                <span className="text-sm font-bold text-emerald-400 tracking-wider">GROTH16 PROVER: ACTIVE</span>
+              <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                <div className="w-2.5 h-2.5 rounded-full bg-amber-400 flex-shrink-0" />
+                <span className="text-sm font-bold text-amber-300 tracking-wider">PROVER UNAVAILABLE</span>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-700/30 flex justify-between items-center">
                 <span className="text-sm text-slate-500">Privacy Layer</span>
-                <span className="text-sm font-bold text-emerald-400 tracking-wider">ZK-SNARK</span>
+                <span className="text-sm font-bold text-slate-400 tracking-wider">UNAVAILABLE</span>
               </div>
             </div>
           </HolographicCard>

@@ -1,8 +1,12 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const Ajv = require('ajv')
+const addFormats = require('ajv-formats')
 const { stream } = require('../stream')
 const { complete, cursor, healthyCount } = require('../../shared/telemetry.mjs')
+const schema = require('../../schemas/tick.v1.json')
 const fixture = require('../../fixtures/tick-v1.json')
+const validateSchema = addFormats(new Ajv()).compile(schema)
 
 function sample(step, runId = 'lab') {
     return { ...structuredClone(fixture), runId, step, eventId: runId + ':' + step,
@@ -21,6 +25,15 @@ function setup() {
         events: name => sent.filter(([kind]) => kind === name).map(([, data]) => data),
     }
 }
+
+test('fixture conforms to tick v1 schema and semantic checks', () => {
+    assert.equal(validateSchema(fixture), true, JSON.stringify(validateSchema.errors))
+    assert.equal(complete(fixture), true)
+    assert.equal(fixture.episode, 1)
+    assert.equal(fixture.episodeStep, 24)
+    assert.equal(fixture.nodes.length, 15)
+    assert.equal(new Set(fixture.nodes.map(n => n.nodeId)).size, 15)
+})
 
 test('19,20,20,22,21 reports the gap once and never rolls back', async () => {
     const lab = setup()

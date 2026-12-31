@@ -1,8 +1,10 @@
 import { memo, Suspense, useMemo, useRef, useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Stars, Html } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import * as THREE from 'three'
+import { healthyCount } from '../../../../shared/telemetry.mjs'
 import { useGridStore } from '../../store/useGridStore'
 import ProsumerNode, { type ProsumerNodeData, type NodeBehavior } from './ProsumerNode'
 import AMMCore from './AMMCore'
@@ -49,45 +51,18 @@ function GridFloor() {
 
 // ── Scene — React.memo prevents re-render from unrelated store ticks
 const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<OrbitControlsImpl | null> }) {
-    const { generation, gridLoad, swapFee, energyReserve, stableReserve, events, nodes: storeNodes } = useGridStore()
+    const { energyReserve, stableReserve, events, nodes: storeNodes } = useGridStore()
 
     const nodes: ProsumerNodeData[] = useMemo(() => {
-        if (storeNodes && storeNodes.length > 0) {
-            return storeNodes.map((n, i) => {
-                const excess = n.current_gen - n.current_load
-                let behavior: NodeBehavior = 'normal'
-                if (excess > 1.2) behavior = 'selling'
-                else if (excess < -1.2) behavior = 'buying'
-                else behavior = 'neutral'
-                const pos = NODE_POSITIONS[i] ?? NODE_POSITIONS[0]
-                return {
-                    id: i,
-                    position: pos,
-                    behavior,
-                    generation: n.current_gen,
-                    consumption: n.current_load,
-                    batterySoc: n.battery_soc / 100,
-                }
-            })
-        }
-        const perGen = generation / NODE_COUNT
-        const perLoad = gridLoad / NODE_COUNT
-        return NODE_POSITIONS.map((pos, i) => {
-            const ng = perGen * (0.7 + Math.sin(i * 2.3) * 0.6)
-            const nl = perLoad * (0.7 + Math.cos(i * 1.7) * 0.5)
-            const excess = ng - nl
-            let behavior: NodeBehavior = 'normal'
-            if (i === 3 && swapFee > 3) behavior = 'malicious'
-            else if (excess > 1.2) behavior = 'selling'
-            else if (excess < -1.2) behavior = 'buying'
-            else behavior = 'neutral'
+        return storeNodes.map(n => {
+            const excess = n.generationKW - n.loadKW
+            const behavior: NodeBehavior = excess > 1.2 ? 'selling' : excess < -1.2 ? 'buying' : 'neutral'
             return {
-                id: i, position: pos, behavior,
-                generation: ng, consumption: nl,
-                batterySoc: 0.3 + (Math.sin(i * 1.1) * 0.5 + 0.5) * 0.7,
+                id: n.nodeId, position: NODE_POSITIONS[n.nodeId], behavior,
+                generation: n.generationKW, consumption: n.loadKW, batterySoc: n.socPct / 100,
             }
         })
-    }, [generation, gridLoad, swapFee, storeNodes])
+    }, [storeNodes])
 
     const activeFlows = useMemo(() =>
         events
@@ -125,17 +100,17 @@ const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<Orbi
 
             <lineSegments geometry={CONNECTION_GEO} material={LINE_MAT} />
 
-            {nodes.map((node, index) => (
+            {nodes.map(node => (
                 <group key={node.id}>
                     <ProsumerNode data={node} />
-                    {index === 0 && (
+                    {node.id === 0 && (
                         <Html
                             position={[node.position[0], node.position[1] + 0.9, node.position[2]]}
                             center
                             wrapperClass="pointer-events-none"
                         >
                             <div className="pointer-events-none bg-slate-900/80 border border-slate-700/50 text-slate-300 text-[10px] font-mono px-2 py-1 rounded backdrop-blur-sm whitespace-nowrap">
-                                [ Autonomous Prosumer ]
+                                Node #{node.id} · {node.generation.toFixed(2)} kW
                             </div>
                         </Html>
                     )}
@@ -164,14 +139,16 @@ const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<Orbi
 
 // ── Canvas wrapper ─────────────────────────────────────────────────
 export default function MicrogridCanvas() {
+    const navigate = useNavigate()
     const orbitRef = useRef<OrbitControlsImpl>(null)
     const [visible, setVisible] = useState(true)
 
     // Get store data for stats overlay
     const { nodes, generation, gridLoad, price } = useGridStore()
-    const activeNodes = nodes?.length || 15
-    const healthyNodes = nodes?.filter(n => n.battery_soc > 20).length || activeNodes
-    const healthPercent = Math.round((healthyNodes / activeNodes) * 100)
+    const activeNodes = nodes.length
+    const healthyNodes = healthyCount(nodes)
+    const healthPercent = activeNodes ? Math.round(healthyNodes * 100 / activeNodes) : 0
+    const zero = nodes.find(n => n.nodeId === 0)
 
     // Pause rendering when tab is hidden
     useEffect(() => {
@@ -182,12 +159,16 @@ export default function MicrogridCanvas() {
 
     return (
         <div className="w-full h-full relative">
+            {zero && <a href="/node/0" onClick={e => { e.preventDefault(); navigate('/node/0') }}
+                data-testid="node-zero" className="absolute bottom-5 left-5 z-10 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3 text-xs text-sky-300 hover:border-sky-400">
+                Inspect node #0 → <span className="ml-3 font-mono text-slate-200">{zero.generationKW.toFixed(2)} kW solar · {zero.loadKW.toFixed(2)} kW load · {zero.socPct.toFixed(2)}% charge</span>
+            </a>}
             {/* Stats Overlay - Top Left */}
             <div className="absolute top-4 left-4 z-10 flex gap-6 pointer-events-none">
                 <div className="flex flex-col">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wider">Nodes</p>
                     <p className="text-lg font-semibold leading-tight text-blue-400">{activeNodes}</p>
-                    <p className="text-[10px] text-slate-600 mt-0.5">{healthyNodes} healthy</p>
+                    <p className="text-[10px] text-slate-600 mt-0.5">{healthyNodes} of {activeNodes} healthy</p>
                 </div>
                 <div className="flex flex-col">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wider">Health</p>

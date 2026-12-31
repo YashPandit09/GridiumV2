@@ -28,7 +28,7 @@ function SkeletonRow({ width = 'w-full' }: { width?: string }) {
 }
 
 export default function BootSplash() {
-    const connected = useGridStore(s => s.connected)
+    const connected = useGridStore(s => !!s.tick)
     // Start hidden — only show if backend hasn't connected after 3.5s
     const [visible, setVisible] = useState(false)
     const [stepIdx, setStepIdx] = useState(0)
@@ -37,7 +37,7 @@ export default function BootSplash() {
     useEffect(() => {
         // Show only if not yet connected after 3.5s
         const showTimer = setTimeout(() => {
-            if (!useGridStore.getState().connected) setVisible(true)
+            if (!useGridStore.getState().tick) setVisible(true)
         }, 3500)
         // Hard dismiss after 6s no matter what
         const hardTimer = setTimeout(() => setVisible(false), 9500)
@@ -46,7 +46,7 @@ export default function BootSplash() {
 
     // Dismiss immediately once connected
     useEffect(() => useGridStore.subscribe((state, previous) => {
-        if (state.connected && !previous.connected) setVisible(false)
+        if (state.tick && !previous.tick) setVisible(false)
     }), [])
 
     // Advance boot steps only while visible

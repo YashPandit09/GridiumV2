@@ -145,17 +145,9 @@ export default function SwapFeeChart() {
 
     // ── Subscribe to new candles from Zustand (outside render cycle)
     useEffect(() => {
-        let prevLen = useGridStore.getState().ohlcCandles.length
-
-        const unsub = useGridStore.subscribe((state) => {
-            if (!seriesRef.current) return
-            const candles = state.ohlcCandles
-            if (candles.length === prevLen) return  // nothing new
-
-            // Push only the newly added candle(s)
-            const newCandles = candles.slice(prevLen)
-            newCandles.forEach(c => seriesRef.current!.update(c))
-            prevLen = candles.length
+        const unsub = useGridStore.subscribe((state, previous) => {
+            if (state.ohlcCandles === previous.ohlcCandles) return
+            seriesRef.current?.setData([...state.ohlcCandles])
         })
         return unsub
     }, [])

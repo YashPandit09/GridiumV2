@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useGridStore } from '../../store/useGridStore'
 import { motion } from 'framer-motion'
 import { useSocketEmit } from '../../providers/SocketContext'
 
@@ -20,16 +20,8 @@ const CHAOS_BUTTONS: ChaosBtnConfig[] = [
 export default function ChaosPanel({ emit }: { emit?: (e: string, d?: unknown) => void }) {
     const socketEmit = useSocketEmit()
     const fn = emit ?? socketEmit
-    const [firing, setFiring] = useState<string | null>(null)
-    const [lastFired, setLastFired] = useState<string | null>(null)
-
-    function fire(btn: ChaosBtnConfig) {
-        if (firing) return
-        setFiring(btn.event)
-        fn(btn.event)
-        setLastFired(btn.label)
-        setTimeout(() => setFiring(null), 800)
-    }
+    const { command, pending, fresh } = useGridStore()
+    const firing = pending
 
     return (
         <div>
@@ -38,16 +30,16 @@ export default function ChaosPanel({ emit }: { emit?: (e: string, d?: unknown) =
                 {CHAOS_BUTTONS.map(btn => (
                     <motion.button
                         key={btn.event}
-                        onClick={() => fire(btn)}
+                        onClick={() => fn(btn.event)}
                         whileHover={{ scale: 1.03 }}
                         whileTap={{ scale: 0.96 }}
-                        disabled={!!firing}
+                        disabled={pending || !fresh}
                         className="chaos-btn text-left"
                         style={{
                             color: btn.color,
-                            background: firing === btn.event ? `${btn.color}22` : `${btn.color}0E`,
+                            background: pending ? `${btn.color}22` : `${btn.color}0E`,
                             border: `1px solid ${btn.color}30`,
-                            opacity: (firing && firing !== btn.event) ? 0.5 : 1,
+                            opacity: (firing && pending) ? 0.5 : 1,
                         }}
                     >
                         <div className="flex items-center gap-1.5 mb-0.5">
@@ -58,9 +50,9 @@ export default function ChaosPanel({ emit }: { emit?: (e: string, d?: unknown) =
                     </motion.button>
                 ))}
             </div>
-            {lastFired && (
+            {command && (
                 <p className="text-[9px] text-[#8B93A4] mt-2 font-mono">
-                    ✓ Last: {lastFired}
+                    {command}
                 </p>
             )}
         </div>

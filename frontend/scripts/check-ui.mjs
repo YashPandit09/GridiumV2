@@ -1,0 +1,322 @@
+// End-to-end Phase 2 UI verification against stubbed edge cases and optional live stack.
+// Run from repo root after `npm run build --prefix frontend`:
+//   node frontend/scripts/check-ui.mjs [--live-url http://127.0.0.1:18080] [--capture-dir docs/evidence/phase-2]
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const require = createRequire(import.meta.url)
+const { Server } = require(path.join(root, 'backend', 'node_modules', 'socket.io'))
+const fixture = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'tick-v1.json'), 'utf8'))
+const distDir = path.join(root, 'frontend', 'dist')
+
+const args = process.argv.slice(2)
+const flag = name => {
+  const index = args.indexOf(name)
+  return index >= 0 ? args[index + 1] : undefined
+}
+const liveUrl = flag('--live-url')
+const captureDir = flag('--capture-dir') ? path.resolve(root, flag('--capture-dir')) : null
+if (captureDir) fs.mkdirSync(captureDir, { recursive: true })
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.wasm': 'application/wasm',
+}
+
+function browserPath() {
+  for (const candidate of [
+    process.env.CHROME_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ]) {
+    if (candidate && fs.existsSync(candidate)) return candidate
+  }
+  throw new Error('No Chromium-based browser found; set CHROME_PATH')
+}
+
+function makeTick(step, { runId = 'stub-run', soc = null, slash = [] } = {}) {
+  const now = Date.now()
+  const base = structuredClone(fixture)
+  if (soc !== null) {
+    base.nodes.forEach(n => { n.socPct = n.battery_soc = soc })
+    base.batterySoc = soc
+  }
+  return {
+    ...base,
+    runId,
+    step,
+    eventId: `${runId}:${step}`,
+    episode: Math.ceil(step / 48),
+    episodeStep: (step - 1) % 48 + 1,
+    timestamp: now,
+    observedAt: new Date(now).toISOString(),
+    receivedAt: new Date(now).toISOString(),
+    simTime: new Date(Date.UTC(2000, 0, 1, 0, 30) + step * 1800000).toISOString(),
+    hour: ((step + 1) % 48) / 2,
+    events: slash,
+    slashEvents: slash,
+    source: 'engine',
+  }
+}
+
+async function startStubServer() {
+  const server = http.createServer((req, res) => {
+    const reqPath = (req.url || '/').split('?')[0]
+    if (reqPath === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ status: 'ok', gateway: 'stub' }))
+    }
+    if (reqPath === '/market-state') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify(makeTick(1)))
+    }
+    const safe = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '')
+    let filePath = path.join(distDir, safe === path.sep ? 'index.html' : safe)
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(distDir, 'index.html')
+    }
+    const ext = path.extname(filePath)
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' })
+    fs.createReadStream(filePath).pipe(res)
+  })
+  const io = new Server(server, { transports: ['websocket'] })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${server.address().port}`
+  return {
+    url,
+    io,
+    close: () => new Promise(resolve => {
+      io.close()
+      server.closeAllConnections?.()
+      server.close(resolve)
+    }),
+  }
+}
+
+async function runStubChecks(browser) {
+  const stub = await startStubServer()
+  let socketRef = null
+  let commandMode = 'ack'
+  const receivedCommands = []
+  stub.io.on('connection', socket => {
+    socketRef = socket
+    for (const type of ['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset']) {
+      socket.on(`chaos:${type}`, (payload, ack) => {
+        receivedCommands.push({ type, payload })
+        setTimeout(() => {
+          if (commandMode === 'reject') {
+            ack({ status: 'rejected', reason: 'Run changed or incompatible', commandId: payload.commandId })
+          } else {
+            ack({
+              status: type === 'reset' ? 'cleared' : 'injected',
+              event: type,
+              commandId: payload.commandId,
+              runId: payload.expectedRunId,
+              effectiveStep: 23,
+            })
+          }
+        }, 300)
+      })
+    }
+  })
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
+  })
+
+  try {
+    await page.goto(stub.url, { waitUntil: 'domcontentloaded' })
+    await page.getByTestId('feed').waitFor({ state: 'visible', timeout: 10000 })
+    // Wait for IntroScreen animation to clear so elements are clickable.
+    await page.waitForTimeout(3300)
+    for (let i = 0; i < 30 && !socketRef; i++) await page.waitForTimeout(100)
+    assert.ok(socketRef, 'Browser did not connect to stub Socket.IO server')
+
+    // 1. Worked check: 15 households at 0% charge -> 0 of 15 healthy & matching node 0.
+    const emptyTick = makeTick(1, { soc: 0 })
+    socketRef.emit('simulation_tick', emptyTick)
+    await page.getByTestId('identity').waitFor({ state: 'visible', timeout: 5000 })
+    await page.waitForTimeout(1600)
+    const overviewText = await page.locator('main').innerText()
+    assert.match(overviewText, /0 of 15 healthy/)
+    assert.match(overviewText, /0%/)
+    assert.match(overviewText, /Degraded/)
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'zero-soc.png') })
+    await page.getByTestId('node-zero').click()
+    await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
+    const zeroNodeText = await page.getByTestId('node-reading').innerText()
+    assert.match(zeroNodeText, /7\.82 kW solar · 1\.27 kW load · 0\.00% charge/i)
+    console.log('PASS worked check: 15 empty batteries -> 0 of 15 healthy and node #0 matches')
+
+    // 2. Duplicate, gap, and out-of-order: 19, 20 (slash), 20 (dup slash), 22, 21.
+    await page.getByRole('link', { name: 'ZK Terminal' }).click()
+    const slash = [{ node: '0xNode_0', penalty_usdc: 12.5 }]
+    for (const [step, withSlash] of [[19, false], [20, true], [20, true], [22, false], [21, false]]) {
+      const t = makeTick(step, { runId: 'seq-run', slash: withSlash ? slash : [] })
+      socketRef.emit('simulation_tick', t)
+      if (withSlash) {
+        socketRef.emit('grid_event', {
+          id: `${t.eventId}:slash:0`,
+          runId: t.runId,
+          type: 'SLASH',
+          timestamp: t.timestamp,
+          message: 'Simulated penalty · 0xNode_0 · 12.5 USDC',
+        })
+      }
+      await page.waitForTimeout(100)
+    }
+    await page.waitForTimeout(200)
+    const idText = await page.getByTestId('identity').innerText()
+    assert.equal(idText, 'Episode 1 · Step 22')
+    const headerText = await page.locator('body').innerText()
+    assert.match(headerText, /Missing steps 21–21/)
+    const slashMatches = (await page.locator('main').innerText()).match(/Simulated penalty · 0xNode_0/g) || []
+    assert.equal(slashMatches.length, 2, 'Expected 1 entry in Session events + 1 in Slash Registry (no duplicate)')
+    console.log('PASS sequence guard: 19,20,20,22,21 kept Step 22, surfaced gap 21, deduplicated slash')
+
+    // 3. Command lifecycle: requested -> acknowledged, then rejected.
+    socketRef.emit('simulation_tick', makeTick(23, { runId: 'seq-run' }))
+    await page.waitForTimeout(100)
+    await page.getByRole('button', { name: /Admin/i }).click()
+    await page.getByRole('button', { name: /Cloud Cover/i }).click()
+    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('Requested'))
+    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('injected for step 23'))
+    commandMode = 'reject'
+    socketRef.emit('simulation_tick', makeTick(24, { runId: 'seq-run' }))
+    await page.waitForTimeout(100)
+    await page.getByRole('button', { name: /Peak Demand/i }).click()
+    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('Rejected · Run changed or incompatible'))
+    assert.equal(receivedCommands.length, 2)
+    assert.ok(receivedCommands.every(c => c.payload.commandId && c.payload.expectedRunId === 'seq-run'))
+    console.log('PASS command lifecycle: requested -> acknowledged and explicit rejection')
+
+    // 4. Incomplete tick keeps last valid record visible and marks feed stale.
+    const bad = makeTick(25, { runId: 'seq-run' })
+    bad.nodes = []
+    socketRef.emit('simulation_tick', bad)
+    await page.waitForTimeout(200)
+    assert.equal(await page.getByTestId('feed').innerText(), '● Stale')
+    assert.equal(await page.getByTestId('identity').innerText(), 'Episode 1 · Step 24')
+    assert.match(await page.locator('body').innerText(), /Invalid telemetry/)
+    assert.equal(await page.getByRole('button', { name: /Cloud Cover/i }).isDisabled(), true)
+    await page.getByRole('button', { name: /Admin/i }).click()
+    await page.waitForTimeout(250)
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'stale.png') })
+    console.log('PASS incomplete tick: last complete Step 24 retained, marked Stale, actions disabled')
+
+    // 5. Watchdog staleness after >3 missed intervals (1500 ms).
+    socketRef.emit('simulation_tick', makeTick(26, { runId: 'seq-run' }))
+    await page.waitForTimeout(150)
+    assert.equal(await page.getByTestId('feed').innerText(), '● Live')
+    await page.waitForTimeout(1800)
+    assert.equal(await page.getByTestId('feed').innerText(), '● Stale')
+    assert.match(await page.locator('body').innerText(), /No new step/)
+    console.log('PASS freshness watchdog: marked Stale after missing 3 intervals')
+
+    // 6. Source isolation: mock and replay, plus trade unavailable on AMM page.
+    await page.getByLabel('Data source').selectOption('mock')
+    await page.waitForTimeout(200)
+    assert.equal(await page.getByTestId('feed').innerText(), '● Mock')
+    assert.match(await page.locator('body').innerText(), /Gateway off/)
+    await page.getByRole('link', { name: 'AMM Floor' }).click()
+    await page.getByRole('button', { name: /Execute/i }).click()
+    assert.equal(await page.getByRole('button', { name: /Trading unavailable/i }).isDisabled(), true)
+    assert.match(await page.locator('main').innerText(), /Unavailable · no verified settlement feed/i)
+
+    await page.getByLabel('Data source').selectOption('replay')
+    await page.waitForTimeout(200)
+    assert.equal(await page.getByTestId('feed').innerText(), '● Replay')
+    assert.equal(await page.getByTestId('identity').innerText(), 'Episode 1 · Step 24')
+    await page.getByRole('link', { name: 'Prosumer' }).click()
+    await page.goto(`${stub.url}/node/0`, { waitUntil: 'domcontentloaded' })
+    await page.getByTestId('feed').waitFor({ state: 'visible', timeout: 10000 })
+    await page.waitForTimeout(3300)
+    await page.getByLabel('Data source').selectOption('replay')
+    await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
+    assert.match(await page.getByTestId('node-reading').innerText(), /7\.82 kW solar · 1\.27 kW load · 100\.00% charge/i)
+    assert.match(await page.locator('main').innerText(), /PROVER UNAVAILABLE/)
+    console.log('PASS source isolation: mock/replay labeled, trading unavailable, replay node #0 exact')
+
+    assert.deepEqual(errors, [], `Browser errors: ${errors.join('\n')}`)
+  } finally {
+    await page.close()
+    await stub.close()
+  }
+}
+
+async function runLiveChecks(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
+  })
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.getByTestId('identity').waitFor({ state: 'visible', timeout: 15000 })
+    await page.waitForTimeout(3500)
+    assert.equal(await page.getByTestId('feed').innerText(), '● Live')
+    assert.match(await page.locator('body').innerText(), /Gateway connected/)
+    const zeroCard = await page.getByTestId('node-zero').innerText()
+    assert.match(zeroCard, /Inspect node #0/)
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'after.png') })
+
+    // Verify step advances in live UI.
+    const stepBefore = Number((await page.getByTestId('identity').innerText()).match(/Step (\d+)/)?.[1])
+    await page.waitForFunction(
+      prev => Number(document.querySelector('[data-testid="identity"]')?.textContent?.match(/Step (\d+)/)?.[1]) > prev,
+      stepBefore,
+      { timeout: 6000 },
+    )
+
+    // Verify command ack and reset against the real engine.
+    await page.getByRole('button', { name: /Admin/i }).click()
+    await page.getByRole('button', { name: /Cloud Cover/i }).click()
+    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('cloud cover · injected'))
+    await page.getByRole('button', { name: /Reset/i }).click()
+    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('reset · cleared'))
+    await page.getByRole('button', { name: /Admin/i }).click()
+
+    // Navigate to node 0 and confirm live node reading renders.
+    await page.getByTestId('node-zero').click()
+    await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
+    await page.waitForTimeout(1200)
+    assert.match(await page.getByTestId('node-reading').innerText(), /kW solar · .* kW load · .* charge/i)
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'node-zero.png') })
+
+    assert.deepEqual(errors, [], `Live browser errors: ${errors.join('\n')}`)
+    console.log('PASS live stack UI: Live feed, step advance, cloud_cover ack, reset ack, node #0 view')
+  } finally {
+    await page.close()
+  }
+}
+
+const browser = await chromium.launch({
+  executablePath: browserPath(),
+  headless: true,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+})
+try {
+  await runStubChecks(browser)
+  if (liveUrl) await runLiveChecks(browser, liveUrl)
+} finally {
+  await browser.close()
+}
