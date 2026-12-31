@@ -122,7 +122,7 @@ const CHAOS_MAP = {
     'chaos:delivery_fail': 'delivery_fail',
 }
 
-async function forwardChaos(chaosType, socket) {
+async function forwardChaos(chaosType) {
     const pythonType = CHAOS_MAP[chaosType]
     if (!pythonType) return
 
@@ -150,7 +150,7 @@ io.on('connection', (socket) => {
 
     // Register chaos listeners
     Object.keys(CHAOS_MAP).forEach((evt) => {
-        socket.on(evt, () => forwardChaos(evt, socket))
+        socket.on(evt, () => forwardChaos(evt))
     })
 
     socket.on('disconnect', () => {
@@ -228,6 +228,6 @@ if (IS_PROD && fs.existsSync(DIST_DIR)) {
 
 // ── Start ────────────────────────────────────────────────────────────
 server.listen(PORT, HOST, () => {
-    console.log(`Gridium gateway listening on ${HOST}:${PORT}`)
+    console.log(`Gridium gateway listening on ${HOST}:${server.address().port}`)
     startLoops()
 })

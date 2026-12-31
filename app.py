@@ -26,7 +26,7 @@ def port(key, default):
 def services(prod):
     ai = port("AI_PORT", 8001)
     gateway = port("PORT", 8000)
-    host = "0.0.0.0" if prod and os.getenv("RENDER") else LOCAL
+    host = "0.0.0.0" if prod and (os.getenv("RENDER") or os.getenv("IS_RENDER")) else LOCAL
     node = shutil.which("node")
     if not node or not (ROOT / "backend/node_modules/express").is_dir():
         raise RuntimeError("Install Node and run npm ci --prefix backend first")
@@ -156,7 +156,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     try:
-        run(args.prod or bool(os.getenv("RENDER")), args.smoke_test)
+        run(args.prod or bool((os.getenv("RENDER") or os.getenv("IS_RENDER"))), args.smoke_test)
     except KeyboardInterrupt:
         sys.exit(130)
     except (RuntimeError, ValueError, OSError) as error:

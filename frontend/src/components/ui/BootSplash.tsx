@@ -45,9 +45,9 @@ export default function BootSplash() {
     }, [])
 
     // Dismiss immediately once connected
-    useEffect(() => {
-        if (connected) setVisible(false)
-    }, [connected])
+    useEffect(() => useGridStore.subscribe((state, previous) => {
+        if (state.connected && !previous.connected) setVisible(false)
+    }), [])
 
     // Advance boot steps only while visible
     useEffect(() => {

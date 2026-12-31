@@ -348,9 +348,9 @@ export default function NodePage() {
       const t = i / 19
       return pnl * (0.7 + t * 0.6 + Math.sin(t * Math.PI) * 0.3)
     })
-  }, [pnl, nodeId])
+  }, [pnl])
 
-  const zkId = `0x${Math.random().toString(16).slice(2, 6).toUpperCase()}...${Math.random().toString(16).slice(2, 5).toUpperCase()}`
+  const zkId = `demo-node-${nodeId}`
 
   return (
     <motion.div {...fadeUp} className="h-full flex flex-col gap-6" style={{ perspective: '1200px' }}>
@@ -366,7 +366,7 @@ export default function NodePage() {
             </button>
             <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Prosumer Node #{nodeId}</h1>
             <p className="text-[11px] text-slate-500 uppercase tracking-wider">
-              On-chain prosumer · ZK-verified · DDPG Agent
+              Experimental prosumer · Verification unavailable
               {liveNode && <span className="ml-2 text-emerald-400">● LIVE</span>}
             </p>
           </div>

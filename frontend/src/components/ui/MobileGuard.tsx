@@ -7,12 +7,11 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export default function MobileGuard({ children }: { children: React.ReactNode }) {
-    const [isMobile, setIsMobile] = useState(false)
+    const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches)
 
     useEffect(() => {
         const mq = window.matchMedia('(max-width: 767px)')
         const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-        setIsMobile(mq.matches)
         mq.addEventListener('change', handler)
         return () => mq.removeEventListener('change', handler)
     }, [])

@@ -78,8 +78,7 @@ export default function GlowButton({
                 background: p.bg,
                 borderColor: p.border,
                 color: p.text,
-                // @ts-ignore
-                '--tw-ring-color': p.ring,
+                ...{ '--tw-ring-color': p.ring },
                 boxShadow: `0 2px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.06)`,
             }}
             {...rest}
