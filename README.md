@@ -1,18 +1,20 @@
 # Gridium V2
 
-Gridium is an experimental local energy-market simulator. A Python FastAPI process runs a 15-household environment and a PyTorch DDPG actor. A Node gateway forwards snapshots over Socket.IO to a React, TypeScript and Three.js dashboard. Solidity and Circom experiments live in a separate directory.
+Gridium is a local simulator for a 15-household energy market. A FastAPI engine handles half-hour grid physics, an integer AMM, and a DDPG fee controller. A Node.js gateway validates snapshots, checks access, writes events to PostgreSQL, and pushes live updates over Socket.IO to a React and Three.js dashboard. Solidity contracts and Circom circuits sit separately in `blockchain/` and stay quarantined for now.
 
-**Phase 7 adds NIST zero-trust RBAC (`backend/auth/policy.js`), short-lived sessions with revocation/CSRF/Origin checks (`AUTH_REQUIRED=1`), engine isolation (`ENGINE_SHARED_SECRET`), and Ed25519 simulated meter enrollment/signing (`device_client.py`, `devices.js`).** Built on Phase 6's PostgreSQL 17 event store and `/replay` UI. Use synthetic data, keep wallets disconnected and stay on a trusted machine; on-chain settlement (Phase 10) and ZK proof verification (Phase 11) remain pending. See [known issues](docs/checks.md) and the [access matrix](docs/access-matrix.md).
+![Gridium V2 architecture and trust boundaries](docs/assets/architecture.svg)
 
-## Local simulation controls
+Through **Phase 7**, the lab runs strictly on synthetic data on a trusted machine. Manual swaps settle against an in-memory ledger, not a blockchain. When you turn on `AUTH_REQUIRED=1` and `ENGINE_SHARED_SECRET`, the gateway enforces six-role RBAC, short-lived `scrypt` sessions, CSRF and Origin checks, private engine calls, and Ed25519-signed meter readings. Keep wallets disconnected; on-chain settlement (Phase 10) and verified ZK proofs (Phase 11) are still pending. See [known issues](docs/checks.md) and the [access matrix](docs/access-matrix.md).
 
-Manual swaps use the dedicated funded demo wallet and a binding server quote. If a reply is lost, check the original order in the same browser tab. [Market rules](docs/market-rules.md) describe the in-memory limits.
+## How the local controls behave
 
-Training produces a candidate. Follow the [approval and rollback procedure](docs/model-card.md) to run a reviewed actor. With no approval the demo charges 134 bps. The dashboard compares a frozen [432-step evaluation](fixtures/policy-comparison.json) separately from the current live decision. New evaluations default to `reports/policy-comparison.json`.
+Manual swaps use a dedicated funded demo wallet (`nodeId: 15`) and a server quote bound to the current reserves. If a response drops mid-flight, check the original order from the same browser tab before submitting anything else. Full rounding and state rules live in [market-rules.md](docs/market-rules.md).
 
-## Install once in a clean checkout
+Training creates a candidate checkpoint rather than pushing directly to live serving. Follow [model-card.md](docs/model-card.md) to approve or roll back a model bundle. Without an approved manifest, the engine explicitly falls back to a fixed **134 bps** fee. On `/intelligence`, the frozen [432-step evaluation](fixtures/policy-comparison.json) is shown separately from the live step decision; new runs write to `reports/policy-comparison.json`.
 
-Tested with Python 3.12, Node 22.14.0 and npm. Use PowerShell 7 (`pwsh`) or Windows PowerShell 5.1. Tests fall back to `powershell.exe` on Windows when `pwsh` is absent. The CPU wheel instructions target Windows or Linux x64. The original broad requirements files are for other workflows. Use the Phase 1 pins here.
+## Setup (clean checkout)
+
+Tested with Python 3.12, Node 22.14.0, npm, and PowerShell 7 (Windows PowerShell 5.1 works too). CPU PyTorch wheels are pinned for Windows x64 and Linux x64 in `requirements-lab.txt`. Ignore the older broad `requirements.txt` unless you need separate workflows.
 
 ```sh
 git clone https://github.com/YashPandit09/GridiumV2.git
@@ -20,7 +22,7 @@ cd GridiumV2
 python -m venv .venv
 ```
 
-Activate with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash, then run from the root.
+Activate `.venv` (`.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash), then install dependencies:
 
 ```sh
 python -m pip install --only-binary=:all: --require-hashes -r requirements-lab.txt
@@ -29,44 +31,49 @@ npm ci --prefix backend
 npm ci --prefix frontend
 ```
 
-No dataset, trained weights, chain node, proof artifacts, API key or root npm install is required. Without weights, the engine starts with an untrained actor. Only load trusted model files.
+You don't need external datasets, trained weights, a chain node, circuit artifacts, API keys, or a root `npm install` to run the simulator. Only load model bundles you trust.
 
-## Start and stop
+## Starting and stopping
 
 ```sh
 python app.py
 ```
 
-Wait for all three READY messages. Open [the local dashboard](http://127.0.0.1:5173). Ctrl+C stops the owned children. The launcher does no installs or builds and refuses occupied ports. For a single readiness cycle use `python app.py --smoke-test`.
+Wait for all three `READY` lines and open [127.0.0.1:5173](http://127.0.0.1:5173). `Ctrl+C` stops only the child processes launched by `app.py`; it refuses to kill existing listeners on busy ports and never runs installs or builds. Use `python app.py --smoke-test` for a single readiness check.
 
-|Service|Default|Port variable|
-|---|---|---|
-|FastAPI|127.0.0.1:8001|AI_PORT|
-|Socket.IO gateway|127.0.0.1:8000|PORT|
-|Vite|127.0.0.1:5173|FRONTEND_PORT|
+| Service | Default address | Override variable |
+| --- | --- | --- |
+| FastAPI engine | `127.0.0.1:8001` | `AI_PORT` |
+| Socket.IO gateway | `127.0.0.1:8000` | `PORT` |
+| Vite dev server | `127.0.0.1:5173` | `FRONTEND_PORT` |
 
-If 8000 is busy, use `$env:PORT = '18000'` in PowerShell or `export PORT=18000` in Bash before launching. The launcher passes the URLs to the gateway and Vite. The gateway connects directly to loopback engines even with HTTP proxy variables set. Remote engine URLs retain normal proxy handling. Leave other services running. Unset the override to return to the defaults.
+If port `8000` is busy, override it before launching (`$env:PORT = '18000'` in PowerShell or `export PORT=18000` in Bash). Loopback engine traffic bypasses HTTP proxy variables automatically, while remote engine URLs keep normal proxy settings.
 
-To test a prebuilt UI locally, run these separately.
+To serve the prebuilt dashboard from the gateway instead of Vite:
 
 ```sh
 npm run build --prefix frontend
 python app.py --prod
 ```
 
-Open the gateway URL in this mode. Vite stays off. The existing RENDER and IS_RENDER environment flags imply static mode and a network-facing gateway, so leave them unset locally. No public deployment is included.
+Open the gateway URL in `--prod` mode. Leave `RENDER` and `IS_RENDER` unset locally—those flags switch the gateway to a network-facing static bind.
 
-## Verify
+### Optional Phase 6–7 flags
 
-After the static build, stop the launcher and run `npm test` from the root in the activated Python environment. This exercises the engine, gateway and startup suite, including intentional failures and automatic cleanup. See [checks and results](docs/checks.md) for individual commands, static analysis and CI. Tests assume a clean lab without local proving artifacts.
+- **`DATABASE_URL`**: PostgreSQL 17 connection string enabling durable event storage, transactional outbox delivery, `/replay`, and redacted JSON/CSV exports (see [recovery.md](docs/recovery.md)). Set `REQUIRE_STORAGE=1` to put new swaps on `503` hold whenever storage is unavailable.
+- **`AUTH_REQUIRED=1` & `ENGINE_SHARED_SECRET`**: Turns on session auth, RBAC, CSRF/Origin checks, and blocks direct unauthenticated engine calls (see [access-matrix.md](docs/access-matrix.md)).
 
-Run `python scripts/check_browser.py` after the build to check the dashboard, 48 consecutive live steps and a command retry across a reconnect. This starts and stops its own lab on ports 18100 and 18101 by default. Set `PORT` and `AI_PORT` to override. Install Chrome or Edge, or set `CHROME_PATH` to a local Chromium executable.
+## Running checks
 
-For an already running, disposable development session, run `pwsh -NoProfile -File scripts/e2e-flight-check.ps1`. On Windows PowerShell 5.1, substitute `powershell.exe` for `pwsh`. This injects a simulated cloud event. Pass `-Gateway http://127.0.0.1:18000` if using the example override, and use `-Engine` for a custom engine URL. Only the explicit missing-artifact response skips optional proving. Use `-RequireProof` to make it mandatory.
+Build the frontend, stop any running launcher, and run `npm test` from the repo root with `.venv` active. That runs the Python engine, Node gateway/PostgreSQL/auth, and startup suites. Individual commands and security scanners are listed in [checks.md](docs/checks.md).
 
-## Manual recovery
+For browser verification, run `python scripts/check_browser.py` after building. It spins up an isolated lab on ports `18100` / `18101` (overridable via `PORT` and `AI_PORT`), walks the UI in Chrome or Edge (`CHROME_PATH` overrides detection), checks 48 consecutive live steps, and verifies reset deduplication across reconnect.
 
-From the root, in three separate terminals with default ports free, run one command per terminal. Activate the virtual environment for Python.
+Against a running disposable lab, use `pwsh -NoProfile -File scripts/e2e-flight-check.ps1` (or `powershell.exe` on Windows PowerShell 5.1). Pass `-Gateway` / `-Engine` for custom URLs. Missing ZK circuit files skip proving unless `-RequireProof` is set.
+
+## Running services manually
+
+If startup fails or you want separate logs, run each service in its own terminal with `.venv` active for Python:
 
 ```sh
 python -m uvicorn main:app --app-dir ai-engine --host 127.0.0.1 --port 8001
@@ -74,16 +81,12 @@ node backend/index.js
 npm run dev --prefix frontend -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Windows users may also run `ai-engine\start.bat` for the first command. Stop each terminal with Ctrl+C. If configuring these commands individually, pass AI_ENGINE_URL to Node and VITE_SOCKET_URL and VITE_GATEWAY_URL to the frontend. Avoid build-time URL overrides for the same-origin static UI.
+On Windows, `ai-engine\start.bat` runs the first command. Set `AI_ENGINE_URL` for Node and `VITE_SOCKET_URL` / `VITE_GATEWAY_URL` for Vite if you change default ports.
 
-## Project records
+## Documentation & evidence
 
-- [Source manifest](docs/baseline.md) and [integration decision](docs/decisions/001-baseline.md)
-- [Threat model and release blockers](docs/threat-model.md)
-- [Worksheet D and test record](docs/evidence/phase-1.md)
-- [Phase 2 telemetry and browser evidence](docs/evidence/phase-2.md)
-- [Phase 3 energy report](docs/evidence/phase-3.md), [energy model](docs/energy-model.md) and [data provenance](docs/data.md)
-- [Phase 2 and 3 review](docs/evidence/review-2-3.md) and [verification commands](docs/checks.md)
-- [Continuous integration](.github/workflows/ci.yml)
+- Baseline & security: [baseline.md](docs/baseline.md) · [001-baseline.md](docs/decisions/001-baseline.md) · [threat-model.md](docs/threat-model.md) · [checks.md](docs/checks.md) · [ci.yml](.github/workflows/ci.yml)
+- Specs: [energy-model.md](docs/energy-model.md) · [data.md](docs/data.md) · [market-rules.md](docs/market-rules.md) · [model-card.md](docs/model-card.md) · [recovery.md](docs/recovery.md) · [access-matrix.md](docs/access-matrix.md)
+- Phase records: [P1](docs/evidence/phase-1.md) · [P2](docs/evidence/phase-2.md) · [P3](docs/evidence/phase-3.md) · [Review 2–3](docs/evidence/review-2-3.md) · [P4](docs/evidence/phase-4.md) · [P5](docs/evidence/phase-5.md) · [P6](docs/evidence/phase-6.md) · [P7](docs/evidence/phase-7.md)
 
-Original Live-Ai team — Shaunak Rane, Yash Pandit and Sanket Deka. The imported code retains historical AegisGrid names.
+Originally created by the Live-Ai team (Shaunak Rane, Yash Pandit, and Sanket Deka). Historical `AegisGrid` identifiers remain in older imported files.
