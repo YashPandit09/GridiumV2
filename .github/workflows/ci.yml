@@ -84,8 +84,8 @@ jobs:
         run: |
           detect-secrets scan --no-verify > "$RUNNER_TEMP/scan.json"
           python -c 'import json, sys; sys.exit(bool(json.load(open(sys.argv[1]))["results"]))' "$RUNNER_TEMP/scan.json"
-      - run: ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py
-      - run: bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py
+      - run: ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
+      - run: bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
       - run: pip-audit --strict --disable-pip --require-hashes -r requirements-lab.txt
 
   startup:
@@ -109,6 +109,8 @@ jobs:
           python -m pip check
       - run: npm ci --prefix backend && npm ci --prefix frontend && npm run build --prefix frontend
       - run: python -m pytest -q tests --junitxml=reports/startup.xml
+      - name: Check a full live day, reconnects and browser states
+        run: python scripts/check_browser.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

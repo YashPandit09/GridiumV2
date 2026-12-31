@@ -1,5 +1,6 @@
 """Supervise the local Gridium lab. Never install dependencies or clear ports."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -130,7 +131,8 @@ def stop(children):
         print(f"STOPPED {name}", flush=True)
 
 
-def run(prod=False, smoke=False):
+@contextmanager
+def running(prod=False):
     jobs = services(prod)
     preflight(jobs)
     children = {}
@@ -140,12 +142,17 @@ def run(prod=False, smoke=False):
                 command, cwd=ROOT / directory, env={**os.environ, **env, "PYTHONUTF8": "1"}
             )
         ready(jobs, children)
+        yield jobs, children
+    finally:
+        stop(children)
+
+
+def run(prod=False, smoke=False):
+    with running(prod) as (_, children):
         print("Gridium experimental lab ready. Press Ctrl+C to stop.", flush=True)
         while not smoke:
             check_children(children)
             time.sleep(0.5)
-    finally:
-        stop(children)
 
 
 def interrupt(*_):
