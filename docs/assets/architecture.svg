@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-labelledby="title desc">
-  <title id="title">Gridium V2 System Architecture (Phases 1–7)</title>
-  <desc id="desc">Loopback architecture showing Browser Dashboard, Simulated Meters, Node.js Socket.IO Gateway with RBAC and Ed25519 verification, FastAPI Simulation Engine, PostgreSQL 17 event store, and pending Phase 10/11 chain and ZK components.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-labelledby="gridium-arch-title gridium-arch-desc">
+  <title id="gridium-arch-title">Gridium V2 System Architecture (Phases 1–7)</title>
+  <desc id="gridium-arch-desc">Loopback architecture showing Browser Dashboard, Simulated Meters, Node.js Socket.IO Gateway with RBAC and Ed25519 verification, FastAPI Simulation Engine, PostgreSQL 17 event store, and pending Phase 10/11 chain and ZK components.</desc>
 
   <defs>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -47,12 +47,12 @@
     <rect width="216" height="172" rx="8" fill="#171B24" stroke="#303847"/>
     <rect x="0" y="0" width="216" height="3" rx="1.5" fill="#4DA3FF"/>
     <text x="16" y="28" fill="#EAE7DF" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700">Browser Dashboard</text>
-    <text x="16" y="45" fill="#7B8BA3" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="10">React · TS · Three.js · Vite :5173</text>
+    <text x="16" y="45" fill="#7B8BA3" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="10">React · TS · Three.js · :5173</text>
     <line x1="16" y1="58" x2="200" y2="58" stroke="#252C38"/>
     <text x="16" y="77" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• Overview (3D grid, 15 nodes)</text>
-    <text x="16" y="95" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• AMM Floor (Wh / µUSDC quotes)</text>
-    <text x="16" y="113" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• Intelligence (policy comparison)</text>
-    <text x="16" y="131" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• Replay (PG scrubber &amp; exports)</text>
+    <text x="16" y="95" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• AMM Floor (Wh / µUSDC)</text>
+    <text x="16" y="113" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• Intelligence (policy eval)</text>
+    <text x="16" y="131" fill="#C4CEDD" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="11">• Replay (scrubber &amp; export)</text>
     <text x="16" y="152" fill="#7B8BA3" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="9.5">Modes: Engine | Mock | Replay</text>
   </g>
 
