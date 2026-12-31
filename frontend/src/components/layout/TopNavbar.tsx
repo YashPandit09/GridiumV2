@@ -36,7 +36,7 @@ export default function TopNavbar() {
                         Gridium
                     </p>
                     <p className="text-[10px] text-slate-500 uppercase tracking-[0.2em]">
-                        Protocol v1
+                        Experimental lab
                     </p>
                 </div>
             </div>

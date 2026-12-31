@@ -18,7 +18,8 @@ const axios = require('axios')
 
 // ── Config ──────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 8000
-const AI_ENGINE_URL = 'http://localhost:8001'
+const HOST = process.env.GATEWAY_HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1')
+const AI_ENGINE_URL = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8001'
 const TICK_INTERVAL_MS = 500    // match frontend MOCK_INTERVAL
 const EVENT_INTERVAL_MS = 2500  // random grid events
 
@@ -226,14 +227,7 @@ if (IS_PROD && fs.existsSync(DIST_DIR)) {
 }
 
 // ── Start ────────────────────────────────────────────────────────────
-// The '0.0.0.0' is absolutely critical for Render to detect the open port
-server.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ AegisGrid Gateway → :${PORT} (0.0.0.0)`)
-    console.log(`   AI Engine expected → :8001`)
-    if (IS_PROD) {
-        console.log(`   Frontend served    → :${PORT} (static)`)
-    } else {
-        console.log(`   Frontend expected  → :5173`)
-    }
+server.listen(PORT, HOST, () => {
+    console.log(`Gridium gateway listening on ${HOST}:${PORT}`)
     startLoops()
 })

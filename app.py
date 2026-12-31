@@ -1,258 +1,163 @@
-"""
-app.py — AegisGrid One-Click Launcher
-======================================
-Starts all three services in parallel and streams their logs to the terminal.
-
-  Service       Port   Command
-  ──────────────────────────────────────────────────────
-  AI Engine     8001   uvicorn main:app (Python FastAPI)
-  Gateway       8000   node index.js (Node.js Socket.io)
-  Frontend      5173   npm run dev (Vite / React)
-
-Usage:
-  python app.py            # start everything
-  python app.py --prod     # start Gateway + AI only (no Vite dev server)
-
-Stop with Ctrl+C — all child processes are killed cleanly.
-"""
-
+"""Supervise the local Gridium lab. Never install dependencies or clear ports."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
 import subprocess
 import sys
-import os
-import signal
-import threading
 import time
-import argparse
-import shutil
-import re
+from urllib.request import build_opener, ProxyHandler
 
-# ── Resolve root directory (parent of this file) ──────────────────────
-ROOT = os.path.dirname(os.path.abspath(__file__))
-AI_DIR       = os.path.join(ROOT, "ai-engine")
-BACKEND_DIR  = os.path.join(ROOT, "backend")
-FRONTEND_DIR = os.path.join(ROOT, "frontend")
-
-# ── ANSI colour prefixes for each service ─────────────────────────────
-COLOURS = {
-    "AI Engine": "\033[94m",   # blue
-    "Gateway":   "\033[92m",   # green
-    "Frontend":  "\033[95m",   # magenta
-}
-RESET = "\033[0m"
-BOLD  = "\033[1m"
+ROOT = Path(__file__).resolve().parent
+LOCAL = "127.0.0.1"
+HTTP = build_opener(ProxyHandler({}))
 
 
-def prefix(name: str) -> str:
-    c = COLOURS.get(name, "")
-    return f"{c}{BOLD}[{name}]{RESET} "
+def port(key, default):
+    raw = os.environ.get(key, str(default))
+    if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= 65535:
+        raise ValueError(f"{key} must be an integer from 1 to 65535")
+    return int(raw)
 
 
-# ── Stream a process's stdout/stderr to the terminal ──────────────────
-def stream(proc: subprocess.Popen, name: str):
-    p = prefix(name)
-    try:
-        for raw in proc.stdout:  # type: ignore[union-attr]
-            line = raw.decode(errors="replace").rstrip()
-            if line:
-                print(f"{p}{line}", flush=True)
-    except Exception:
-        pass
-
-
-def find_python() -> str:
-    """Return the correct python executable (venv-aware)."""
-    venv_py = os.path.join(AI_DIR, "venv", "Scripts", "python.exe")   # Windows
-    if os.path.exists(venv_py):
-        return venv_py
-    venv_py2 = os.path.join(AI_DIR, "venv", "bin", "python")          # Unix
-    if os.path.exists(venv_py2):
-        return venv_py2
-    return sys.executable   # fall back to the python running this script
-
-
-def kill_port(port: int):
-    """Kill any process already listening on `port` so we avoid EADDRINUSE."""
-    try:
-        if sys.platform == "win32":
-            out = subprocess.check_output(
-                f"netstat -ano | findstr :{port}", shell=True,
-                stderr=subprocess.DEVNULL
-            ).decode()
-            pids = set(re.findall(r'(\d+)\s*$', out, re.MULTILINE))
-            for pid in pids:
-                if pid and pid != '0':
-                    subprocess.call(
-                        ["taskkill", "/F", "/PID", pid],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                    )
-        else:
-            subprocess.call(
-                f"lsof -ti tcp:{port} | xargs kill -9",
-                shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
-    except Exception:
-        pass   # port was free — nothing to kill
-
-
-def check_deps() -> bool:
-    """Check if on Render and handle local dependency verification."""
-    is_render = bool(os.environ.get("RENDER") or os.environ.get("IS_RENDER"))
-    
-    # On Render, we assume the Build Command handled everything.
-    # We skip npm install and build to ensure the start command binds to the port instantly.
-    if is_render:
-        print("  ☁️  Render environment detected — skipping setup to ensure instant port binding.")
-        return True
-
-    npm = shutil.which("npm") or "npm"
-
-    for label, path in [("Gateway", BACKEND_DIR), ("Frontend", FRONTEND_DIR)]:
-        nm = os.path.join(path, "node_modules")
-        if not os.path.isdir(nm):
-            print(f"  📦  {label}: node_modules not found — running npm install …")
-            # Prefer offline to speed up local dev
-            try:
-                subprocess.run([npm, "install", "--prefer-offline"], cwd=path, check=True, capture_output=True, text=True)
-                print(f"  ✅  {label}: npm install complete")
-            except subprocess.CalledProcessError as e:
-                print(f"  ❌  {label}: npm install failed:\n{e.stderr}")
-        else:
-            print(f"  ✅  {label}: node_modules OK")
-
-    if not shutil.which("node"):
-        print("  ⚠  node not found in PATH — Gateway will fail")
-
-    return False
-
-
-def start_services(prod: bool = False) -> list[subprocess.Popen]:
-    python = find_python()
-    node   = shutil.which("node") or "node"
-    npm    = shutil.which("npm")  or "npm"
-
-    services = [
-        {
-            "name": "AI Engine",
-            "cmd":  [python, "-m", "uvicorn", "main:app",
-                     "--host", "0.0.0.0", "--port", "8001"] + (["--reload"] if not prod else []),
-            "cwd":  AI_DIR,
-        },
-        {
-            "name": "Gateway",
-            "cmd":  [node, "index.js"],
-            "cwd":  BACKEND_DIR,
-            "env":  { **os.environ, "PORT": str(os.environ.get("PORT", "8000")) }
-        },
+def services(prod):
+    ai = port("AI_PORT", 8001)
+    gateway = port("PORT", 8000)
+    host = "0.0.0.0" if prod and os.getenv("RENDER") else LOCAL
+    node = shutil.which("node")
+    if not node or not (ROOT / "backend/node_modules/express").is_dir():
+        raise RuntimeError("Install Node and run npm ci --prefix backend first")
+    if prod and not (ROOT / "frontend/dist/index.html").is_file():
+        raise RuntimeError("Missing static UI. Run npm run build --prefix frontend first")
+    engine_url = f"http://{LOCAL}:{ai}"
+    gateway_url = f"http://{LOCAL}:{gateway}"
+    jobs = [
+        ("engine", LOCAL, ai, "ai-engine",
+         [sys.executable, "-m", "uvicorn", "main:app", "--host", LOCAL, "--port", str(ai)], {}),
+        ("gateway", host, gateway, "backend", [node, "index.js"],
+         dict(PORT=str(gateway), GATEWAY_HOST=host, AI_ENGINE_URL=engine_url,
+              SERVE_STATIC=str(prod).lower(), NODE_ENV="production" if prod else "development")),
     ]
-
     if not prod:
-        services.append({
-            "name": "Frontend",
-            "cmd":  [npm, "run", "dev"],
-            "cwd":  FRONTEND_DIR,
-        })
+        vite = "node_modules/vite/bin/vite.js"
+        if not (ROOT / "frontend" / vite).is_file():
+            raise RuntimeError("Run npm ci --prefix frontend first")
+        ui = port("FRONTEND_PORT", 5173)
+        jobs.append(("vite", LOCAL, ui, "frontend",
+                     [node, vite, "--host", LOCAL, "--port", str(ui), "--strictPort"],
+                     dict(VITE_SOCKET_URL=gateway_url, VITE_GATEWAY_URL=gateway_url)))
+    return jobs
 
-    procs = []
-    for svc in services:
-        try:
-            p = subprocess.Popen(
-                svc["cmd"],
-                cwd=svc["cwd"],
-                env=svc.get("env", os.environ),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                # Windows: don't open a new console window
-                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+
+def preflight(jobs):
+    seen = set()
+    for name, host, number, *_ in jobs:
+        if number in seen:
+            raise RuntimeError(f"{name} port {number} duplicates another service")
+        seen.add(number)
+        with socket.socket() as probe:
+            if os.name == "nt":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind((host, number))
+                probe.listen()
+            except OSError as exc:
+                raise RuntimeError(
+                    f"{name} cannot bind {host}:{number}. Check the listener or select a "
+                    "different port. No existing process was stopped."
+                ) from exc
+
+
+def check_children(children):
+    for name, child in children.items():
+        if child.poll() is not None:
+            raise RuntimeError(f"{name} exited unexpectedly (code {child.returncode})")
+
+
+def ready(jobs, children, timeout=90):
+    deadline = time.monotonic() + timeout
+    for name, _, number, *_ in jobs:
+        url = f"http://{LOCAL}:{number}"
+        for route in (["/health"] if name == "engine" else
+                      ["/health", "/market-state"] if name == "gateway" else ["/"]):
+            while True:
+                check_children(children)
+                try:
+                    with HTTP.open(url + route, timeout=2) as response:
+                        if route == "/":
+                            valid = b'id="root"' in response.read()
+                        else:
+                            data = json.load(response)
+                            if route == "/market-state":
+                                valid = "spotPrice" in data
+                            else:
+                                valid = data.get("status") == "ok" and name in data
+                                if name == "engine":
+                                    valid = valid and data.get("step", 0) > 0
+                        if valid:
+                            break
+                except (OSError, ValueError):
+                    pass  # cold start, retry only within the shared deadline
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{name} failed readiness at {url}{route}")
+                time.sleep(0.25)
+        print(f"READY {name} {url}", flush=True)
+    if len(jobs) == 2:
+        with HTTP.open(url + "/", timeout=5) as response:
+            if b'id="root"' not in response.read():
+                raise RuntimeError("Missing static UI at gateway")
+        print(f"READY static UI {url}", flush=True)
+    check_children(children)
+
+
+def stop(children):
+    for name, child in reversed(list(children.items())):
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=6)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+        print(f"STOPPED {name}", flush=True)
+
+
+def run(prod=False, smoke=False):
+    jobs = services(prod)
+    preflight(jobs)
+    children = {}
+    try:
+        for name, _, _, directory, command, env in jobs:
+            children[name] = subprocess.Popen(
+                command, cwd=ROOT / directory, env={**os.environ, **env, "PYTHONUTF8": "1"}
             )
-            t = threading.Thread(target=stream, args=(p, svc["name"]), daemon=True)
-            t.start()
-            procs.append(p)
-            print(f"  ✅  {svc['name']} started (pid {p.pid})")
-        except FileNotFoundError as e:
-            print(f"  ❌  {svc['name']} failed to start: {e}")
-
-    return procs
-
-
-def banner(prod: bool):
-    print()
-    print(f"{BOLD}{'═'*52}{RESET}")
-    print(f"{BOLD}   Gridium — One-Click Launcher{RESET}")
-    print(f"{'═'*52}")
-    print(f"   AI Engine  →  http://localhost:{BOLD}8001{RESET}  (FastAPI)")
-    print(f"   Gateway    →  http://localhost:{BOLD}8000{RESET}  (Socket.io)")
-    if not prod:
-        print(f"   Frontend   →  http://localhost:{BOLD}5173{RESET}  (Vite / React)")
-    print(f"{'═'*52}")
-    print(f"   Press {BOLD}Ctrl+C{RESET} to stop all services")
-    print(f"{'═'*52}")
-    print()
+        ready(jobs, children)
+        print("Gridium experimental lab ready. Press Ctrl+C to stop.", flush=True)
+        while not smoke:
+            check_children(children)
+            time.sleep(0.5)
+    finally:
+        stop(children)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="AegisGrid launcher")
-    parser.add_argument("--prod", action="store_true",
-                        help="Skip Vite dev server (production mode)")
-    args = parser.parse_args()
-
-    # check_deps now returns True when running on Render
-    is_render = check_deps()
-    prod = args.prod or is_render   # Render always runs in prod mode
-
-    banner(prod)
-
-    # Kill anything already on those ports so we don't hit EADDRINUSE
-    if not is_render:
-        ports_to_clear = [8001, 8000] + ([] if prod else [5173])
-        for p in ports_to_clear:
-            kill_port(p)
-            time.sleep(0.1)
-
-    procs = start_services(prod=prod)
-
-    if not procs:
-        print("\n  ❌  No services started — exiting.")
-        sys.exit(1)
-
-    # Wait a moment then show the ready URLs
-    time.sleep(2)
-    print()
-    print(f"  {BOLD}Ready!{RESET}")
-    if not args.prod:
-        print(f"  → Open {BOLD}http://localhost:5173{RESET} in your browser")
-    print()
-
-    def shutdown(sig=None, frame=None):
-        print(f"\n\n  🛑  Shutting down all services …")
-        for p in procs:
-            try:
-                if sys.platform == "win32":
-                    p.send_signal(signal.CTRL_C_EVENT)
-                else:
-                    p.terminate()
-            except Exception:
-                pass
-        time.sleep(1)
-        for p in procs:
-            try:
-                p.kill()
-            except Exception:
-                pass
-        print("  ✅  All services stopped.")
-        sys.exit(0)
-
-    signal.signal(signal.SIGINT,  shutdown)
-    signal.signal(signal.SIGTERM, shutdown)
-
-    # Keep alive — monitor processes, warn once if one crashes
-    crashed: set[int] = set()
-    while True:
-        time.sleep(3)
-        for p in procs:
-            if p.pid not in crashed and p.poll() is not None:
-                crashed.add(p.pid)
-                print(f"\n  \u26a0  A service (pid {p.pid}) exited unexpectedly.")
+def interrupt(*_):
+    raise KeyboardInterrupt
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prod", action="store_true", help="serve a prebuilt UI through the gateway")
+    parser.add_argument("--smoke-test", action="store_true", help="stop immediately after readiness")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        run(args.prod or bool(os.getenv("RENDER")), args.smoke_test)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (RuntimeError, ValueError, OSError) as error:
+        sys.exit(f"Gridium startup or service failure: {error}")

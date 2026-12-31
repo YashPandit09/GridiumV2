@@ -14,5 +14,11 @@
     "express": "^4.19.2",
     "snarkjs": "^0.7.4",
     "socket.io": "^4.7.5"
+  },
+  "overrides": {
+    "jsonpath": {
+      "underscore": "1.13.8"
+    },
+    "qs": "6.16.1"
   }
 }

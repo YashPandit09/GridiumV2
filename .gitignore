@@ -33,3 +33,12 @@ dataset/
 Thumbs.db
 .vscode/
 *.swp
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
+*.log
+reports/
+*.zkey
+*.ptau
