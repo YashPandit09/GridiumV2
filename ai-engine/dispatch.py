@@ -31,6 +31,8 @@ def clear_household_dispatch(
     max_trade_kwh: float = 2.0,
 ) -> dict:
     """Clear eligible household bids/offers against the simulated AMM at fee_bps."""
+    if not market.available():
+        flexible_fraction = 0.0
     if not 0.0 <= flexible_fraction <= 1.0:
         raise ValueError("flexible_fraction must be in [0, 1]")
     node_records = truth["nodes"]
@@ -86,7 +88,7 @@ def clear_household_dispatch(
                 continue
 
             eff_micro = round(quote["effectivePriceUsdcPerKwh"] * STABLE_SCALE)
-            if eff_micro <= wtp_list[i]:
+            if amt_in_minor * ENERGY_SCALE <= wtp_list[i] * quote["amountOut"]:
                 cmd_id = f"disp-{market.run_id[:8]}-s{step}-n{i}-buy"
                 fill = market.execute_swap(
                     command_id=cmd_id,
@@ -121,7 +123,7 @@ def clear_household_dispatch(
                     "effectiveMicroPerKwh": eff_micro, "wtpMicroPerKwh": wtp_list[i],
                 })
         elif sell_kwh >= 0.01:
-            amt_in_wh = int(round(sell_kwh * ENERGY_SCALE))
+            amt_in_wh = int(sell_kwh * ENERGY_SCALE)
             try:
                 quote = quote_swap(
                     market.energy_wh, market.stable_minor, "energy_to_stable",
@@ -135,7 +137,7 @@ def clear_household_dispatch(
                 continue
 
             eff_micro = round(quote["effectivePriceUsdcPerKwh"] * STABLE_SCALE)
-            if eff_micro >= wta_list[i]:
+            if quote["amountOut"] * ENERGY_SCALE >= wta_list[i] * amt_in_wh:
                 cmd_id = f"disp-{market.run_id[:8]}-s{step}-n{i}-sell"
                 fill = market.execute_swap(
                     command_id=cmd_id,
@@ -182,6 +184,9 @@ def clear_household_dispatch(
 
     return {
         "feeBps": fee_bps,
+        "physicalUnservedKwh": truth["unserved_kwh"],
+        "physicalSpillKwh": truth["spill_kwh"],
+        "deliveryConfirmed": False,
         "essentialLoadKwh": total_essential_kwh,
         "flexibleLoadKwh": total_flexible_kwh,
         "marketBoughtWh": bought_wh,

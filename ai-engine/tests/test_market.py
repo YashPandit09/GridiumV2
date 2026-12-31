@@ -196,7 +196,7 @@ def test_engine_quote_swap_retry_conflict_and_ledger():
                 "amountIn": 10_000_000,
                 "minAmountOut": qd["amountOut"],
                 "step": tick["step"],
-                "quoteId": qd["quoteId"],
+                "nodeId": 15, "quoteId": qd["quoteId"],
             }
             fill = client.post("/swap", json=body)
             assert fill.status_code == 200

@@ -46,6 +46,9 @@ def snapshot(info, run, step):
     dispatch = info.get("dispatch")
     if dispatch:
         public["dispatchSummary"] = {
+            "physicalUnservedKwh": dispatch["physicalUnservedKwh"],
+            "physicalSpillKwh": dispatch["physicalSpillKwh"],
+            "deliveryConfirmed": False,
             "fillsExecuted": dispatch["fillsExecuted"],
             "marketBoughtWh": dispatch["marketBoughtWh"],
             "marketSoldWh": dispatch["marketSoldWh"],
@@ -103,21 +106,21 @@ class Command(CommandIdentity):
     type: str
 
 
-class QuoteRequest(BaseModel):
+class QuoteRequest(BaseModel, strict=True, extra='forbid'):
     side: str
     amountIn: int = Field(ge=1)
     minAmountOut: int = Field(default=0, ge=0)
 
 
-class SwapRequest(BaseModel):
+class SwapRequest(BaseModel, strict=True, extra='forbid'):
     commandId: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     expectedRunId: str
     side: str
     amountIn: int = Field(ge=1)
     minAmountOut: int = Field(ge=0)
     step: int = Field(ge=0)
-    nodeId: int | None = Field(default=None, ge=0, le=14)
-    quoteId: str | None = None
+    nodeId: int = Field(ge=15, le=15)  # dedicated demo wallet, never a household
+    quoteId: str = Field(min_length=1, max_length=80)
 
 
 class Simulation:
@@ -152,18 +155,6 @@ class Simulation:
         for listener in self.listeners:
             listener.set()
 
-    def _refresh_record_market(self):
-        if self.record is None:
-            return
-        data = json.loads(self.record)
-        market = self.env.market
-        data["energyWh"] = market.energy_wh
-        data["stableMinor"] = market.stable_minor
-        data["energyReserve"] = market.energy_wh / 1000.0
-        data["stableReserve"] = market.stable_minor / 1_000_000.0
-        data["price"] = market.spot_price
-        self.record = json.dumps(data, allow_nan=False, separators=(",", ":"))
-
     def quote(self, req: QuoteRequest):
         try:
             return self.env.market.create_quote(
@@ -174,6 +165,9 @@ class Simulation:
             raise HTTPException(exc.status_code, str(exc)) from exc
 
     def swap(self, req: SwapRequest):
+        if req.commandId.startswith("disp-"):
+            raise HTTPException(400, "Reserved command prefix")
+        prior = self.env.market.get_order(req.commandId)
         try:
             result = self.env.market.execute_swap(
                 command_id=req.commandId,
@@ -190,9 +184,8 @@ class Simulation:
         except MarketError as exc:
             raise HTTPException(exc.status_code, str(exc)) from exc
         if result["status"] == "filled":
-            self._refresh_record_market()
-            for listener in self.listeners:
-                listener.set()
+            if prior is None:
+                self.obs = self.env.refresh_market_observation()
             return result
         raise HTTPException(422, detail=result)
 
@@ -300,10 +293,16 @@ async def state():
 async def market_state():
     tick = json.loads(completed())
     sim = app.state.simulation
-    return dict(tick, k=sim.env.market.k, spotPrice=tick["price"],
+    market = sim.env.market
+    if not market.available():
+        raise HTTPException(503, "Read-only ledger")
+    return dict(tick, k=market.k, spotPrice=market.spot_price, price=market.spot_price,
+                marketRevision=len(market.fills), energyWh=market.energy_wh,
+                stableMinor=market.stable_minor, energyReserve=market.energy_wh / 1000,
+                stableReserve=market.stable_minor / 1_000_000,
                 energyReserveWh=sim.env.market.energy_wh,
                 stableReserveMinor=sim.env.market.stable_minor,
-                settlementMode="simulated")
+                settlementMode="simulated" if market.available() else "unavailable")
 
 
 @app.post("/quote")

@@ -61,6 +61,21 @@ interface LedgerOrder {
     step: number
 }
 
+const pendingKey = 'gridium.pendingSwap.v1'
+type Submission = Pick<LedgerOrder, 'commandId' | 'side' | 'amountIn' | 'step'> & {
+    expectedRunId: string, minAmountOut: number, quoteId: string, nodeId: number
+}
+
+async function request(path: string, body?: object) {
+    const resp = await fetch(GATEWAY_URL + path, {
+        signal: AbortSignal.timeout(3500),
+        cache: 'no-store',
+        ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    })
+    const json = await resp.json()
+    return { code: resp.status, data: json.detail ?? json }
+}
+
 const CH = { line: '#2563EB', grid: 'rgba(255,255,255,0.04)', tick: '#5D7896', ref: '#4DA3FF' }
 
 function parseScaledInt(raw: string, scale: bigint): bigint | null {
@@ -88,6 +103,9 @@ export default function AmmPage() {
     const [side, setSide] = useState<'stable_to_energy' | 'energy_to_stable'>('stable_to_energy')
     const [payAmount, setPayAmount] = useState('10')
     const [slippageBps, setSlippageBps] = useState(100)
+    const [pending, setPending] = useState<Submission | null>(() => JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null'))
+    const [ack, setAck] = useState(false)
+    const [wallet, setWallet] = useState<{ energyWh: number, stableMinor: number } | null>(null)
     const [executing, setExecuting] = useState(false)
     const [swapResult, setSwapResult] = useState<{ ok: boolean; text: string } | null>(null)
     const [ledger, setLedger] = useState<LedgerOrder[]>([])
@@ -150,7 +168,8 @@ export default function AmmPage() {
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
             const data = await resp.json()
             setLedger(Array.isArray(data.orders) ? data.orders : [])
-            setLedgerError(null)
+            setWallet(data.demoWallet)
+            setLedgerError(data.readOnly ? 'Read-only ledger' : null)
         } catch {
             setLedgerError('Simulated ledger offline')
         }
@@ -161,42 +180,69 @@ export default function AmmPage() {
             void loadLedger()
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeTab, source, tick?.step])
+    }, [activeTab, source, fresh, tick?.step])
 
-    const canSwap = source === 'engine' && fresh && !executing && quote.ok && Boolean(tick)
+    const live = source === 'engine' && fresh && !!tick
+    const canSwap = !executing && live && (pending || ack || (quote.ok && !ledgerError &&
+        tick.settlementMode === 'simulated' && Number.isSafeInteger(Number(parsedIn))))
+    const oldRun = pending && pending.expectedRunId !== tick?.runId
 
     const handleSwap = async () => {
-        if (!canSwap || !tick || !parsedIn || !quote.ok) return
-        const commandId = crypto.randomUUID()
+        if (!canSwap || !tick) return
+        if (ack || oldRun) {
+            sessionStorage.removeItem(pendingKey)
+            setPending(null)
+            setAck(false)
+            setSwapResult(null)
+            return
+        }
+        let order = pending
         setExecuting(true)
         setSwapResult(null)
         try {
-            const resp = await fetch(`${GATEWAY_URL}/execute-trade`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    commandId,
-                    expectedRunId: tick.runId,
-                    side,
-                    amountIn: Number(parsedIn),
-                    minAmountOut: Number(minOut),
-                    step: tick.step,
-                }),
-            })
-            const data = await resp.json()
-            if (resp.ok && data.status === 'filled') {
-                const outStr = formatScaled(BigInt(data.amountOut), outScale, side === 'stable_to_energy' ? 3 : 6)
-                setSwapResult({
-                    ok: true,
-                    text: `Filled · ${outStr} ${outUnit} · ${data.deliveryId} (fee ${data.feeBps} bps)`,
-                })
-                void loadLedger()
-            } else {
-                const reason = data?.detail?.reason || data?.reason || data?.detail || data?.error || `HTTP ${resp.status}`
-                setSwapResult({ ok: false, text: `Rejected · ${reason}` })
+            if (!order) {
+                const terms = { side, amountIn: Number(parsedIn), minAmountOut: Number(minOut) }
+                const { data: q } = await request('/quote', terms)
+                if (q.status !== 'quoted' || !q.quoteId || q.runId !== tick.runId || q.feeBps !== feeBps ||
+                    q.side !== side || q.amountIn !== terms.amountIn || !Number.isSafeInteger(q.amountOut) ||
+                    q.amountOut < terms.minAmountOut) {
+                    setSwapResult({ ok: false, text: 'Quote changed or unavailable · review the updated estimate' })
+                    return
+                }
+                const next = { ...terms, commandId: crypto.randomUUID(), expectedRunId: tick.runId,
+                    step: q.step, nodeId: 15, quoteId: q.quoteId }
+                sessionStorage.setItem(pendingKey, JSON.stringify(next))
+                order = next
+                setPending(next)
             }
+            const lookup = '/swap/' + order.commandId
+            let recovered = !!pending
+            let result = pending ? await request(lookup) : null
+            // A 404 permits only an exact replay, including the original quote and ID.
+            if (!result || result.code === 404) {
+                result = await request('/execute-trade', order).catch(() => null)
+                if (!result || result.code >= 500 || result.data.status === 'unknown') {
+                    recovered = true
+                    result = await request(lookup)
+                }
+            }
+            const { data } = result
+            if (data.commandId !== order.commandId || data.runId !== order.expectedRunId ||
+                !['filled', 'expired', 'rejected'].includes(data.status)) throw new Error('Unconfirmed')
+            if (data.status === 'filled') {
+                const buy = order.side === 'stable_to_energy'
+                const out = formatScaled(data.amountOut, buy ? ENERGY_SCALE : STABLE_SCALE, buy ? 3 : 6)
+                setSwapResult({ ok: true, text: 'Filled · ' + out + (buy ? ' kWh' : ' USDC') +
+                    ' · ' + data.deliveryId + ' (fee ' + data.feeBps + ' bps)' + (recovered ? ' · recovered' : '') })
+                setAck(recovered)
+            } else {
+                setSwapResult({ ok: false, text: 'Rejected · ' + data.reason })
+            }
+            sessionStorage.removeItem(pendingKey)
+            setPending(null)
+            void loadLedger()
         } catch {
-            setSwapResult({ ok: false, text: 'Rejected · Gateway unreachable' })
+            setSwapResult({ ok: false, text: order ? 'Confirmation unknown · check the original order' : 'Quote unavailable · no order sent' })
         } finally {
             setExecuting(false)
         }
@@ -402,10 +448,13 @@ export default function AmmPage() {
                                         </select>
                                     </div>
                                 </div>
+                                {wallet && live && <p className="text-xs">Demo wallet · {formatScaled(wallet.energyWh, ENERGY_SCALE, 3)} kWh · {formatScaled(wallet.stableMinor, STABLE_SCALE, 6)} USDC</p>}
+                                {pending && <p className="text-xs break-all">{oldRun ? 'Run ended · result unknown. Cannot replay.' : 'Awaiting confirmation'} {pending.commandId}</p>}
+                                {live && tick.settlementMode !== 'simulated' && <p>Read-only physics · trading disabled</p>}
                                 <button type="button" onClick={handleSwap} disabled={!canSwap}
                                     className="w-full py-3 rounded-xl font-bold text-xs border-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                                     style={{ background: canSwap ? 'linear-gradient(135deg,#1565C0,#2563EB)' : '#1E2531', color: canSwap ? '#fff' : '#FBBF24' }}>
-                                    {executing ? 'Submitting…' : source !== 'engine' || !fresh ? 'Live engine required' : 'Execute Simulated Swap'}
+                                    {executing ? 'Submitting…' : source !== 'engine' || !fresh ? 'Live engine required' : oldRun ? 'Dismiss ended run' : pending ? 'Check original order' : ack ? 'Acknowledge fill' : 'Execute Simulated Swap'}
                                 </button>
                                 {swapResult && (
                                     <p role="status" className={`text-[10px] font-mono break-words ${swapResult.ok ? 'text-emerald-400' : 'text-amber-300'}`}>

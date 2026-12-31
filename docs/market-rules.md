@@ -28,7 +28,7 @@ amount_out = floor(reserve_out * net_in / (reserve_in + net_in))
 |---|---|---|
 | `requested` → `quoted` | Run active, positive integer amount, valid side and fee bounds | Record `quoteId`, `feeAmount`, `amountOut` and `expiresAtStep`. No assets move. |
 | `quoted` → `accepted` | Valid `commandId`, matching `expectedRunId`, unexpired step/quote, sufficient funds/inventory, `amountOut >= minAmountOut` | Compute SHA-256 `termsDigest` and reserve order slot once. |
-| `accepted` → `filled` | Single in-memory writer commits swap | Update pool reserves (and tracked household account if supplied) once; create separate `deliveryObligation` record (`status = "obligated"`). |
+| `accepted` → `filled` | Single in-memory writer commits swap | Update pool reserves and the funded account once; create separate `deliveryObligation` record (`status = "obligated"`). |
 | `expired` or `rejected` | Guard fails before execution | Leave reserves and accounts untouched; retain original decision for idempotent retry. |
 | `unknown` | Confirmation interrupted (`simulate_unknown` hook in tests) | Freeze `commandId`; query `GET /swap/{commandId}` before retrying. |
 
@@ -38,4 +38,8 @@ Reusing a `commandId` with identical terms returns the original outcome. Reusing
 
 - Market trades allocate simulated `Wh` and `micro-USDC` and create separate delivery obligations. A trade **cannot** create physical generation.
 - Household demand response in [dispatch.py](../ai-engine/dispatch.py) executes flexible surplus/deficit trades against `SimulatedMarket` using exact integer quotes, preserving essential load accounting.
-- Phase 6 persists these same order IDs, `termsDigest` values and transitions in PostgreSQL. Phase 10 reconciles the integer contract calculations against these fixtures.
+- Offers round down to whole Wh. After-market shortage and spill estimate allocation assuming delivery. Physical outcomes remain separate and delivery is unconfirmed.
+- Public swaps require the dedicated demo wallet (nodeId 15, initialized with 100 kWh and 100 simulated USDC), a server quote, its exact step, side, input, fee and reserve snapshot, and at least its minimum output. IDs beginning with disp- belong to internal household dispatch. Request a fresh quote after a confirmed rejection.
+- Browser session storage retains a pending command before submission. On a lost reply, look up the original ID. Only an explicit check returning 404 can resubmit the exact request within that run. A changed run cannot recover an earlier result.
+- Recent views are bounded. Orders, obligations and event keys consume memory for the life of the local simulation. The interruption hook precedes commit and requires explicit reconciliation before reset. No durable storage or account authentication is provided.
+- A manual fill increments marketRevision on /market-state and updates the next policy input. Published ticks never change. Integrity failure disables trading while physics continues at the last trusted reserves.

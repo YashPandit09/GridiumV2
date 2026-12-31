@@ -60,7 +60,7 @@ try {
       side: 'stable_to_energy',
       amountIn: 10000000,
       minAmountOut: quote.amountOut,
-      step: tick.step,
+      nodeId: 15, step: quote.step,
       quoteId: quote.quoteId,
     }
     const swapResp = await fetch(url + '/execute-trade', {
@@ -101,7 +101,7 @@ try {
     assert.ok(next.step > tick.step)
     assert.deepEqual(await reset(), ack)
     assert.equal(events.length, 1)
-    console.log('PASS node routes, disabled trades and single reset event across reconnect')
+    console.log('PASS node routes, simulated trades and single reset event across reconnect')
   }
 } finally {
   client.disconnect()

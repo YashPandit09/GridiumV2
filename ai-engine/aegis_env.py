@@ -178,12 +178,13 @@ class AegisEnv(gym.Env):
             run_id="env",
             energy_wh=INITIAL_ENERGY_WH,
             stable_minor=INITIAL_STABLE_MINOR,
-            initial_accounts=default_household_accounts(15),
+            initial_accounts=default_household_accounts(16),
         )
-        self._amm_x         = self.market.energy_wh / ENERGY_SCALE
-        self._amm_y         = self.market.stable_minor / STABLE_SCALE
+        if self.market.available():
+            self._amm_x = self.market.energy_wh / ENERGY_SCALE
+            self._amm_y = self.market.stable_minor / STABLE_SCALE
         self._step_count    = 0
-        self._prev_price    = self.market.spot_price
+        self._prev_price    = round(self._amm_y / self._amm_x, 6)
         self._current_state = np.zeros(7, dtype=np.float32)
         self._market_step   = 0
         self.last_truth: dict | None = None
@@ -224,19 +225,22 @@ class AegisEnv(gym.Env):
         super().reset(seed=seed)
         run_id = (options or {}).get("run_id", self.market.run_id)
         preserve_market = bool((options or {}).get("preserve_market", False))
+        if not preserve_market and self.market.pending:
+            raise RuntimeError("Resolve orders before resetting physics")
         self.physics        = AegisGridPhysics(num_nodes=15, seed=seed, external_profile=self._external_profile)
         if not preserve_market:
             self.market.reset(
                 run_id=run_id,
                 energy_wh=INITIAL_ENERGY_WH,
                 stable_minor=INITIAL_STABLE_MINOR,
-                initial_accounts=default_household_accounts(15),
+                initial_accounts=default_household_accounts(16),
             )
             self._market_step = 0
-        self._amm_x         = self.market.energy_wh / ENERGY_SCALE
-        self._amm_y         = self.market.stable_minor / STABLE_SCALE
+        if self.market.available():
+            self._amm_x = self.market.energy_wh / ENERGY_SCALE
+            self._amm_y = self.market.stable_minor / STABLE_SCALE
         self._step_count    = 0
-        self._prev_price    = self.market.spot_price
+        self._prev_price    = round(self._amm_y / self._amm_x, 6)
         self.last_truth     = None
         self.last_dispatch  = None
         # Return initial observation without advancing time, batteries, or RNG streams.
@@ -245,6 +249,17 @@ class AegisEnv(gym.Env):
         ))
         self._current_state = obs
         return obs, {"source": self.source, "dataDigest": self.data_digest, "maxSteps": self.max_steps}
+
+    def refresh_market_observation(self):
+        # A manual fill between ticks affects the next decision, never the
+        # immutable record already published for the preceding interval.
+        self._amm_x = self.market.energy_wh / ENERGY_SCALE
+        self._amm_y = self.market.stable_minor / STABLE_SCALE
+        self._current_state = self._current_state.copy()
+        self._current_state[3:6] = np.clip(
+            [self._amm_x / MAX_ENERGY_RES, self._amm_y / MAX_STABLE_RES,
+             self.market.spot_price / MAX_PRICE], 0, 1)
+        return self._current_state
 
     def step(self, action):
         # Clamp action to valid fee fraction [0.001, 0.05] -> integer basis points [10, 500].
@@ -258,8 +273,8 @@ class AegisEnv(gym.Env):
         # Freeze exogenous physics first using exact current AMM reserves.
         raw = self.physics.step(
             swap_fee=swap_fee,
-            energy_reserve=self.market.energy_wh / ENERGY_SCALE,
-            stable_reserve=self.market.stable_minor / STABLE_SCALE,
+            energy_reserve=self._amm_x,
+            stable_reserve=self._amm_y,
         )
 
         # Clear fee-responsive household bids/offers against the simulated AMM once.
@@ -274,16 +289,17 @@ class AegisEnv(gym.Env):
             wta_micro_per_kwh=self.wta_micro_per_kwh,
         )
 
-        # Re-read authoritative integer pool reserves (no float rounding loss).
-        self._amm_x = self.market.energy_wh / ENERGY_SCALE
-        self._amm_y = self.market.stable_minor / STABLE_SCALE
+        # Freeze at the last trusted balances on an integrity failure.
+        if self.market.available():
+            self._amm_x = self.market.energy_wh / ENERGY_SCALE
+            self._amm_y = self.market.stable_minor / STABLE_SCALE
         raw["energyReserve"] = self._amm_x
         raw["stableReserve"] = self._amm_y
-        raw["price"] = self.market.spot_price
+        raw["price"] = round(self._amm_y / self._amm_x, 6)
         raw["swapFee"] = swap_fee
         raw["feeBps"] = fee_bps
-        raw["energyWh"] = self.market.energy_wh
-        raw["stableMinor"] = self.market.stable_minor
+        raw["energyWh"] = round(self._amm_x * ENERGY_SCALE)
+        raw["stableMinor"] = round(self._amm_y * STABLE_SCALE)
 
         obs = self._make_obs_from_dict(raw)
         reward, reward_terms = self._compute_reward_with_terms(raw, dispatch)
@@ -304,15 +320,15 @@ class AegisEnv(gym.Env):
             "gridImbalance": raw["gridImbalance"],
             "energyReserve": self._amm_x,
             "stableReserve": self._amm_y,
-            "energyWh":      self.market.energy_wh,
-            "stableMinor":   self.market.stable_minor,
+            "energyWh":      raw["energyWh"],
+            "stableMinor":   raw["stableMinor"],
             "price":         raw["price"],
             "swapFee":       swap_fee,
             "feeBps":        fee_bps,
             "reward":        reward,
             "rewardTerms":   reward_terms,
             "slashEvents":   raw.get("slashEvents", []),
-            "settlementMode": "simulated",
+            "settlementMode": "simulated" if self.market.available() else "unavailable",
             "truth":         raw["truth"],
             "dispatch":      dispatch,
         }

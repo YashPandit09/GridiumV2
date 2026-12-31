@@ -92,7 +92,7 @@ app.post('/execute-trade', async (req, res) => {
         if (error.response) {
             return res.status(error.response.status).json(error.response.data)
         }
-        res.status(503).json({ status: 'unavailable', error: 'AI engine offline' })
+        res.status(503).json({ status: 'unknown', commandId: req.body.commandId })
     }
 })
 

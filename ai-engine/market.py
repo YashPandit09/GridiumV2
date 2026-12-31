@@ -11,6 +11,7 @@ Target rule (floor rounding once on fee and once on output; full input stays in 
   amount_out = (reserve_out * net_in) // (reserve_in + net_in)
 """
 from collections import OrderedDict
+from itertools import islice
 import hashlib
 import json
 from uuid import uuid4
@@ -174,6 +175,10 @@ class SimulatedMarket:
         stable_minor: int = INITIAL_STABLE_MINOR,
         initial_accounts: dict[int, dict[str, int]] | None = None,
     ):
+        if getattr(self, "pending", None):
+            raise MarketError("Reconcile unknown orders before reset", 409)
+        self.pending = set()
+        self.halted = False
         self.run_id = run_id
         self.energy_wh = _require_int(energy_wh, "energy_wh", minimum=1)
         self.stable_minor = _require_int(stable_minor, "stable_minor", minimum=1)
@@ -188,8 +193,33 @@ class SimulatedMarket:
             if initial_accounts is not None
             else {}
         )
+        self.initial_totals = self.asset_totals()
         self.fee_revenue_energy_wh = 0
         self.fee_revenue_stable_minor = 0
+
+    def asset_totals(self):
+        return (self.energy_wh + sum(a["energyWh"] for a in self.accounts.values()),
+                self.stable_minor + sum(a["stableMinor"] for a in self.accounts.values()))
+
+    def available(self):
+        if (self.halted or type(self.energy_wh) is not int or type(self.stable_minor) is not int
+                or self.k < self.initial_k or self.asset_totals() != self.initial_totals
+                or min(self.energy_wh, self.stable_minor) <= 0
+                or any(type(x) is not int or x < 0 for a in self.accounts.values() for x in a.values())):
+            self.halted = True
+        return not self.halted
+
+    def reconcile(self, command_id):
+        # In this synchronous lab the interruption hook precedes commit. No
+        # writer can still be running when this separate operation executes.
+        record = self.orders.get(command_id)
+        if record is None:
+            raise MarketError("Order not found", 404)
+        if command_id in self.pending:
+            record = dict(record, status="rejected", reason="Reconciled before commit")
+            self.orders[command_id] = record
+            self.pending.remove(command_id)
+        return record
 
     @property
     def spot_price(self) -> float:
@@ -208,6 +238,8 @@ class SimulatedMarket:
         step: int,
         min_amount_out: int = 0,
     ) -> dict:
+        if not self.available():
+            raise MarketError("Read-only ledger", 503)
         quote = quote_swap(
             self.energy_wh,
             self.stable_minor,
@@ -218,7 +250,7 @@ class SimulatedMarket:
             run_id=self.run_id,
             step=step,
         )
-        self.quotes[quote["quoteId"]] = quote
+        self.quotes[quote["quoteId"]] = quote.copy()
         if len(self.quotes) > self.max_history:
             self.quotes.popitem(last=False)
         return quote
@@ -228,8 +260,8 @@ class SimulatedMarket:
 
     def _record_order(self, command_id: str, record: dict) -> dict:
         self.orders[command_id] = record
-        if len(self.orders) > self.max_history:
-            self.orders.popitem(last=False)
+        if record["status"] == "unknown":
+            self.pending.add(command_id)
         return record
 
     def execute_swap(
@@ -286,6 +318,10 @@ class SimulatedMarket:
             }
             return self._record_order(command_id, rec)
 
+        if not self.available():
+            return reject("Read-only ledger")
+        if req_step > current_step:
+            return reject("Future step")
         if quote_id is not None:
             q_ref = self.quotes.get(quote_id)
             if q_ref is None:
@@ -294,11 +330,18 @@ class SimulatedMarket:
                 return reject("Quote does not match order terms", status="rejected")
             if current_step > q_ref["expiresAtStep"]:
                 return reject("Quote expired", status="expired")
-        elif abs(current_step - req_step) > QUOTE_TTL_STEPS:
+            if (q_ref["step"] != req_step or q_ref["feeBps"] != fee_bps
+                    or min_out < q_ref["minAmountOut"]
+                    or q_ref["energyReserveWh"] != self.energy_wh
+                    or q_ref["stableReserveMinor"] != self.stable_minor):
+                return reject("Quote terms changed, request a new quote")
+        elif current_step - req_step > QUOTE_TTL_STEPS:
             return reject("Order step expired", status="expired")
 
         # Validate household inventory / funds when an account is tracked.
         acct = self.accounts.get(node_id) if node_id is not None else None
+        if acct is None or type(node_id) is not int:
+            return reject("Funded account required")
         if acct is not None:
             if side == "stable_to_energy" and acct["stableMinor"] < amt_in:
                 return reject("Insufficient stable balance", status="rejected")
@@ -326,6 +369,8 @@ class SimulatedMarket:
                 status="rejected",
             )
 
+        if quote_id is not None:
+            quote["expiresAtStep"] = q_ref["expiresAtStep"]
         if simulate_unknown:
             return reject("Confirmation interrupted; reconcile before retrying", status="unknown")
 
@@ -355,8 +400,6 @@ class SimulatedMarket:
             "status": "obligated",
         }
         self.deliveries.append(delivery)
-        if len(self.deliveries) > self.max_history:
-            self.deliveries.pop(0)
 
         fill = {
             **quote,
@@ -369,23 +412,24 @@ class SimulatedMarket:
             "step": current_step,
         }
         self.fills.append(fill)
-        if len(self.fills) > self.max_history:
-            self.fills.pop(0)
+
         return self._record_order(command_id, fill)
 
     def ledger_snapshot(self, limit: int = 50) -> dict:
-        recent = list(self.orders.values())[-max(1, min(limit, self.max_history)):]
-        recent.reverse()
+        recent = list(islice(reversed(self.orders.values()), max(1, min(limit, self.max_history))))
         return {
             "runId": self.run_id,
             "settlementMode": "simulated",
             "energyReserveWh": self.energy_wh,
             "stableReserveMinor": self.stable_minor,
-            "spotPrice": self.spot_price,
+            "spotPrice": self.spot_price if self.available() else None,
+            "demoWallet": self.accounts.get(15),
             "k": self.k,
             "feeRevenueEnergyWh": self.fee_revenue_energy_wh,
             "feeRevenueStableMinor": self.fee_revenue_stable_minor,
             "fillCount": len(self.fills),
+            "readOnly": not self.available(),
+            "pendingCount": len(self.pending),
             "orders": recent,
             "deliveries": self.deliveries[-max(1, min(limit, self.max_history)):][::-1],
         }

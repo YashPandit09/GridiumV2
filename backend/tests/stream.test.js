@@ -216,8 +216,10 @@ test('recordSwapEvent deduplicates simulated swap events per run and command', (
     }
     lab.api.recordSwapEvent(fill)
     lab.api.recordSwapEvent(fill)
+    for (let i = 2; i <= 600; i++) lab.api.recordSwapEvent({ ...fill, commandId: 'swap-' + i })
+    lab.api.recordSwapEvent(fill)
     const events = lab.events('grid_event')
-    assert.equal(events.length, 1)
+    assert.equal(events.length, 600)
     assert.equal(events[0].id, 'lab:swap:swap-1')
     assert.equal(events[0].type, 'SWAP')
     assert.match(events[0].message, /10\.00 USDC → 114\.490 kWh \(fee 134 bps\)/)

@@ -8,7 +8,7 @@ Phase 4 delivers exact integer constant-product quoting across Python and JS/UI 
 
 - **Decision:** Ready to advance to Phase 5.
 - **Unresolved risks / next owner:** `P1-04` (Phase 5 ML alignment & model registry), `P1-07` (auth/chain/ZK in Phases 7/10/11), `P1-08` (Starlette httpx deprecation & Vite chunk warning, Phase 15), `P1-09` (quarantined `blockchain/package-lock.json`, review due `2027-01-30`).
-- **Push / Linux CI status:** Verify after pushing from a host terminal; `detect-secrets`, `bandit`, and `pip-audit` are not installed in this local Windows sandbox.
+- **Push / Linux CI status:** See the [current CI history](https://github.com/YashPandit09/GridiumV2/actions).
 
 ## Checklist verification
 
@@ -42,7 +42,13 @@ Across 480 paired steps (`test_baseline.py::test_paired_fees`, seeds `0..9`, `fl
 
 Running `check-stream.mjs --day` across the Episode 1 → Episode 2 boundary caught `MarketError: Command ID conflict: different order terms` (`409`) in `dispatch.py`: `AegisEnv.step()` passed the per-episode `_step_count + 1` (`1..48`), colliding with Episode 1 order IDs when `preserve_market=True`. Added monotonic `_market_step` in `ai-engine/aegis_env.py` and regression test `test_episode_rollover_preserves_market_without_dispatch_id_conflict` (120 steps, all verified against `schemas/tick.v1.json` and `shared/telemetry.mjs`).
 
-## Verification results
+## Closure review
+
+The review added funded-wallet, immutable tick, quote binding, unknown-order, integrity failure and long-history regressions in test_market_review.py. The gateway test retries after 600 events. The browser check intercepts the committed response and queries the original ID before acknowledging recovery.
+
+Independent checks covered 5,000 two-direction quotes and 2,000 account orders. Across 100 paired 48-step days (seeds 0–99) the physical histories matched. Reserves differed in 4,358 intervals and none of 9,061 sales exceeded available spill. The table above reports estimated allocation after trades. No delivery was confirmed.
+
+## Original verification results
 
 - `python -m pip check`: No broken requirements found.
 - `npm audit --prefix backend --audit-level=high`: `0` vulnerabilities.

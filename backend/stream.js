@@ -6,6 +6,7 @@ const validate = addFormats(new Ajv()).compile(require('../schemas/tick.v1.json'
 function stream(io, engine, now = Date.now) {
     const accept = cursor()
     const emitted = new Set()
+    const swapIds = new Set()
     let failures = 0
     let pending = false
     let latest
@@ -89,9 +90,8 @@ function stream(io, engine, now = Date.now) {
 
     function recordSwapEvent(fill) {
         const id = fill.runId + ':swap:' + fill.commandId
-        if (emitted.has(id)) return
-        emitted.add(id)
-        if (emitted.size > 512) emitted.delete(emitted.values().next().value)
+        if (swapIds.has(id)) return
+        swapIds.add(id)
         const inLabel = fill.side === 'stable_to_energy'
             ? `${(fill.amountIn / 1e6).toFixed(2)} USDC → ${(fill.amountOut / 1000).toFixed(3)} kWh`
             : `${(fill.amountIn / 1000).toFixed(3)} kWh → ${(fill.amountOut / 1e6).toFixed(4)} USDC`
