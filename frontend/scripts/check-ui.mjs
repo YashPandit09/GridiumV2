@@ -112,26 +112,24 @@ async function startStubServer() {
 async function runStubChecks(browser) {
   const stub = await startStubServer()
   let socketRef = null
-  let commandMode = 'ack'
+  let acknowledgeCloud
+  let heartbeat
+  let step = 22
   const receivedCommands = []
   stub.io.on('connection', socket => {
     socketRef = socket
     for (const type of ['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset']) {
       socket.on(`chaos:${type}`, (payload, ack) => {
         receivedCommands.push({ type, payload })
-        setTimeout(() => {
-          if (commandMode === 'reject') {
-            ack({ status: 'rejected', reason: 'Run changed or incompatible', commandId: payload.commandId })
-          } else {
-            ack({
-              status: type === 'reset' ? 'cleared' : 'injected',
-              event: type,
-              commandId: payload.commandId,
-              runId: payload.expectedRunId,
-              effectiveStep: 23,
-            })
-          }
-        }, 300)
+        if (type === 'cloud_cover') {
+          // Hold the reply until the browser has actually rendered Requested.
+          acknowledgeCloud = () => ack({
+            status: 'injected', event: type, commandId: payload.commandId,
+            runId: payload.expectedRunId, effectiveStep: step + 1,
+          })
+        } else {
+          ack({ status: 'rejected', reason: 'Run changed or incompatible', commandId: payload.commandId })
+        }
       })
     }
   })
@@ -204,15 +202,24 @@ async function runStubChecks(browser) {
     console.log('PASS sequence guard: 19,20,20,22,21 kept Step 22, surfaced gap 21, deduplicated slash and rejected duplicate/late fee samples')
 
     // 3. Command lifecycle: requested -> acknowledged, then rejected.
-    socketRef.emit('simulation_tick', makeTick(23, { runId: 'seq-run' }))
-    await page.waitForTimeout(100)
+    // Maintain the real cadence while the browser opens the panel. On a slow
+    // renderer, a single sample can expire before the first click completes.
+    const advance = () => socketRef.emit('simulation_tick', makeTick(++step, { runId: 'seq-run' }))
+    advance()
+    heartbeat = setInterval(advance, 500)
+    // Exercise a panel interaction that takes longer than one stale window.
+    await page.waitForFunction(() => {
+      const identity = document.querySelector('[data-testid="identity"]')?.textContent
+      return Number(identity?.match(/Step (\d+)/)?.[1]) >= 27
+    })
     await page.getByRole('button', { name: /Admin/i }).click()
     await page.getByRole('button', { name: /Cloud Cover/i }).click()
-    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('Requested'))
-    await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('injected for step 23'))
-    commandMode = 'reject'
-    socketRef.emit('simulation_tick', makeTick(24, { runId: 'seq-run' }))
-    await page.waitForTimeout(100)
+    await page.getByRole('status').filter({ hasText: 'Requested' }).waitFor()
+    for (let i = 0; i < 50 && !acknowledgeCloud; i++) await page.waitForTimeout(10)
+    assert.ok(acknowledgeCloud, 'Missing cloud command')
+    const effective = step + 1
+    acknowledgeCloud()
+    await page.getByRole('status').filter({ hasText: 'injected for step ' + effective }).waitFor()
     await page.getByRole('button', { name: /Peak Demand/i }).click()
     await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('Rejected · Run changed or incompatible'))
     assert.equal(receivedCommands.length, 2)
@@ -220,28 +227,28 @@ async function runStubChecks(browser) {
     console.log('PASS command lifecycle: requested -> acknowledged and explicit rejection')
 
     // 4. Incomplete tick keeps last valid record visible and marks feed stale.
-    const bad = makeTick(25, { runId: 'seq-run' })
+    clearInterval(heartbeat)
+    const bad = makeTick(step + 1, { runId: 'seq-run' })
     bad.nodes = []
     socketRef.emit('simulation_tick', bad)
-    await page.waitForTimeout(200)
-    assert.equal(await page.getByTestId('feed').innerText(), '● Stale')
-    assert.equal(await page.getByTestId('identity').innerText(), 'Episode 1 · Step 24')
+    await page.getByTestId('feed').filter({ hasText: 'Stale' }).waitFor()
+    assert.equal(await page.getByTestId('identity').innerText(), `Episode ${Math.ceil(step / 48)} · Step ${step}`)
     assert.match(await page.locator('body').innerText(), /Invalid telemetry/)
     assert.equal(await page.getByRole('button', { name: /Cloud Cover/i }).isDisabled(), true)
     await page.getByRole('button', { name: /Admin/i }).click()
     await page.waitForTimeout(250)
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'stale.png') })
-    console.log('PASS incomplete tick: last complete Step 24 retained, marked Stale, actions disabled')
+    console.log('PASS incomplete tick: last complete step retained, marked Stale, actions disabled')
 
     // A wrong-source packet cannot consume a cursor position or retire seq-run.
-    socketRef.emit('simulation_tick', { ...makeTick(25), source: 'mock' })
-    socketRef.emit('simulation_tick', makeTick(25, { runId: 'seq-run' }))
-    await page.waitForFunction(() => document.querySelector('[data-testid="identity"]')?.textContent?.endsWith('Step 25'))
+    socketRef.emit('simulation_tick', { ...makeTick(step + 1), source: 'mock' })
+    advance()
+    await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor()
     console.log('PASS mixed-source rejection and recovery without reconnect')
 
     // 5. Watchdog staleness after >3 missed intervals (1500 ms).
-    socketRef.emit('simulation_tick', makeTick(26, { runId: 'seq-run' }))
-    await page.waitForTimeout(150)
+    advance()
+    await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor()
     assert.equal(await page.getByTestId('feed').innerText(), '● Live')
     await page.waitForTimeout(1800)
     assert.equal(await page.getByTestId('feed').innerText(), '● Stale')
@@ -275,6 +282,7 @@ async function runStubChecks(browser) {
 
     assert.deepEqual(errors, [], `Browser errors: ${errors.join('\n')}`)
   } finally {
+    clearInterval(heartbeat)
     await page.close()
     await stub.close()
   }
