@@ -155,7 +155,7 @@ async function runStubChecks(browser) {
     const emptyTick = makeTick(1, { soc: 0 })
     socketRef.emit('simulation_tick', emptyTick)
     await page.getByTestId('identity').waitFor({ state: 'visible', timeout: 5000 })
-    await page.waitForTimeout(1600)
+    await page.getByTestId('feed').filter({ hasText: 'Stale' }).waitFor()
     const overviewText = await page.locator('main').innerText()
     assert.match(overviewText, /0 of 15 healthy/)
     assert.match(overviewText, /0%/)
@@ -184,9 +184,14 @@ async function runStubChecks(browser) {
           message: 'Simulated penalty · 0xNode_0 · 12.5 USDC',
         })
       }
-      await page.waitForTimeout(100)
+      if (step === 19 || (step === 20 && fee === 1.5) || step === 22) {
+        await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor({ timeout: 5000 })
+      }
     }
-    await page.waitForTimeout(200)
+    // Socket.IO delivers in order. Seeing this status proves the browser
+    // processed the late step 21 before we assert that it stayed on 22.
+    socketRef.emit('feed_status', { reason: 'End of sequence' })
+    await page.getByText('End of sequence', { exact: false }).first().waitFor()
     const idText = await page.getByTestId('identity').innerText()
     assert.equal(idText, 'Episode 1 · Step 22')
     const headerText = await page.locator('body').innerText()
@@ -195,7 +200,7 @@ async function runStubChecks(browser) {
     assert.equal(slashMatches.length, 2, 'Expected 1 entry in Session events + 1 in Slash Registry (no duplicate)')
     await page.getByRole('link', { name: 'AMM Floor' }).click()
     await page.getByRole('button', { name: /Execute/i }).click()
-    await page.waitForTimeout(200)
+    await page.getByText(/Fee 1\.80%/).first().waitFor()
     assert.match(await page.locator('main').innerText(), /Fee 1\.80%/)
     assert.doesNotMatch(await page.locator('main').innerText(), /4\.99%|4\.50%/)
     await page.getByRole('link', { name: 'ZK Terminal' }).click()
@@ -269,14 +274,14 @@ async function runStubChecks(browser) {
     advance()
     await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor()
     assert.equal(await page.getByTestId('feed').innerText(), '● Live')
-    await page.waitForTimeout(1800)
+    await page.getByTestId('feed').filter({ hasText: 'Stale' }).waitFor({ timeout: 3000 })
     assert.equal(await page.getByTestId('feed').innerText(), '● Stale')
     assert.match(await page.locator('body').innerText(), /No new step/)
     console.log('PASS freshness watchdog: marked Stale after missing 3 intervals')
 
     // 6. Source isolation: mock and replay, plus trade unavailable on AMM page.
     await page.getByLabel('Data source').selectOption('mock')
-    await page.waitForTimeout(200)
+    await page.getByTestId('feed').filter({ hasText: 'Mock' }).waitFor()
     assert.equal(await page.getByTestId('feed').innerText(), '● Mock')
     assert.match(await page.locator('body').innerText(), /Gateway off/)
     await page.getByRole('link', { name: 'AMM Floor' }).click()
@@ -285,7 +290,7 @@ async function runStubChecks(browser) {
     assert.match(await page.locator('main').innerText(), /Unavailable · no verified settlement feed/i)
 
     await page.getByLabel('Data source').selectOption('replay')
-    await page.waitForTimeout(200)
+    await page.getByTestId('feed').filter({ hasText: 'Replay' }).waitFor()
     assert.equal(await page.getByTestId('feed').innerText(), '● Replay')
     assert.equal(await page.getByTestId('identity').innerText(), 'Episode 1 · Step 24')
     await page.getByRole('link', { name: 'Prosumer' }).click()
@@ -300,6 +305,11 @@ async function runStubChecks(browser) {
     console.log('PASS source isolation: mock/replay labeled, trading unavailable, replay node #0 exact')
 
     assert.deepEqual(errors, [], `Browser errors: ${errors.join('\n')}`)
+  } catch (error) {
+    // The stub has only synthetic state. Keep diagnostic output limited to
+    // the feed status, sequence and clock warning on slow browser runners.
+    console.error('Stub header:', await page.getByTestId('feed').evaluate(el => el.parentElement?.innerText))
+    throw error
   } finally {
     clearInterval(heartbeat)
     await page.close()
