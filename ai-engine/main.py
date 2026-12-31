@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
@@ -14,8 +15,9 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Resp
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 
-from aegis_env import AegisEnv, BASELINE_FEE_BPS, MAX_STEPS
-from ddpg_agent import DDPGAgent
+from aegis_env import AegisEnv, BASELINE_FEE_BPS, MAX_STEPS, FEATURE_ORDER
+from policy_monitor import Monitor
+from ddpg_agent import DDPGAgent, fee_to_bps
 from market import MarketError
 from model_registry import DEFAULT_MANIFEST_PATH, load_approved_policy
 
@@ -40,7 +42,8 @@ def utc_string(value):
     return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def snapshot(info, run, step):
+def snapshot(info, run, step, status=None):
+    status = status or policy_controller.status()
     # Keep hidden physical truth and per-node dispatch bids internal.
     public = {k: v for k, v in info.items() if k not in ("truth", "dispatch")}
     dispatch = info.get("dispatch")
@@ -82,10 +85,11 @@ def snapshot(info, run, step):
         "energyWh": energy_wh, "stableMinor": stable_minor,
         "energyReserve": energy_wh / 1000.0,
         "stableReserve": stable_minor / 1_000_000.0,
-        "ddpgActive": active_policy_mode() == "pretrained",
-        "policyMode": active_policy_mode(),
-        "modelVersion": policy_controller.model_version,
-        "fallbackReason": policy_controller.fallback_reason,
+        "ddpgActive": status["policyMode"] == "pretrained",
+        "policyMode": status["policyMode"],
+        "modelVersion": status["modelVersion"],
+        "fallbackReason": status["fallbackReason"],
+        "policyDecision": status.get("lastDecision"),
         "settlementMode": public.get("settlementMode", "simulated"),
     }
     return json.dumps(record, allow_nan=False, separators=(",", ":"))
@@ -94,7 +98,7 @@ def snapshot(info, run, step):
 def active_policy_mode() -> str:
     if ENABLE_ONLINE_LEARNING and not _ddpg_pretrained:
         return "online"
-    return policy_controller.policy_mode
+    return policy_controller.status()["policyMode"]
 
 
 class CommandIdentity(BaseModel):
@@ -135,23 +139,48 @@ class Simulation:
         self.record = None
         self.commands = OrderedDict()
         self.listeners = set()
+        self.observed_at = time.monotonic()
+        self.status = policy_controller.status(online_learning_enabled=ENABLE_ONLINE_LEARNING)
+        reference = (policy_controller.manifest or {}).get("validationResults", {}).get("reference")
+        self.monitor = Monitor(reference)
 
     def advance(self, manual=False):
-        if ENABLE_ONLINE_LEARNING and not _ddpg_pretrained:
-            fee = agent.select_action(self.obs, explore=not manual)
+        inputs = self.obs.copy()
+        age = (time.monotonic() - self.observed_at) * 1000
+        online = ENABLE_ONLINE_LEARNING and not _ddpg_pretrained
+        if online and age <= 1500 and self.env.observation_space.contains(inputs):
+            started = time.monotonic()
+            bps = fee_to_bps(agent.select_action(inputs, explore=not manual))
+            decision = dict(mode="online", reason=None, feeFraction=bps / 10000,
+                            feeBps=bps, feePct=bps / 100, clippedFeatures=[],
+                            latencyMs=round((time.monotonic() - started) * 1000, 3))
         else:
-            decision = policy_controller.select_fee(self.obs)
-            fee = decision["feeFraction"]
+            decision = policy_controller.select_fee(inputs, age_ms=age)
+        fee = decision["feeFraction"]
         obs, reward, terminated, truncated, info = self.env.step(np.array([fee], dtype=np.float32))
         self.last_fee_bps = info["feeBps"]
         done = terminated or truncated
-        if ENABLE_ONLINE_LEARNING and not _ddpg_pretrained:
+        if decision["mode"] == "online" and self.env.market.available():
             agent.store(self.obs, info["swapFee"], reward, obs, float(done))
         self.step += 1
-        if ENABLE_ONLINE_LEARNING and not manual and not _ddpg_pretrained and self.step % TRAIN_EVERY == 0:
+        if decision["mode"] == "online" and not manual and self.env.market.available() and self.step % TRAIN_EVERY == 0:
             agent.update()
-        self.record = snapshot(info, self.run, self.step)
+        self.monitor.observe(inputs, info, self.step, decision["mode"] == "pretrained")
+        status = policy_controller.status(online_learning_enabled=online)
+        if decision["mode"] == "online":
+            status.update(policyMode="online", modelVersion="experimental-online", fallbackReason=None)
+        status.update(
+            lastDecision=dict(decision, observationAgeMs=round(age, 3)),
+            lastInputs={name: float(x) if np.isfinite(x) else None for name, x in zip(FEATURE_ORDER, inputs.flat)},
+            lastFeeBps=info["feeBps"], step=self.step, runId=self.run, drift=self.monitor.report,
+            outcome=dict(info["rewardTerms"], reward=reward, price=info["price"],
+                         physicalUnservedKwh=info["dispatch"]["physicalUnservedKwh"],
+                         physicalSpillKwh=info["dispatch"]["physicalSpillKwh"]),
+        )
+        self.status = status
+        self.record = snapshot(info, self.run, self.step, status)
         self.obs = self.env.reset(options={"run_id": self.run, "preserve_market": True})[0] if done else obs
+        self.observed_at = time.monotonic()
         for listener in self.listeners:
             listener.set()
 
@@ -249,23 +278,16 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 async def health():
     sim = app.state.simulation
     return dict(status="ok", engine="Gridium", step=sim.step, runId=sim.run,
-                ddpgMode=active_policy_mode(),
-                modelVersion=policy_controller.model_version,
-                fallbackReason=policy_controller.fallback_reason,
+                ddpgMode=sim.status["policyMode"],
+                modelVersion=sim.status["modelVersion"],
+                fallbackReason=sim.status["fallbackReason"],
                 onlineLearningEnabled=ENABLE_ONLINE_LEARNING)
 
 
 @app.get("/policy-status")
 async def get_policy_status():
     sim = app.state.simulation
-    return dict(
-        policy_controller.status(online_learning_enabled=ENABLE_ONLINE_LEARNING),
-        policyMode=active_policy_mode(),
-        step=sim.step,
-        runId=sim.run,
-        lastFeeBps=sim.last_fee_bps,
-        lastInputs=sim.env.get_state_dict(),
-    )
+    return dict(sim.status, step=sim.step, runId=sim.run)
 
 
 @app.get("/policy-comparison")

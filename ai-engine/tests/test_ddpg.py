@@ -5,7 +5,6 @@ import sys
 
 import numpy as np
 import pytest
-import torch
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,7 +13,7 @@ from aegis_training_env import AegisGridEnv
 from ddpg_agent import Actor, DDPGAgent, fee_to_bps, fee_to_pct
 from evaluate import evaluate_policies
 import main
-from model_registry import drift_summary, load_approved_policy, save_bundle
+from model_registry import approve_candidate, drift_summary, load_approved_policy, save_bundle, verify_candidate
 from train_agent import train
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,7 +65,7 @@ def test_action_unit_consistency_00134():
 
 def test_short_training_updates_finite_losses_and_reload_reproduces(tmp_path):
     w_path = tmp_path / "actor.pth"
-    m_path = tmp_path / "approved-manifest.json"
+    m_path = tmp_path / "candidate.json"
     l_path = tmp_path / "training_log.csv"
     res = train(
         source="synthetic",
@@ -90,6 +89,9 @@ def test_short_training_updates_finite_losses_and_reload_reproduces(tmp_path):
     assert manifest["featureOrder"] == FEATURE_ORDER
     assert manifest["actionUnits"] == "fee_fraction"
     assert l_path.exists()
+    assert len(Path(res["updatesPath"]).read_text().splitlines()) == res["updatesCompleted"] + 1
+    assert load_approved_policy(m_path, allowed_dir=tmp_path).policy_mode == "fallback_baseline"
+    assert not (tmp_path / "approved-manifest.json").exists()
 
 
 def test_rejected_bundles_nonfinite_features_and_latency_fallback(tmp_path):
@@ -110,21 +112,13 @@ def test_rejected_bundles_nonfinite_features_and_latency_fallback(tmp_path):
         training_seed=1,
         data_digest="legacy",
     )
-    legacy_ctrl = load_approved_policy(tmp_path / "legacy3.json", allowed_dir=tmp_path)
-    assert legacy_ctrl.policy_mode == "fallback_baseline"
-    assert "incompatible_input_dim" in legacy_ctrl.fallback_reason
+    with pytest.raises(ValueError, match="incompatible_input_dim"):
+        verify_candidate(tmp_path / "legacy3.json")
 
-    # 3. Valid 7-dim bundle tampered -> checksum mismatch.
-    good_actor = Actor(state_dim=7)
-    save_bundle(
-        good_actor,
-        tmp_path / "good.pth",
-        tmp_path / "good.json",
-        model_version="good-v1",
-        training_seed=1,
-        data_digest="synthetic",
-    )
-    valid = load_approved_policy(tmp_path / "good.json", allowed_dir=tmp_path, latency_budget_ms=20.0)
+    res = train(episodes=1, weights_path=tmp_path / "good.pth", manifest_path=tmp_path / "good.json",
+                log_path=tmp_path / "training.csv")
+    pointer = approve_candidate(tmp_path / "good.json", res["candidateSha256"], store=tmp_path)
+    valid = load_approved_policy(pointer, allowed_dir=tmp_path)
     assert valid.policy_mode == "pretrained"
 
     # Nonfinite feature rejected without mutating balances or returning NaN.
@@ -145,16 +139,13 @@ def test_rejected_bundles_nonfinite_features_and_latency_fallback(tmp_path):
     bad_manifest = json.loads((tmp_path / "good.json").read_text(encoding="utf-8"))
     bad_manifest["schemaVersion"] = 99
     (tmp_path / "bad_schema.json").write_text(json.dumps(bad_manifest), encoding="utf-8")
-    assert "incompatible_schema_version" in load_approved_policy(tmp_path / "bad_schema.json").fallback_reason
+    with pytest.raises(ValueError, match="incompatible_schema_version"):
+        verify_candidate(tmp_path / "bad_schema.json")
 
-    # Tampered weights file rejected.
-    torch.save(good_actor.state_dict(), tmp_path / "tampered.pth")
-    tampered_manifest = json.loads((tmp_path / "good.json").read_text(encoding="utf-8"))
-    tampered_manifest["weightsFile"] = "tampered.pth"
-    with open(tmp_path / "tampered.pth", "ab") as f:
+    release = tmp_path / "releases" / res["candidateSha256"]
+    with (release / "good.pth").open("ab") as f:
         f.write(b"tamper")
-    (tmp_path / "tampered.json").write_text(json.dumps(tampered_manifest), encoding="utf-8")
-    assert load_approved_policy(tmp_path / "tampered.json", allowed_dir=tmp_path).fallback_reason == "weights_checksum_mismatch"
+    assert load_approved_policy(pointer, allowed_dir=tmp_path).fallback_reason == "weights_checksum_mismatch"
 
 
 def test_drift_summary_flags_sustained_shift():

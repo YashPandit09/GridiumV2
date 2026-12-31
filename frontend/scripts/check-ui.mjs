@@ -392,8 +392,24 @@ async function runLiveChecks(browser, url) {
     await page.getByTestId('policy-mode-badge').waitFor({ state: 'visible', timeout: 5000 })
     await page.getByText('Fixed 134 bps').first().waitFor({ timeout: 5000 })
     await page.getByText('Rule-based').first().waitFor({ timeout: 5000 })
-    assert.match(await page.locator('main').innerText(), /recommend_fee_only/)
+    await page.getByText('recommend_fee_only', { exact: true }).waitFor({ timeout: 8000 })
+    await page.getByTestId('policy-outcome').filter({ hasText: 'Measured unmet' }).waitFor({ timeout: 5000 })
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'intelligence.png') })
+
+    // Display a delayed actor's effective decision, never its configured mode.
+    await page.route('**/policy-status', async route => {
+      const status = await (await route.fetch()).json()
+      const reason = 'inference_latency_exceeded'
+      await route.fulfill({ json: {
+        ...status, loadedModel: 'test-actor', policyMode: 'fallback_baseline',
+        modelVersion: 'baseline-134bps', fallbackReason: reason, lastFeeBps: 134,
+        lastDecision: { ...status.lastDecision, mode: 'fallback_baseline', reason, latencyMs: 21, feeBps: 134 },
+      } })
+    })
+    await page.getByText('inference_latency_exceeded').waitFor({ timeout: 8000 })
+    assert.match(await page.getByTestId('policy-mode-badge').innerText(), /Fallback.*baseline-134bps/i)
+    assert.equal(await page.getByTestId('policy-fee-fraction').innerText(), '0.0134')
+    await page.unroute('**/policy-status')
 
     // Navigate to node 0 and confirm live node reading renders.
     await page.getByRole('link', { name: 'Overview' }).click()

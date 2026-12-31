@@ -12,6 +12,15 @@ import PageInfo from '../components/ui/PageInfo'
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : window.location.origin)
 
 interface PolicyStatus {
+    step: number
+    runId: string
+    loadedModel: string | null
+    drift?: { state: string, flags: string[], sustained?: string[] }
+    outcome?: {
+        price: number, reward: number, physicalUnservedKwh: number, physicalSpillKwh: number,
+        unmetAfterMarketKwh: number, spillAfterMarketKwh: number, fillsExecuted: number,
+        priceVolatilityPenalty: number, wastePenalty: number, gridBalance: number
+    }
     policyMode: string
     modelVersion: string
     fallbackReason: string | null
@@ -24,19 +33,21 @@ interface PolicyStatus {
     authority: string
     fallbackCount: number
     lastFeeBps: number
-    lastInputs: Record<string, number>
+    lastInputs: Record<string, number | null>
     lastDecision: {
         mode: string
         reason: string | null
         feeFraction: number
         feePct: number
         feeBps: number
+        observationAgeMs: number
         latencyMs: number
         clippedFeatures: string[]
     } | null
 }
 
 interface PolicyRow {
+    fallbackCount: number
     policyMode: string
     modelVersion: string
     fallbackReason: string | null
@@ -101,7 +112,7 @@ export default function IntelligencePage() {
                 if (!cancelled) setStatusError('Policy status endpoint offline.')
             })
         return () => { cancelled = true }
-    }, [source, tick?.step, fresh])
+    }, [source, tick?.runId, tick?.step, fresh])
 
     useEffect(() => {
         if (source !== 'engine') return
@@ -123,8 +134,9 @@ export default function IntelligencePage() {
         return () => { cancelled = true }
     }, [source])
 
-    const visibleStatus = source === 'engine' ? status : null
-    const visibleStatusError = source !== 'engine' ? 'Live policy status unavailable in mock/replay mode.' : statusError
+    const visibleStatus = source === 'engine' && fresh && !statusError && status?.runId === tick?.runId ? status : null
+    const outcome = visibleStatus?.outcome
+    const visibleStatusError = source !== 'engine' ? 'Live policy status unavailable in mock/replay mode.' : !fresh ? 'Stale feed · live decision unavailable' : statusError
     const visibleComparison = source === 'engine' ? comparison : null
     const visibleComparisonError = source !== 'engine' ? 'Comparison artifact unavailable in mock/replay mode.' : comparisonError
 
@@ -136,9 +148,9 @@ export default function IntelligencePage() {
         }))
         : []
 
-    const feeBps = visibleStatus?.lastDecision?.feeBps ?? visibleStatus?.lastFeeBps ?? Math.round((tick?.feeBps ?? 134))
-    const feeFraction = (feeBps / 10000).toFixed(4)
-    const feePct = (feeBps / 100).toFixed(2)
+    const feeBps = visibleStatus?.lastFeeBps
+    const feeFraction = feeBps ? (feeBps / 10000).toFixed(4) : '—'
+    const feePct = feeBps ? (feeBps / 100).toFixed(2) : '—'
     const isFallback = visibleStatus?.policyMode === 'fallback_baseline'
 
     return (
@@ -175,7 +187,7 @@ export default function IntelligencePage() {
                                 : 'border-emerald-500/40 text-emerald-300 bg-emerald-500/10'
                     }`}
                 >
-                    {!visibleStatus ? 'Unavailable' : isFallback ? `Fallback · ${visibleStatus.modelVersion}` : `Approved · ${visibleStatus.modelVersion}`}
+                    {!visibleStatus ? 'Unavailable' : visibleStatus.policyMode === 'online' ? 'Experimental online' : isFallback ? `Fallback · ${visibleStatus.modelVersion}` : `Approved · ${visibleStatus.modelVersion}`}
                 </span>
             </div>
 
@@ -212,7 +224,7 @@ export default function IntelligencePage() {
                         </div>
                         <div className="rounded-xl p-2.5 bg-slate-900/70 border border-slate-800">
                             <p className="text-[9px] uppercase text-slate-500">Settlement</p>
-                            <p className="text-sm font-bold font-mono text-amber-300">{feeBps} bps</p>
+                            <p className="text-sm font-bold font-mono text-amber-300">{feeBps ?? '—'} bps</p>
                         </div>
                     </div>
                     <p className="text-[11px] text-slate-400">
@@ -233,13 +245,26 @@ export default function IntelligencePage() {
                             {Object.entries(visibleStatus.lastInputs).map(([k, v]) => (
                                 <div key={k} className="flex justify-between">
                                     <span className="text-slate-400">{k}</span>
-                                    <span className="text-slate-100">{Number(v).toFixed(4)}</span>
+                                    <span className="text-slate-100">{v === null ? 'invalid' : v.toFixed(4)}</span>
                                 </div>
                             ))}
                         </div>
                     )}
                 </Card>
             </div>
+
+            {visibleStatus && outcome && (
+                <Card>
+                    <div className="text-sm font-semibold text-slate-100">Step {visibleStatus.step} · Decision and outcome</div>
+                    <div className="mt-2 space-y-1 text-xs text-slate-300" data-testid="policy-outcome">
+                        <p>Loaded actor · {visibleStatus.loadedModel ?? 'none'} · Observation age {visibleStatus.lastDecision?.observationAgeMs} ms · Budget {visibleStatus.latencyBudgetMs} ms</p>
+                        <p>Reward {outcome.reward} · Balance score {outcome.gridBalance} · Waste penalty {outcome.wastePenalty} · Volatility penalty {outcome.priceVolatilityPenalty}</p>
+                        <p>Measured unmet {outcome.physicalUnservedKwh.toFixed(3)} kWh · Spill {outcome.physicalSpillKwh.toFixed(3)} kWh</p>
+                        <p>{outcome.fillsExecuted} fills · {outcome.price} USDC/kWh · Estimated unmet {outcome.unmetAfterMarketKwh} kWh and spill {outcome.spillAfterMarketKwh} kWh if delivered</p>
+                        <p>At bounds · {visibleStatus.lastDecision?.clippedFeatures.join(', ') || 'none'} · Drift · {visibleStatus.drift?.state} {visibleStatus.drift?.flags.join(', ')}</p>
+                    </div>
+                </Card>
+            )}
 
             <Card>
                 <div className="flex items-center justify-between mb-4">
@@ -265,10 +290,11 @@ export default function IntelligencePage() {
                                         <th className="py-2 pr-3">Policy</th>
                                         <th className="py-2 pr-3">Mode</th>
                                         <th className="py-2 pr-3">Reward</th>
-                                        <th className="py-2 pr-3">Unmet kWh</th>
-                                        <th className="py-2 pr-3">Spill kWh</th>
+                                        <th className="py-2 pr-3">Est. unmet kWh</th>
+                                        <th className="py-2 pr-3">Est. spill kWh</th>
                                         <th className="py-2 pr-3">Avg Fee</th>
                                         <th className="py-2">Fills</th>
+                                        <th>Fallbacks</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -281,6 +307,7 @@ export default function IntelligencePage() {
                                             <td className="py-2 pr-3">{row.meanSpillAfterMarketKwh.toFixed(2)}</td>
                                             <td className="py-2 pr-3 text-sky-300">{row.meanFeeBps.toFixed(1)} bps</td>
                                             <td className="py-2">{row.totalFillsExecuted}</td>
+                                            <td>{row.fallbackCount}</td>
                                         </tr>
                                     ))}
                                 </tbody>

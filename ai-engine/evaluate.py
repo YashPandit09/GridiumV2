@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import hashlib
 
 import numpy as np
 
@@ -76,6 +77,11 @@ def run_policy_episode(
         totals["fillsExecuted"] += int(terms["fillsExecuted"])
         totals["feeBpsSum"] += int(info["feeBps"])
         steps.append({
+            "scenarioSha256": hashlib.sha256(json.dumps(info["truth"], sort_keys=True).encode()).hexdigest(),
+            "latencyMs": decision["latencyMs"] if policy_name == "ddpg" else None,
+            "terms": terms,
+            "physicalUnservedKwh": info["dispatch"]["physicalUnservedKwh"],
+            "physicalSpillKwh": info["dispatch"]["physicalSpillKwh"],
             "step": step_idx + 1,
             "hour": info["hour"],
             "inputs": {FEATURE_ORDER[i]: round(float(obs[i]), 5) for i in range(len(FEATURE_ORDER))},
@@ -103,6 +109,7 @@ def run_policy_episode(
         "priceVolatilityPenalty": round(totals["priceVolatilityPenalty"], 4),
         "meanFeeBps": round(totals["feeBpsSum"] / max(step_idx, 1), 2),
         "fillsExecuted": totals["fillsExecuted"],
+        "fallbackCount": sum(r["mode"] == "fallback_baseline" for r in steps),
         "trace": steps,
     }
 
@@ -117,24 +124,34 @@ def evaluate_policies(
     flexible_fraction: float = 0.30,
     manifest_path: str | Path | None = None,
     output_path: str | Path | None = None,
-    include_traces: bool = False,
+    include_traces: bool = True,
+    allowed_dir: str | Path | None = None,
 ) -> dict:
     held_out = seeds if seeds is not None else [100, 101, 102]
-    controller = load_approved_policy(manifest_path or DEFAULT_MANIFEST_PATH)
+    if not held_out or len(set(held_out)) != len(held_out) or any(type(s) is not int or s < 0 for s in held_out):
+        raise ValueError("Expected distinct nonnegative scenario seeds")
+    controller = load_approved_policy(manifest_path, allowed_dir=allowed_dir)
+    env = AegisEnv(source=source, csv_path=data_path, split="eval", day_start=day_start,
+                   day_count=day_count, flexible_fraction=flexible_fraction)
+    if controller.manifest:
+        v = controller.manifest["validationResults"]
+        if v["source"] != source:
+            raise ValueError("Model and evaluation source mismatch")
+        if set(held_out) & set(v["trainingSeeds"] + v["reference"]["seeds"]):
+            raise ValueError("Evaluation overlaps training or validation seeds")
+        if source == "csv" and (min(env.dates) <= max(v["dates"]) or set(env.day_hashes) & set(v["dayHashes"])):
+            raise ValueError("Evaluation requires later, distinct days")
+    scenarios = {}
     policy_names = ["fixed_134bps", "rule_based", "ddpg"]
     policies: dict[str, dict] = {}
 
     for name in policy_names:
         episodes = []
         for s in held_out:
-            env = AegisEnv(
-                source=source,
-                csv_path=data_path,
-                day_start=day_start,
-                day_count=day_count,
-                flexible_fraction=flexible_fraction,
-            )
             ep = run_policy_episode(env, name, controller, seed=s)
+            digests = [r["scenarioSha256"] for r in ep["trace"]]
+            if scenarios.setdefault(s, digests) != digests:
+                raise RuntimeError("Exogenous scenarios diverged")
             if not include_traces:
                 ep = {k: v for k, v in ep.items() if k != "trace"}
             episodes.append(ep)
@@ -151,6 +168,7 @@ def evaluate_policies(
             "meanSpillAfterMarketKwh": round(float(np.mean([e["spillAfterMarketKwh"] for e in episodes])), 4),
             "meanPriceVolatilityPenalty": round(float(np.mean([e["priceVolatilityPenalty"] for e in episodes])), 4),
             "meanFeeBps": round(float(np.mean([e["meanFeeBps"] for e in episodes])), 2),
+            "fallbackCount": sum(e["fallbackCount"] for e in episodes),
             "totalFillsExecuted": sum(e["fillsExecuted"] for e in episodes),
             "episodes": episodes,
         }
@@ -159,6 +177,9 @@ def evaluate_policies(
         "schemaVersion": 1,
         "source": source,
         "heldOutSeeds": held_out,
+        "dates": env.dates,
+        "dataDigest": env.data_digest,
+        "weightsSha256": controller.manifest["weightsSha256"] if controller.manifest else None,
         "flexibleFraction": flexible_fraction,
         "explorationDisabled": True,
         "updatesDisabled": True,
@@ -172,7 +193,7 @@ def evaluate_policies(
     if output_path is not None:
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(artifact, indent=2) + "\n", encoding="utf-8")
+        out.write_text(json.dumps(artifact, allow_nan=False, indent=2) + "\n", encoding="utf-8")
     return artifact
 
 

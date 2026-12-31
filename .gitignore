@@ -16,6 +16,7 @@ env/
 
 # ── AI Training artefacts (large binaries) ─────────────────
 *.pth
+ai-engine/models/
 ai-engine/aegis_training_data.csv
 ai-engine/training_log.csv
 ai-engine/norm_constants.json

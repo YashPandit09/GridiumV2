@@ -54,6 +54,13 @@ def fee_to_bps(fee_fraction: float) -> int:
     return int(np.clip(round(clipped * 10_000), 10, 500))
 
 
+def percent_to_bps(percent: float) -> int:
+    """Round the legacy display unit at the bridge boundary, never truncate."""
+    if not np.isfinite(percent) or not 0.1 <= percent <= 5.0:
+        raise ValueError("Fee percentage outside supported range")
+    return fee_to_bps(percent / 100.0)
+
+
 def fee_to_pct(fee_fraction: float) -> float:
     """Convert scalar fee fraction to percentage for display only (e.g. 0.0134 -> 1.34)."""
     return fee_to_bps(fee_fraction) / 100.0
@@ -157,7 +164,7 @@ class Actor(nn.Module):
         t = torch.tensor(state_np, dtype=torch.float32).unsqueeze(0).to(DEVICE)
         with torch.no_grad():
             a = self.forward(t).item()
-        return round(_action_to_fee(a) * 100, 3)   # in percent
+        return fee_to_pct(_action_to_fee(a))   # in percent
 
 
 # ══════════════════════════════════════════════════════════════════════════════

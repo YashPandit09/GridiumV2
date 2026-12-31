@@ -11,6 +11,10 @@ Follows NIST AI RMF artifact controls:
 from __future__ import annotations
 
 import hashlib
+import io
+import re
+import tempfile
+from datetime import date
 import json
 from pathlib import Path
 import subprocess
@@ -22,7 +26,12 @@ import torch
 from aegis_env import AegisEnv, BASELINE_FEE, BASELINE_FEE_BPS, FEATURE_ORDER, FEE_MAX, FEE_MIN, NORMALIZATION_CONSTANTS
 from ddpg_agent import Actor, DEVICE, STATE_DIM, action_to_fee, fee_to_bps, fee_to_pct
 
-MODEL_SCHEMA_VERSION = 1
+from aegis_env import SYNTHETIC_VERSION
+from ddpg_agent import BATCH_SIZE
+from policy_monitor import METRICS, WINDOW, training_seeds
+
+PROBE = [0.2, 0.3, 0.1, 0.5, 0.421, 0.0421, 0.5]
+MODEL_SCHEMA_VERSION = 2
 ACTION_UNITS = "fee_fraction"
 DEFAULT_STORE_DIR = Path(__file__).resolve().parent / "models"
 DEFAULT_MANIFEST_PATH = DEFAULT_STORE_DIR / "approved-manifest.json"
@@ -65,14 +74,14 @@ def save_bundle(
     """Save actor weights and write a matching manifest JSON inside the store."""
     w_path = Path(weights_path).resolve()
     m_path = Path(manifest_path).resolve()
+    if (m_path.name == DEFAULT_MANIFEST_PATH.name or w_path.parent != m_path.parent
+            or w_path == m_path or w_path.suffix != ".pth"):
+        raise ValueError("Use separate candidate manifest and .pth files in one directory")
     w_path.parent.mkdir(parents=True, exist_ok=True)
     m_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(actor.state_dict(), w_path)
     digest = _sha256_file(w_path)
-    try:
-        rel_weights = str(w_path.relative_to(m_path.parent))
-    except ValueError:
-        rel_weights = w_path.name
+    rel_weights = w_path.name
     manifest = {
         "schemaVersion": MODEL_SCHEMA_VERSION,
         "modelVersion": model_version,
@@ -89,7 +98,7 @@ def save_bundle(
         "weightsSha256": digest,
         "validationResults": validation_results or {},
     }
-    m_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    m_path.write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return manifest
 
 
@@ -145,6 +154,7 @@ class PolicyController:
         self.high_bounds = AegisEnv.observation_space.high
         self.last_decision: dict | None = None
         self.fallback_events: list[dict] = []
+        self.fallback_count = 0
 
     def _record_fallback(self, reason: str, latency_ms: float, clipped_features: list[str]) -> dict:
         event = {
@@ -156,16 +166,22 @@ class PolicyController:
             "latencyMs": round(latency_ms, 3),
             "clippedFeatures": clipped_features,
         }
+        self.fallback_count += 1
         self.fallback_events.append(event)
         if len(self.fallback_events) > 64:
             self.fallback_events.pop(0)
         self.last_decision = event
         return event
 
-    def select_fee(self, obs: np.ndarray, *, simulated_delay_ms: float = 0.0) -> dict:
+    def select_fee(self, obs: np.ndarray, *, simulated_delay_ms: float = 0.0, age_ms: float = 0.0) -> dict:
         """Select a fee fraction safely with input validation and latency fallback."""
         start = time.perf_counter()
-        arr = np.asarray(obs, dtype=np.float32)
+        if not 0 <= age_ms <= 1500:
+            return self._record_fallback("stale_observation", 0.0, [])
+        try:
+            arr = np.asarray(obs, dtype=np.float32)
+        except (TypeError, ValueError, OverflowError):
+            return self._record_fallback("invalid_features", 0.0, [])
         if arr.shape != (STATE_DIM,):
             return self._record_fallback(
                 f"invalid_feature_shape: expected ({STATE_DIM},), got {arr.shape}",
@@ -184,26 +200,21 @@ class PolicyController:
             if arr[i] <= self.low_bounds[i] or arr[i] >= self.high_bounds[i]
         ]
 
+        if (arr < self.low_bounds).any() or (arr > self.high_bounds).any():
+            return self._record_fallback("feature_out_of_range", 0.0, clipped)
         if self.actor is None or self.policy_mode != "pretrained":
-            elapsed = (time.perf_counter() - start) * 1000.0 + simulated_delay_ms
-            decision = {
-                "mode": "fallback_baseline",
-                "reason": self.fallback_reason or "no_approved_model",
-                "feeFraction": BASELINE_FEE,
-                "feePct": fee_to_pct(BASELINE_FEE),
-                "feeBps": BASELINE_FEE_BPS,
-                "latencyMs": round(elapsed, 3),
-                "clippedFeatures": clipped,
-            }
-            self.last_decision = decision
-            return decision
-
-        t = torch.from_numpy(arr).unsqueeze(0).to(DEVICE)
-        with torch.no_grad():
-            raw_out = float(self.actor(t).item())
+            return self._record_fallback(self.fallback_reason or "no_approved_model",
+                                         (time.perf_counter() - start) * 1000, clipped)
+        try:
+            with torch.inference_mode():
+                raw_out = float(self.actor(torch.from_numpy(arr).unsqueeze(0).to(DEVICE)).item())
+        except Exception:
+            return self._record_fallback("inference_failed", (time.perf_counter() - start) * 1000, clipped)
         elapsed_ms = (time.perf_counter() - start) * 1000.0 + simulated_delay_ms
         if not np.isfinite(raw_out):
             return self._record_fallback("invalid_nonfinite_output", elapsed_ms, clipped)
+        if not 0 <= raw_out <= 1:
+            return self._record_fallback("invalid_action_range", elapsed_ms, clipped)
         if elapsed_ms > self.latency_budget_ms:
             return self._record_fallback("inference_latency_exceeded", elapsed_ms, clipped)
 
@@ -223,10 +234,12 @@ class PolicyController:
         return decision
 
     def status(self, *, online_learning_enabled: bool = False) -> dict:
+        mode = self.last_decision["mode"] if self.last_decision else self.policy_mode
         return {
-            "policyMode": self.policy_mode,
-            "modelVersion": self.model_version,
-            "fallbackReason": self.fallback_reason,
+            "policyMode": mode,
+            "modelVersion": self.model_version if mode == "pretrained" else "baseline-134bps",
+            "loadedModel": self.model_version if self.actor is not None else None,
+            "fallbackReason": self.last_decision["reason"] if self.last_decision else self.fallback_reason,
             "featureOrder": list(FEATURE_ORDER),
             "actionUnits": ACTION_UNITS,
             "feeRangeBps": [10, 500],
@@ -235,75 +248,152 @@ class PolicyController:
             "onlineLearningEnabled": online_learning_enabled,
             "authority": "recommend_fee_only",
             "lastDecision": self.last_decision,
-            "fallbackCount": len(self.fallback_events),
+            "fallbackCount": self.fallback_count,
         }
 
 
-def load_approved_policy(
-    manifest_path: str | Path | None = None,
-    *,
-    allowed_dir: str | Path | None = None,
-    latency_budget_ms: float = DEFAULT_LATENCY_BUDGET_MS,
-) -> PolicyController:
-    """Validate manifest + weights from a controlled store; fallback visibly on any error."""
-    m_path = Path(manifest_path) if manifest_path is not None else DEFAULT_MANIFEST_PATH
-    store_root = Path(allowed_dir).resolve() if allowed_dir is not None else m_path.resolve().parent
+def _validate(manifest):
+    if type(manifest) is not dict:
+        raise ValueError("invalid_manifest")
+    for key, expected, label in (
+        ("schemaVersion", MODEL_SCHEMA_VERSION, "schema_version"),
+        ("inputDim", STATE_DIM, "input_dim"), ("outputDim", 1, "output_dim"),
+        ("actionUnits", ACTION_UNITS, "action_units"),
+        ("normalizationConstants", NORMALIZATION_CONSTANTS, "normalization"),
+        ("featureOrder", FEATURE_ORDER, "feature_order"), ("feeRange", [FEE_MIN, FEE_MAX], "fee_range"),
+    ):
+        if type(manifest.get(key)) is not type(expected) or manifest[key] != expected:
+            raise ValueError(f"incompatible_{label}: expected {expected}, got {manifest.get(key)}")
+    v = manifest["validationResults"]
+    seed = manifest["trainingSeed"]
+    if (type(seed) is not int or not 0 <= seed < 2**32
+            or not re.fullmatch(r"[a-f0-9]{7,40}", manifest["sourceRevision"])
+            or not re.fullmatch(r"[\w.-]{1,100}", manifest["modelVersion"])
+            or v["source"] not in ("synthetic", "csv")):
+        raise ValueError("invalid_provenance")
+    for key in ("episodes", "warmupSteps", "updateEvery", "updatesCompleted", "probeFeeBps"):
+        if type(v[key]) is not int or v[key] <= 0:
+            raise ValueError("invalid_validation_count")
+    if (v["episodes"] > 100000 or v["warmupSteps"] < BATCH_SIZE or not 10 <= v["probeFeeBps"] <= 500
+            or v["trainingSeeds"] != training_seeds(seed, v["episodes"])):
+        raise ValueError("invalid_training_schedule")
+    for key in ("finalCriticLoss", "finalActorLoss", "meanEpisodeReward", "elapsedSeconds", "flexibleFraction"):
+        if type(v[key]) not in (float, int) or not np.isfinite(v[key]):
+            raise ValueError("invalid_validation_result")
+    if not 0 <= v["flexibleFraction"] <= 1 or v["elapsedSeconds"] < 0 or v["finalCriticLoss"] < 0:
+        raise ValueError("invalid_validation_range")
+    dates, hashes = v["dates"], v["dayHashes"]
+    if v["source"] == "synthetic":
+        if manifest["dataDigest"] != SYNTHETIC_VERSION or dates != [] or hashes != []:
+            raise ValueError("invalid_synthetic_identity")
+    elif (not dates or sorted(set(dates)) != dates or len(dates) != len(hashes)
+          or any(date.fromisoformat(d).isoformat() != d for d in dates)
+          or any(not re.fullmatch("[0-9a-f]{64}", h) for h in [manifest["dataDigest"], *hashes])):
+        raise ValueError("invalid_csv_identity")
+    if v["updatesCompleted"] != v["episodes"] * 48 * max(1, len(dates)) // v["updateEvery"]:
+        raise ValueError("inconsistent_update_count")
+    ref = v["reference"]
+    if (ref["metrics"] != METRICS or ref["window"] != WINDOW or len(set(ref["seeds"])) != 4
+            or not all(type(s) is int and s >= 0 for s in ref["seeds"])
+            or set(ref["seeds"]) & set(v["trainingSeeds"])
+            or not 2.5 <= ref["threshold"] <= 4
+            or any(len(ref[k]) != len(METRICS) or not all(type(x) in (int, float) and np.isfinite(x)
+                                                        for x in ref[k]) for k in ("mean", "scale"))
+            or min(ref["scale"]) <= 0):
+        raise ValueError("invalid_validation_reference")
 
-    def _fallback(reason: str) -> PolicyController:
-        return PolicyController(
-            actor=None,
-            policy_mode="fallback_baseline",
-            model_version="baseline-134bps",
-            fallback_reason=reason,
-            latency_budget_ms=latency_budget_ms,
-        )
 
-    if not m_path.exists():
-        return _fallback("manifest_missing")
+def _read_candidate(path, expected_digest=None):
+    raw = path.read_bytes()
+    if expected_digest and hashlib.sha256(raw).hexdigest() != expected_digest:
+        raise ValueError("manifest_checksum_mismatch")
+    manifest = json.loads(raw)
+    _validate(manifest)
+    weights = (path.parent / manifest["weightsFile"]).resolve()
+    if weights.parent != path.parent or weights.name != manifest["weightsFile"]:
+        raise ValueError("weights_path_outside_store")
+    payload = weights.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != manifest["weightsSha256"]:
+        raise ValueError("weights_checksum_mismatch")
+    # Deserialize the exact bytes verified above.
+    state = torch.load(io.BytesIO(payload), map_location=DEVICE, weights_only=True)
+    actor = Actor().to(DEVICE)
+    actor.load_state_dict(state, strict=True)
+    actor.eval()
+    if any(not torch.isfinite(t).all() for t in actor.parameters()):
+        raise ValueError("nonfinite_weights")
+    with torch.inference_mode():
+        value = actor(torch.tensor([PROBE], device=DEVICE, dtype=torch.float32)).item()
+    if not 0 <= value <= 1 or fee_to_bps(action_to_fee(value)) != manifest["validationResults"]["probeFeeBps"]:
+        raise ValueError("probe_mismatch")
+    return actor, manifest, raw, payload
+
+
+def verify_candidate(path):
+    """Offline verification only. Does not create an approval record."""
+    actor, manifest, _, _ = _read_candidate(Path(path).resolve())
+    return PolicyController(actor=actor, policy_mode="pretrained", manifest=manifest,
+                            model_version=manifest["modelVersion"])
+
+
+def approve_candidate(candidate, expected_sha256, *, store=DEFAULT_STORE_DIR):
+    """Explicit operator action. Keep prior verified releases available for rollback."""
+    if not re.fullmatch("[0-9a-f]{64}", expected_sha256):
+        raise ValueError("expected candidate SHA-256 required")
+    _, manifest, raw, weights = _read_candidate(Path(candidate).resolve(), expected_sha256)
+    root = Path(store).resolve()
+    release = (root / "releases" / expected_sha256).resolve()
+    if not release.is_relative_to(root):
+        raise ValueError("outside_store")
+    release.mkdir(parents=True, exist_ok=True)
+    for name, data in (("manifest.json", raw), (manifest["weightsFile"], weights)):
+        target = release / name
+        if target.exists():
+            if target.is_symlink() or target.read_bytes() != data:
+                raise ValueError("release_conflict")
+        else:
+            with target.open("xb") as handle:
+                handle.write(data)
+    approval = root / DEFAULT_MANIFEST_PATH.name
+    record = {"manifestSha256": expected_sha256, "modelVersion": manifest["modelVersion"],
+              "dataDigest": manifest["dataDigest"]}
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as handle:
+        handle.write(json.dumps(record).encode())
+    Path(handle.name).replace(approval)
+    return approval
+
+
+def load_approved_policy(manifest_path=None, *, allowed_dir=None, latency_budget_ms=DEFAULT_LATENCY_BUDGET_MS):
+    """Only the operator-owned approval pointer can select a release."""
     try:
-        manifest = json.loads(m_path.read_text(encoding="utf-8"))
+        root = Path(allowed_dir or DEFAULT_STORE_DIR).resolve()
+        pointer = Path(manifest_path or root / DEFAULT_MANIFEST_PATH.name).resolve()
+        if not pointer.is_file():
+            raise ValueError("manifest_missing")
+        if pointer != root / DEFAULT_MANIFEST_PATH.name:
+            raise ValueError("approval_outside_store")
+        record = json.loads(pointer.read_bytes())
+        digest = record["manifestSha256"]
+        if not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError("invalid_approval_digest")
+        path = (root / "releases" / digest / "manifest.json").resolve()
+        if not path.is_relative_to(root):
+            raise ValueError("manifest_outside_store")
+        actor, manifest, _, _ = _read_candidate(path, digest)
+        if any(record[key] != manifest[key] for key in ("modelVersion", "dataDigest")):
+            raise ValueError("approval_mismatch")
+        return PolicyController(actor=actor, policy_mode="pretrained", manifest=manifest,
+                                model_version=manifest["modelVersion"], latency_budget_ms=latency_budget_ms)
     except Exception as exc:
-        return _fallback(f"manifest_invalid_json: {exc}")
+        reason = str(exc)[:180] if isinstance(exc, ValueError) else type(exc).__name__
+        return PolicyController(fallback_reason=reason or "invalid_bundle", latency_budget_ms=latency_budget_ms)
 
-    if manifest.get("schemaVersion") != MODEL_SCHEMA_VERSION:
-        return _fallback(f"incompatible_schema_version: {manifest.get('schemaVersion')}")
-    if manifest.get("actionUnits") != ACTION_UNITS:
-        return _fallback(f"incompatible_action_units: {manifest.get('actionUnits')}")
-    if manifest.get("featureOrder") != FEATURE_ORDER:
-        return _fallback("incompatible_feature_order")
-    if manifest.get("inputDim") != STATE_DIM:
-        return _fallback(f"incompatible_input_dim: expected {STATE_DIM}, got {manifest.get('inputDim')}")
-    if manifest.get("outputDim") != 1:
-        return _fallback(f"incompatible_output_dim: {manifest.get('outputDim')}")
 
-    rel_weights = manifest.get("weightsFile")
-    if not isinstance(rel_weights, str) or not rel_weights:
-        return _fallback("missing_weights_file")
-    weights_path = (m_path.resolve().parent / rel_weights).resolve()
-    try:
-        weights_path.relative_to(store_root)
-    except ValueError:
-        return _fallback("weights_path_outside_store")
-    if not weights_path.exists():
-        return _fallback("weights_file_missing")
+if __name__ == "__main__":
+    import argparse
 
-    expected_hash = manifest.get("weightsSha256")
-    if not isinstance(expected_hash, str) or _sha256_file(weights_path) != expected_hash:
-        return _fallback("weights_checksum_mismatch")
-
-    try:
-        state_dict = torch.load(weights_path, map_location=DEVICE, weights_only=True)
-        actor = Actor().to(DEVICE)
-        actor.load_state_dict(state_dict)
-        actor.eval()
-    except Exception as exc:
-        return _fallback(f"incompatible_weights: {exc}")
-
-    return PolicyController(
-        actor=actor,
-        policy_mode="pretrained",
-        model_version=str(manifest.get("modelVersion", "approved-ddpg")),
-        fallback_reason=None,
-        manifest=manifest,
-        latency_budget_ms=latency_budget_ms,
-    )
+    parser = argparse.ArgumentParser(description="Approve a reviewed local policy candidate by digest.")
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--sha256", required=True)
+    args = parser.parse_args()
+    print(approve_candidate(args.candidate, args.sha256))

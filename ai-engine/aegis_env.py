@@ -26,6 +26,8 @@ Chaos Injection (callable at any time via FastAPI):
 """
 
 import csv
+import io
+from datetime import datetime, timedelta
 import hashlib
 from pathlib import Path
 
@@ -89,32 +91,60 @@ MAX_STEPS = 48    # 48 × 30min = 24h per episode
 DEFAULT_CSV_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "sample_day.csv"
 
 
-def load_csv_profile(csv_path: str | Path, *, day_start: int = 0, day_count: int | None = None) -> tuple[list[tuple[float, float]], str]:
-    """Load half-hourly (solar_kw, load_kw) rows and return (profile, sha256_hex)."""
-    path = Path(csv_path)
-    raw_bytes = path.read_bytes()
-    digest = hashlib.sha256(raw_bytes).hexdigest()
-    rows: list[tuple[float, float]] = []
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle)
-        for row in reader:
-            if "solar_kw" in row and "load_kw" in row:
-                solar, load = float(row["solar_kw"]), float(row["load_kw"])
-            elif "solar_norm" in row and "load_norm" in row:
-                solar, load = float(row["solar_norm"]) * 8.0, float(row["load_norm"]) * 5.0
-            else:
-                raise ValueError("CSV must contain solar_kw/load_kw or solar_norm/load_norm columns")
-            if not (np.isfinite(solar) and np.isfinite(load)) or solar < 0 or load < 0:
-                raise ValueError("CSV profile values must be finite and nonnegative")
-            rows.append((solar, load))
-    if not rows:
-        raise ValueError("CSV profile is empty")
-    start = day_start * MAX_STEPS
-    end = None if day_count is None else start + day_count * MAX_STEPS
-    sliced = rows[start:end]
-    if not sliced:
-        raise ValueError("Requested CSV day slice is empty")
-    return sliced, digest
+SYNTHETIC_VERSION = "synthetic-v3.1"
+
+
+def read_days(csv_path, day_start, day_count, split):
+    """Use only complete chronological days from one declared partition."""
+    raw = Path(csv_path).read_bytes()
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    if split not in ("train", "eval") or day_start < 0 or (day_count is not None and day_count < 1):
+        raise ValueError("Invalid CSV partition or slice")
+    if not {"timestamp", "solar_kw", "load_kw"}.issubset(reader.fieldnames or []):
+        raise ValueError("Expected timestamp and physical solar_kw/load_kw columns")
+    profiles = []
+    previous = None
+    seen_eval = False
+    for i, row in enumerate(reader):
+        stamp = datetime.fromisoformat(row["timestamp"])
+        if (stamp.tzinfo is None or stamp.second or stamp.microsecond
+                or stamp.hour * 60 + stamp.minute != (i % MAX_STEPS) * 30
+                or (previous and (stamp - previous != timedelta(minutes=30)
+                                  or stamp.utcoffset() != previous.utcoffset()))):
+            raise ValueError("Expected consecutive timezone-aware half hours from midnight")
+        previous = stamp
+        # The bundled one-day fixture has no split and is training-only.
+        part = row.get("split", "train" if Path(csv_path).resolve() == DEFAULT_CSV_PATH else None)
+        if part not in ("train", "eval") or (part == "train" and seen_eval):
+            raise ValueError("Expected ordered train and eval split labels")
+        seen_eval |= part == "eval"
+        if i % MAX_STEPS == 0:
+            day_split = part
+        if day_split != part:
+            raise ValueError("Split inside a day")
+        if part != split:
+            continue
+        if row.get("imputed", "false").lower() not in ("0", "false"):
+            raise ValueError("Imputed profile cannot be used for policy evidence")
+        pair = (float(row["solar_kw"]), float(row["load_kw"]))
+        if not np.isfinite(pair).all() or min(pair) < 0:
+            raise ValueError("CSV profile values must be finite and nonnegative")
+        if i % MAX_STEPS == 0:
+            profiles.append((stamp.date().isoformat(), []))
+        profiles[-1][1].append(pair)
+    end = day_start + day_count if day_count else len(profiles)
+    if (not previous or previous.hour != 23 or previous.minute != 30
+            or day_start >= end or end > len(profiles)):
+        raise ValueError("Requested complete CSV days unavailable")
+    chosen = profiles[day_start:end]
+    dates = [date for date, _ in chosen]
+    hashes = [hashlib.sha256(np.asarray(day, dtype="<f8").tobytes()).hexdigest() for _, day in chosen]
+    return ([pair for _, day in chosen for pair in day],
+            hashlib.sha256(raw).hexdigest(), dates, hashes)
+
+
+def load_csv_profile(csv_path, *, day_start=0, day_count=None, split="train"):
+    return read_days(csv_path, day_start, day_count, split)[:2]
 
 
 class AegisEnv(gym.Env):
@@ -151,6 +181,7 @@ class AegisEnv(gym.Env):
     def __init__(self, *,
                  source: str = "synthetic",
                  csv_path: str | Path | None = None,
+                 split: str = "train",
                  day_start: int = 0,
                  day_count: int | None = None,
                  flexible_fraction: float = DEFAULT_FLEXIBLE_FRACTION,
@@ -162,13 +193,14 @@ class AegisEnv(gym.Env):
         self.source = source
         self.csv_path = Path(csv_path) if csv_path is not None else DEFAULT_CSV_PATH
         self._external_profile: list[tuple[float, float]] | None = None
+        self.dates, self.day_hashes = [], []
         if self.source == "csv":
-            self._external_profile, self.data_digest = load_csv_profile(
-                self.csv_path, day_start=day_start, day_count=day_count
+            self._external_profile, self.data_digest, self.dates, self.day_hashes = read_days(
+                self.csv_path, day_start, day_count, split
             )
             self.max_steps = len(self._external_profile)
         else:
-            self.data_digest = "synthetic-v3.1"
+            self.data_digest = SYNTHETIC_VERSION
             self.max_steps = MAX_STEPS
         self.flexible_fraction = flexible_fraction
         self.wtp_micro_per_kwh = wtp_micro_per_kwh

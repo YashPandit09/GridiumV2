@@ -5,7 +5,7 @@ Fixes legacy mismatches:
 - Uses scalar fee fractions in [0.001, 0.05] and normalizes once in agent.store().
 - Optimizes the exact same post-dispatch reward function logged by AegisEnv.
 - Logs per-update critic/actor losses (checking finiteness) and reward terms.
-- Saves weights + approved manifest via model_registry.save_bundle() and verifies
+- Saves weights + candidate manifest via model_registry.save_bundle() and verifies
   a reloaded actor reproduces the exact fixed-input decision.
 """
 from __future__ import annotations
@@ -22,9 +22,12 @@ import torch
 
 from aegis_env import AegisEnv, FEE_MAX, FEE_MIN
 from ddpg_agent import BATCH_SIZE, DDPGAgent, fee_to_bps
-from model_registry import DEFAULT_MANIFEST_PATH, DEFAULT_STORE_DIR, load_approved_policy, save_bundle
+from model_registry import DEFAULT_STORE_DIR, PROBE, save_bundle, verify_candidate, _sha256_file
+from policy_monitor import calibrate, training_seeds
 
-DEFAULT_WEIGHTS_PATH = DEFAULT_STORE_DIR / "aegis_actor_weights.pth"
+CANDIDATES = DEFAULT_STORE_DIR / "candidates"
+DEFAULT_WEIGHTS_PATH = CANDIDATES / "actor.pth"
+CANDIDATE_PATH = CANDIDATES / "candidate.json"
 DEFAULT_LOG_PATH = Path(__file__).resolve().parent / "training_log.csv"
 
 
@@ -46,10 +49,12 @@ def train(
     seed: int = 42,
     flexible_fraction: float = 0.30,
     weights_path: str | Path = DEFAULT_WEIGHTS_PATH,
-    manifest_path: str | Path = DEFAULT_MANIFEST_PATH,
+    manifest_path: str | Path = CANDIDATE_PATH,
     log_path: str | Path = DEFAULT_LOG_PATH,
     model_version: str | None = None,
 ) -> dict:
+    if episodes < 1 or update_every < 1 or seed < 0:
+        raise ValueError("Invalid training schedule")
     if warmup_steps < BATCH_SIZE:
         raise ValueError(f"warmup_steps must be >= BATCH_SIZE ({BATCH_SIZE})")
     _seed_all(seed)
@@ -79,7 +84,11 @@ def train(
     episode_summaries: list[dict] = []
     global_step = 0
 
-    with log_file.open("w", encoding="utf-8", newline="") as handle:
+    updates_file = log_file.with_suffix(".updates.csv")
+    with (log_file.open("w", encoding="utf-8", newline="") as handle,
+          updates_file.open("w", encoding="utf-8", newline="") as raw):
+        updates = csv.writer(raw)
+        updates.writerow(["episode", "step", "criticLoss", "actorLoss"])
         writer = csv.writer(handle)
         writer.writerow([
             "episode", "total_reward", "avg_reward", "mean_critic_loss",
@@ -112,6 +121,7 @@ def train(
                             raise RuntimeError(f"Nonfinite loss detected: critic={c_loss}, actor={a_loss}")
                         ep_critic.append(float(c_loss))
                         ep_actor.append(float(a_loss))
+                        updates.writerow([ep, global_step, float(c_loss), float(a_loss)])
                         update_losses.append({
                             "step": global_step,
                             "criticLoss": round(float(c_loss), 6),
@@ -156,11 +166,13 @@ def train(
         raise RuntimeError("Training completed with zero gradient updates")
 
     agent.actor.eval()
-    probe = np.array([0.2, 0.3, 0.1, 0.5, 0.421, 0.0421, 0.5], dtype=np.float32)
+    probe = np.array(PROBE, dtype=np.float32)
     orig_fee = agent.select_action(probe, explore=False)
     orig_bps = fee_to_bps(orig_fee)
     elapsed_s = time.perf_counter() - t_start
-    version = model_version or f"ddpg-v1-s{seed}-e{episodes}"
+    used = training_seeds(seed, episodes)
+    reference = calibrate(agent, used, flexible_fraction)
+    version = model_version or f"ddpg-v2-{source}-{env.data_digest[:10]}-s{seed}-e{episodes}"
     manifest = save_bundle(
         agent.actor,
         weights_path,
@@ -172,6 +184,12 @@ def train(
             "source": source,
             "episodes": episodes,
             "warmupSteps": warmup_steps,
+            "updateEvery": update_every,
+            "trainingSeeds": used,
+            "flexibleFraction": flexible_fraction,
+            "dates": env.dates,
+            "dayHashes": env.day_hashes,
+            "reference": reference,
             "updatesCompleted": len(update_losses),
             "finalCriticLoss": update_losses[-1]["criticLoss"],
             "finalActorLoss": update_losses[-1]["actorLoss"],
@@ -181,11 +199,11 @@ def train(
         },
     )
 
-    reloaded = load_approved_policy(manifest_path, allowed_dir=Path(manifest_path).resolve().parent)
+    reloaded = verify_candidate(manifest_path)
     if reloaded.policy_mode != "pretrained":
         raise RuntimeError(f"Saved bundle failed reload verification: {reloaded.fallback_reason}")
     reloaded_decision = reloaded.select_fee(probe)
-    if reloaded_decision["feeBps"] != orig_bps:
+    if reloaded_decision["mode"] != "pretrained" or reloaded_decision["feeBps"] != orig_bps:
         raise RuntimeError(
             f"Reloaded actor mismatch: expected {orig_bps} bps, got {reloaded_decision['feeBps']} bps"
         )
@@ -200,6 +218,8 @@ def train(
         "weightsPath": str(Path(weights_path).resolve()),
         "manifestPath": str(Path(manifest_path).resolve()),
         "logPath": str(log_file.resolve()),
+        "updatesPath": str(updates_file.resolve()),
+        "candidateSha256": _sha256_file(Path(manifest_path)),
     }
 
 
@@ -214,7 +234,7 @@ def main() -> None:
     parser.add_argument("--update-every", type=int, default=8)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=str, default=str(DEFAULT_WEIGHTS_PATH))
-    parser.add_argument("--manifest", type=str, default=str(DEFAULT_MANIFEST_PATH))
+    parser.add_argument("--manifest", type=str, default=str(CANDIDATE_PATH))
     parser.add_argument("--log", type=str, default=str(DEFAULT_LOG_PATH))
     parser.add_argument("--model-version", type=str, default=None)
     args = parser.parse_args()
@@ -232,6 +252,7 @@ def main() -> None:
         log_path=args.log,
         model_version=args.model_version,
     )
+    print(f"Candidate only: {result['manifestPath']} SHA-256 {result['candidateSha256']}")
     print(
         f"PASS train: model={result['manifest']['modelVersion']} "
         f"updates={result['updatesCompleted']} "

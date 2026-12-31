@@ -1,6 +1,7 @@
 import os
 import json
 from web3 import Web3
+from ddpg_agent import percent_to_bps
 
 class OracleBridge:
     """
@@ -71,7 +72,7 @@ class OracleBridge:
         if not self.amm_contract or not self.oracle_wallet:
             return
 
-        fee_bps = max(10, min(500, int(new_fee_pct * 100)))
+        fee_bps = percent_to_bps(new_fee_pct)
         try:
             tx_hash = self.amm_contract.functions.updateSwapFee(fee_bps).transact(
                 {"from": self.oracle_wallet, "gas": 100_000}
