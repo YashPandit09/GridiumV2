@@ -1,0 +1,24 @@
+# Gridium trust boundaries and STRIDE register
+
+Current lab flow: browser ↔ Vite / gateway (Socket.IO) ↔ FastAPI loop. The browser can also reach local chain tooling separately. The existing routes lack authentication and permit cross-origin access. Use only synthetic data on a trusted local machine, keep wallets disconnected and avoid untrusted sites during testing. No public deployment.
+
+## Target flows
+
+- **A. Device → ingestion.** Simulated meter → signed reading → gateway validation → accepted record or rejection. Ground truth travels separately to evaluation. Only contemporaneous observations reach the controller.
+- **B. Browser → services.** Browser → authenticated gateway → authorized command → internal engine → event store → filtered browser update. Bind identity server-side. Check order freshness before balance changes.
+- **C. Settlement → evidence.** Authorized order → simulation ledger or local contract → confirmed result → reconciled projection → analyst case. In device mode private proof inputs stay in the browser. Only the approved public statement and proof reach verification. Today the optional proof route accepts raw inputs and the verifier is a mock.
+
+## Design risks
+
+Ratings are qualitative estimates before controls. The project maintainer owns all rows through the indicated subsystem. The test IDs are planned acceptance criteria, not completed controls.
+
+|Risk and service|Likelihood / impact|Owner and mitigation|Test ID and expected evidence|Residual exposure|
+|---|---|---|---|---|
+|Spoofed meter, ingestion|High / high, false identity|Gateway P7, enroll and verify devices|S01 unknown meter rejected|Stolen device key|
+|Tampered reading or report, ingestion and exports|High / high, lost evidence|Evidence P7/11, validate signatures and check exported copy|T01 modified fixture rejected and recorded|Compromised producer|
+|Repudiated release, case store|Medium / high, missing accountability|Operations P8, record actor, action, time and reason|R01 reconstruct decision from case|Shared accounts|
+|Private load disclosure, browser and proof API|High / high, privacy loss|Privacy P7/11, role filters and minimize inputs|I01 inspect restricted views, exports and browser traffic|Aggregate inference|
+|Slow consumer, stream|Medium / high, stale decisions|Engine P2/14, bound queues and indicate gaps|D01 stall then reconnect and reconcile|Resource saturation|
+|Privilege escalation, commands and ledger|High / critical, unauthorized settlement|Access P7/13, authorize at every authority|E01 ordinary user cannot place hold, denial logged|Privileged account misuse|
+
+Unauthorized settlement, lost evidence and disclosure of private data block release. Revisit at Phases 4, 7, 10, 11 and 15 and whenever a boundary changes. Keep keys, raw observations and tokens out of CI artifacts.
