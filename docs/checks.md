@@ -15,7 +15,7 @@ node frontend/scripts/check-gateway.mjs
 cd frontend
 node node_modules/typescript/bin/tsc --noEmit --incremental false -p tsconfig.app.json
 node node_modules/typescript/bin/tsc --noEmit --incremental false -p tsconfig.node.json
-npm run lint -- --max-warnings=0
+npm run lint
 npm run build
 cd ..
 python -m pytest -qs ai-engine/tests
@@ -23,19 +23,23 @@ node --test backend/test/gateway.test.cjs
 python -m pytest -qs tests
 ```
 
-In a separate Python 3.12 environment, install the check tools and run the following. Stage intended content before scanning, review the staged diff and verify that there are no unstaged tracked differences. The scanner reads tracked working files. A finding requires review before publishing. CI checks the committed tree and never publishes the scanner output.
+The frontend lint script includes `--max-warnings=0`. In Windows PowerShell 5.1, use `npm.cmd --prefix frontend run lint` from the root to avoid npm argument forwarding. The integration tests prefer PowerShell 7 and use Windows PowerShell 5.1 if necessary. For a focused rerun, use `python -m pytest -qs tests -k "missing_engine_report or live_stack_and_shutdown"` with the lab environment active.
+
+Create the separate scanner environment once with `python -m venv .venv-checks`. Activate it with `.\.venv-checks\Scripts\Activate.ps1` on Windows or `source .venv-checks/bin/activate` in Bash. Install the check tools and run the following. Stage intended content before scanning, review the staged diff and verify that there are no unstaged tracked differences. The scanner reads tracked working files. A finding requires review before publishing. CI checks the committed tree and never publishes the scanner output.
 
 ```sh
 python -m pip install -r requirements-checks.txt
 git diff --cached --stat
 git diff --exit-code
 detect-secrets scan --no-verify
-ruff check --select E9,F63,F7,F82 app.py ai-engine tests
-bandit -r -lll -q app.py ai-engine tests
-pip-audit --disable-pip --no-deps -r requirements-lab.txt
+ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py
+bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py
+pip-audit --strict --disable-pip --require-hashes -r requirements-lab.txt
 ```
 
-The scanner's results object must be empty. The Ruff selection detects syntax and selected runtime errors. Bandit gates high-severity findings. The Python audit checks the enumerated Windows lab dependency versions, using the public torch version for its CPU build. It does not resolve arbitrary extras, enforce wheel hashes or audit the inherited broad requirements files. Run pip check after installing. Repo actions are pinned to full upstream commits with read-only contents access. No deployment keys or write tokens enter the test jobs. Engine, gateway and startup JUnit reports expire after seven days. See [GitHub secure use](https://docs.github.com/en/actions/reference/security/secure-use) and [NIST SSDF](https://csrc.nist.gov/projects/ssdf).
+The scanner's results object must be empty. Four reviewed annotations in the baseline verifier identify public Git revisions and aggregate file checksums. Ruff checks E9 and all Pyflakes rules. Bandit gates medium and high findings. The hosted gateway wildcard bind has one documented B104 exception. Keep hosting flags unset locally.
+
+The install uses binary wheels and SHA-256 checks for the 44 lab pins. Use a fresh environment because pip can reuse previously installed packages. The wheel list covers CPython 3.12 on Windows x64 and Linux x86-64, including the two approved PyTorch CPU wheels. CI resolves dependencies during installation and runs pip check. The separate strict advisory scan checks the enumerated pins, using torch 2.16.0 for the CPU build because the local +cpu version lacks its own PyPI entry. It does not inspect arbitrary extras, the scanner environment or the broad legacy requirements. A hash match confirms the selected artifact, without certifying the publisher. Repo actions are pinned to full upstream commits with read-only contents access. No deployment keys or write tokens enter the test jobs. Engine, gateway and startup JUnit reports expire after seven days. See [GitHub secure use](https://docs.github.com/en/actions/reference/security/secure-use) and [NIST SSDF](https://csrc.nist.gov/projects/ssdf).
 
 ## Results and interpretation
 
@@ -45,10 +49,10 @@ See the [redacted transcript](evidence/phase-1.md) for the tested revision, runs
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit. Production build succeeds with a large bundle advisory.|
 |Frontend lint|Original five errors and one warning cleared. Zero warnings allowed.|
-|Gateway|Node syntax, ESLint and one gateway test pass. Health is independent of upstream availability.|
-|Python|Four engine tests pass including five increasing WebSocket steps, command responses, legacy shape mismatch and 480 paired steps.|
+|Gateway|Node syntax, ESLint and two gateway tests pass. A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability.|
+|Python|Five engine tests pass including actor weight save and reload, five increasing WebSocket steps, command responses, legacy shape mismatch and 480 paired steps.|
 |Startup|Seven tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss, second launch and static mode.|
-|Security|No tracked secret findings, selected Ruff or high-severity Bandit failures. Both active npm locks and pinned lab audit report zero known vulnerabilities at review time.|
+|Security|No tracked secret findings, selected Ruff or medium/high Bandit failures. Both active npm locks and pinned lab audit report zero known vulnerabilities at review time.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
 Original lint locations relative to frontend/src were components/ui/BootSplash.tsx:49 and MobileGuard.tsx:15 (effect state), GlowButton.tsx:81 (suppressed type check), pages/NodePage.tsx:351 (extra memo dependency) and :353 (two random calls in render). The small fixes use a store subscription, lazy media state, a CSS variable spread and a stable demo identifier. No rules were disabled.
@@ -71,7 +75,7 @@ The maintainer owns each entry through the subsystem shown. The navbar marks the
 
 ### Dependency review
 
-The [manifest](baseline.md) records the pre-change counts. npm registry updates stayed within the existing direct dependency ranges. Overrides pin qs 6.16.1 and jsonpath's underscore 1.13.8 in the gateway, and ws 8.23.4 in the frontend. Recheck when refreshing locks. The CPU wheel came from download.pytorch.org, and other lab requirements were resolved with pip against PyPI and the CPU wheel's dependencies. The first audit flagged setuptools 78.1.0. Upgrading to 84.1.0 cleared the findings and pip check passed. The separate blockchain lock is excluded from both active installs. A clear audit is a point-in-time check.
+The [manifest](baseline.md) records the pre-change counts. npm registry updates stayed within the existing direct dependency ranges. Overrides pin qs 6.16.1 and jsonpath's underscore 1.13.8 in the gateway, and ws 8.23.4 in the frontend. Recheck when refreshing locks. Wheel checksums were taken from PyPI release metadata and the PyTorch CPU wheel index. Recheck the hashes for both platforms on each upgrade. The strict install rejects an unlisted wheel. The first audit flagged setuptools 78.1.0. Upgrading to 84.1.0 cleared the findings and pip check passed. The separate blockchain lock is excluded from both active installs. A clear audit is a point-in-time check.
 
 ### Fee comparison
 

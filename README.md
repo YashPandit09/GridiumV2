@@ -6,7 +6,7 @@ Gridium is an experimental local energy-market simulator. A Python FastAPI proce
 
 ## Install once in a clean checkout
 
-Tested with Python 3.12, Node 22.14.0 and npm. Use PowerShell 7 (`pwsh`) for the flight check and integration tests. The CPU wheel instructions target Windows or Linux x64. The original broad requirements files are for other workflows. Use the Phase 1 pins here.
+Tested with Python 3.12, Node 22.14.0 and npm. Use PowerShell 7 (`pwsh`) or Windows PowerShell 5.1. Tests fall back to `powershell.exe` on Windows when `pwsh` is absent. The CPU wheel instructions target Windows or Linux x64. The original broad requirements files are for other workflows. Use the Phase 1 pins here.
 
 ```sh
 git clone https://github.com/YashPandit09/GridiumV2.git
@@ -17,8 +17,7 @@ python -m venv .venv
 Activate with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash, then run from the root.
 
 ```sh
-python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
-python -m pip install -r requirements-lab.txt
+python -m pip install --only-binary=:all: --require-hashes -r requirements-lab.txt
 python -m pip check
 npm ci --prefix backend
 npm ci --prefix frontend
@@ -40,7 +39,7 @@ Wait for all three READY messages. Open [the local dashboard](http://127.0.0.1:5
 |Socket.IO gateway|127.0.0.1:8000|PORT|
 |Vite|127.0.0.1:5173|FRONTEND_PORT|
 
-If 8000 is busy, use `$env:PORT = '18000'` in PowerShell or `export PORT=18000` in Bash before launching. The launcher passes the URLs to the gateway and Vite. Leave other services running. Unset the override to return to the defaults.
+If 8000 is busy, use `$env:PORT = '18000'` in PowerShell or `export PORT=18000` in Bash before launching. The launcher passes the URLs to the gateway and Vite. The gateway connects directly to loopback engines even with HTTP proxy variables set. Remote engine URLs retain normal proxy handling. Leave other services running. Unset the override to return to the defaults.
 
 To test a prebuilt UI locally, run these separately.
 
@@ -55,7 +54,7 @@ Open the gateway URL in this mode. Vite stays off. The existing RENDER and IS_RE
 
 After the static build, stop the launcher and run `npm test` from the root in the activated Python environment. This exercises the engine, gateway and startup suite, including intentional failures and automatic cleanup. See [checks and results](docs/checks.md) for individual commands, static analysis and CI. Tests assume a clean lab without local proving artifacts.
 
-For an already running, disposable development session, run `pwsh -NoProfile -File scripts/e2e-flight-check.ps1`. This injects a simulated cloud event. Pass `-Gateway http://127.0.0.1:18000` if using the example override, and use `-Engine` for a custom engine URL. Only the explicit missing-artifact response skips optional proving. Use `-RequireProof` to make it mandatory.
+For an already running, disposable development session, run `pwsh -NoProfile -File scripts/e2e-flight-check.ps1`. On Windows PowerShell 5.1, substitute `powershell.exe` for `pwsh`. This injects a simulated cloud event. Pass `-Gateway http://127.0.0.1:18000` if using the example override, and use `-Engine` for a custom engine URL. Only the explicit missing-artifact response skips optional proving. Use `-RequireProof` to make it mandatory.
 
 ## Manual recovery
 
@@ -73,6 +72,7 @@ Windows users may also run `ai-engine\start.bat` for the first command. Stop eac
 
 - [Source manifest](docs/baseline.md) and [integration decision](docs/decisions/001-baseline.md)
 - [Threat model and release blockers](docs/threat-model.md)
+- [Worksheet D and test record](docs/evidence/phase-1.md)
 - [Phase 1 verification and deferred work](docs/checks.md)
 - [Continuous integration](.github/workflows/ci.yml)
 

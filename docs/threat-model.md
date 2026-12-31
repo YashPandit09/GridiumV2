@@ -2,7 +2,52 @@
 
 Current lab flow: browser ↔ Vite / gateway (Socket.IO) ↔ FastAPI loop. The browser can also reach local chain tooling separately. The existing routes lack authentication and permit cross-origin access. Use only synthetic data on a trusted local machine, keep wallets disconnected and avoid untrusted sites during testing. No public deployment.
 
+## Current local boundaries
+
+```mermaid
+flowchart LR
+    subgraph Client["Browser"]
+        UI["Dashboard"]
+        Mock["Fallback data"] --> UI
+    end
+    subgraph Lab["Local services"]
+        V["Vite 5173"] -->|assets| UI
+        UI <-->|"HTTP and Socket.IO"| G["Gateway 8000"]
+        G <-->|"Local HTTP, direct"| E["FastAPI 8001"]
+        E <--> S["In-memory simulation"]
+        G -.->|optional proving| P["Circuit files"]
+    end
+    UI -.->|optional wallet RPC| H["Local chain and mock verifier"]
+```
+
+The local process boundary provides no user identity check. A gateway health response alone cannot establish that the simulation advances. The proof path and local chain are outside Phase 1 verification.
+
 ## Target flows
+
+The following controls are planned. The dashed evaluation route keeps ground truth separate from policy observations.
+
+```mermaid
+flowchart TB
+    subgraph Inputs["A · Devices"]
+        M["Meter"] -->|signed reading| I["Ingestion checks"]
+        I -->|accepted observations| E["Engine"]
+        I -->|rejection| Log["Event store"]
+        M -.->|ground truth only| Eval["Evaluator"]
+    end
+    subgraph Access["B · Operator access"]
+        B["Browser"] -->|identity and command| G["Gateway authorization"]
+        G -->|approved command| E
+        E --> Log
+        Log -->|role-filtered updates| B
+    end
+    subgraph Settlement["C · Settlement and evidence"]
+        G -->|authorized order| L["Ledger or local contract"]
+        B -->|public statement and proof| V["Verification"]
+        V --> L
+        L -->|confirmed result| R["Reconciliation"]
+        R --> Case["Analyst case"]
+    end
+```
 
 - **A. Device → ingestion.** Simulated meter → signed reading → gateway validation → accepted record or rejection. Ground truth travels separately to evaluation. Only contemporaneous observations reach the controller.
 - **B. Browser → services.** Browser → authenticated gateway → authorized command → internal engine → event store → filtered browser update. Bind identity server-side. Check order freshness before balance changes.
