@@ -51,10 +51,10 @@ See the [Phase 5 evidence](evidence/phase-5.md), [Phase 4 evidence](evidence/pha
 |App and Node TypeScript projects|Both pass independently with no emit (`shared/market.d.mts` added). Production build succeeds with a large bundle advisory.|
 |Frontend lint|Zero warnings allowed. Passes.|
 |Gateway|Node syntax, `check-gateway.mjs` and 14 Node tests pass. Health is independent of upstream availability. `/execute-trade` forwards freshness-gated simulated swaps (`503` when offline/stale). `/policy-status` and `/policy-comparison` proxy engine policy metadata and the held-out comparison artifact.|
-|Python|93 engine tests pass covering unified 7-dim `synthetic` and `csv` environments, scalar fee unit parity (`0.0134` = `1.34%` = `134 bps`), finite-loss training + manifest reload reproducibility, rejection/fallback tests (missing manifest, legacy 3-dim checkpoint, bad schema, checksum mismatch, `NaN` feature, latency timeout), drift summary, aligned 3-policy comparison, plus all Phase 1–4 suites.|
+|Python|106 engine tests pass covering unified 7-dim `synthetic` and `csv` environments, scalar fee unit parity (`0.0134` = `1.34%` = `134 bps`), finite-loss training + manifest reload reproducibility, rejection/fallback tests (missing manifest, legacy 3-dim checkpoint, bad schema, checksum mismatch, `NaN` feature, latency timeout), sustained drift, rollback, original-order recovery, aligned 3-policy traces, plus all Phase 1–4 suites.|
 |Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss (logging explicit `manifest_missing` fallback to `134 bps`), second launch and static mode.|
-|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers stubbed edge cases, replay integer quote parity, live simulated swap fill + ledger, `/intelligence` policy status & held-out comparison table/chart, 48 consecutive live steps (through step 115), `/quote`/`/swap`/retry/`409` conflict, and reset across reconnect.|
-|Security|Selected Ruff rules and both active npm audits report zero issues locally. `detect-secrets`, `bandit`, and `pip-audit` run on Linux CI after push.|
+|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers stubbed edge cases, replay integer quote parity, live simulated swap fill + ledger, `/intelligence` policy status & held-out comparison table/chart, 48 consecutive live steps, `/quote`/`/swap`/retry/`409` conflict, and reset across reconnect.|
+|Security|Ruff E9 and F, both active npm audits, detect-secrets, medium/high Bandit and the hash-pinned pip audit run locally and on Linux CI.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
 Original lint locations relative to frontend/src were components/ui/BootSplash.tsx:49 and MobileGuard.tsx:15 (effect state), GlowButton.tsx:81 (suppressed type check), pages/NodePage.tsx:351 (extra memo dependency) and :353 (two random calls in render). The small fixes use a store subscription, lazy media state, a CSS variable spread and a stable demo identifier. No rules were disabled.
@@ -79,7 +79,7 @@ The maintainer owns each entry through the subsystem shown. The navbar marks the
 
 The [manifest](baseline.md) records the pre-change counts. npm registry updates stayed within the existing direct dependency ranges. Overrides pin qs 6.16.1 and jsonpath's underscore 1.13.8 in the gateway, and ws 8.23.4 in the frontend. Recheck when refreshing locks. Wheel checksums were taken from PyPI release metadata and the PyTorch CPU wheel index. Recheck the hashes for both platforms on each upgrade. The strict install rejects an unlisted wheel. The first audit flagged setuptools 78.1.0. Upgrading to 84.1.0 cleared the findings and pip check passed. The separate blockchain lock is excluded from both active installs. A clear audit is a point-in-time check.
 
-### Fee comparison
+### Historical Phase 1 fee comparison before dispatch
 
 Seed NumPy and reset AegisEnv for seeds 0–9, run 48 steps per seed at each fixed fee (0.001 versus 0.05), inject cloud cover at zero-based step 18 and peak demand at 31, and compare matching rows. Across 480 pairs the maximum absolute difference was zero for all seven observation components, reward, imbalance, price and both reserves. The reported fee differed by 0.049. Price remained 0.0842 with reserves 5000 and 421. This bounds the conclusion to the tested scenarios.
 
@@ -91,4 +91,4 @@ The [combined evidence](evidence/review-2-3.md) records observation-age and cloc
 
 Use the individual startup commands in the README for diagnostics. To compare against the original source safely, create a separate worktree with `git worktree add --detach ../Gridium-baseline a3a0f66`. Inspect it offline. The legacy launcher may clear unrelated ports. For a working Phase 1 rollback use the tested revision in the transcript. Re-run the smoke test and check the original listener before and after. No shared history rewrite is needed.
 
-Phase 5 is complete and verified. The next planned stage is Phase 6 (event storage and replay in PostgreSQL). Database storage, auth, contracts, proving and public hosting remain outside Phase 5.
+See the Phase 5 evidence and the CI run for the exact revision before advancing. Phase 6 has not started. Database storage, auth, contracts, proving and public hosting remain outside Phase 5.

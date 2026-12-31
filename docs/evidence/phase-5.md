@@ -1,62 +1,44 @@
-# Phase 5 Evidence · DDPG training and policy evaluation
+# Phase 5 · training, model approval and policy evaluation
 
-Rollback point before Phase 5: `c0a5d3f` (Phase 4 complete).
+## Worksheet D
 
-## Summary & Worksheet D handoff
+| Field | Evidence |
+| --- | --- |
+| Scope | One environment, two input modes, scalar fee, reproducible training, frozen evaluation, explicit fallback and monitoring. |
+| Source | [Training revision ab203d8](https://github.com/YashPandit09/GridiumV2/commit/ab203d8). Phase 4 settlement fixes are in [cc23476](https://github.com/YashPandit09/GridiumV2/commit/cc23476). |
+| Acceptance tests | [DDPG interface](../../ai-engine/tests/test_ddpg.py), [policy review](../../ai-engine/tests/test_policy_review.py), [browser checks](../../frontend/scripts/check-ui.mjs), [market review](../../ai-engine/tests/test_market_review.py). |
+| Evidence | [432 aligned decisions](../../fixtures/policy-comparison.json), [CPU synthetic manifest](phase-5/cpu-synthetic-candidate.json), [36 update records](phase-5/cpu-synthetic-training.updates.csv) and [all four sets of logs](phase-5/). |
+| Reproduction and recovery | Follow the [model card](../model-card.md) for operator approval, frozen comparison, thresholds and rollback. No weights or active approval pointer ship in Git. |
+| Remaining scope | In-memory simulation only. P1-07, P1-08 and P1-09 remain in the [risk register](../checks.md). Keep chain tooling quarantined. |
+| Gate | Require passing engine, gateway, frontend, security and startup jobs on the exact [main revision](https://github.com/YashPandit09/GridiumV2/actions). Phase 6 stays closed. |
 
-Phase 5 unifies the training and serving environment onto one 7-dimensional Gymnasium contract (`synthetic` and `csv` modes), repairs DDPG action scaling (`0.0134` = `1.34%` = `134 bps`) and reward alignment, adds NIST AI RMF bundle verification and fallback controls (`model_registry.py`, `docs/model-card.md`), disables online learning by default (`ENABLE_ONLINE_LEARNING=0`), implements aligned held-out 3-policy comparison (`evaluate.py`, `fixtures/policy-comparison.json`), and adds the `/intelligence` dashboard view.
+## Training and independent recheck
 
-- **Decision:** Ready to advance to Phase 6 (stop requested after Phase 5).
-- **Unresolved risks / next owner:** `P1-07` (auth/chain/ZK in Phases 7/10/11), `P1-08` (Starlette httpx deprecation & Vite chunk warning, Phase 15), `P1-09` (quarantined `blockchain/package-lock.json`, review due `2027-01-30`).
-- **Push / Linux CI status:** Verify after pushing from a host terminal; `detect-secrets`, `bandit`, and `pip-audit` are not installed in this local Windows sandbox.
+Both Windows CPU (PyTorch 2.16.0+cpu) and NVIDIA RTX 3050 6 GB (PyTorch 2.5.1+cu121) ran Gymnasium checks and six episodes per source after 256 warmup transitions. Updating every eight steps yielded 36 finite gradient updates for each of the four runs. Each run stored separate episode summaries, raw losses and a candidate manifest. A temporary review store was used for verification. No demonstration model was promoted. The published audit copies label checksums with the sha256: prefix. Use the original local manifest and weights for deployment.
 
-## Checklist verification
+| Source | Final critic loss | Final actor loss | Probe and reload | Mean evaluation fee |
+| --- | ---: | ---: | ---: | ---: |
+| Synthetic | 0.010686 | −0.526638 | 192 bps | 194.35 bps |
+| Two-day CSV smoke test | 0.007504 | −0.593920 | 189 bps | 191.76 bps |
 
-| Item | Status | Evidence |
-| --- | --- | --- |
-| 5.1 Unified 7-dim interface (`aegis_env.py`, `aegis_training_env.py`, `physics.py`, `ddpg_agent.py`) | Verified | `synthetic` and `csv` modes share `FEATURE_ORDER`, `observation_space` (`float32`), normalization constants, and `settle_interval()` conservation. Tested for shape, dtype, bounds, reset, and termination in `test_ddpg.py`. |
-| 5.2 Training, persistence & model registry (`train_agent.py`, `model_registry.py`, `main.py`) | Verified | Short run (`--episodes 6 --warmup 256 --update-every 8 --seed 42`) completed `36` gradient updates (`final_critic=0.010676`, all finite), saved weights + SHA-256 manifest, and reloaded identically (`probe=192bps`, `reload=192bps`). |
-| 5.3 Comparison mode & `/intelligence` UI (`evaluate.py`, `fixtures/policy-comparison.json`, `IntelligencePage.tsx`) | Verified | Evaluates `fixed_134bps`, `rule_based`, and `ddpg` on held-out seeds `[100, 101, 102]` with exploration & updates disabled; UI shows active mode/fallback reason, inputs, fee triplet, constraints, and comparison table/chart without fabricating reasoning. |
-| Companion `docs/model-card.md`, rejection & latency fallback tests | Verified | Missing manifest, legacy 3-dim checkpoint (`incompatible_input_dim`), bad schema (`99`), tampered weights (`weights_checksum_mismatch`), nonfinite `NaN` feature, and simulated `50 ms` latency overrun (> `20 ms` budget) all visibly fall back to `134 bps` without touching balances. |
+For the CSV smoke check, label the 48 bundled sample rows train with imputed=False and duplicate them as the following UTC day with load multiplied by 1.08 and label eval. This deliberately derived input checks partition handling only. It provides no evidence of performance on new data. The published comparison below uses independent synthetic seeds instead.
 
-## Worked unit check (`0.0134`)
+Two passes on each device agreed on all 432 scenario digests, fees, modes, reward components and rewards per source. Every approved evaluation completed with zero fallback decisions. Timing varies by device. The runs use different PyTorch builds and cannot support hardware speed claims.
 
-- Replay buffer normalization in `ddpg_agent.store()`: `(0.0134 - 0.001) / (0.05 - 0.001) = 0.253061` (verified in `test_action_unit_consistency_00134`).
-- Display percentage: `1.34%`.
-- Integer settlement fee: `134 bps`.
-- Legacy 3-dim vector (`build_legacy_3dim_obs`) raises `ValueError("Expected state shape (7,), got (3,)")` in `DDPGAgent.select_action()` and falls back to `134 bps` in `PolicyController`.
+## Frozen comparison
 
-## Short training & held-out comparison results
+Seeds 100, 101 and 102 each cover one day with cloud cover at zero-based interval 18 and peak demand at 31. Each policy sees the same physical history. Exploration and learning are disabled. Values below are means of episode totals except fee (per step) and fills (sum across days).
 
-Training command (artifacts written outside repo to `%TEMP%\gridium-p5-bundle` so `.pth` is never committed):
-`python ai-engine/train_agent.py --source synthetic --episodes 6 --warmup 256 --update-every 8 --seed 42`
-Result: `model=ddpg-v1-s42-e6 updates=36 final_critic=0.010676 probe=192bps reload=192bps`.
+| Policy | Reward | Fee, bps | Estimated unmet, kWh | Estimated spill, kWh | Volatility penalty | Fills |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 30.7964 | 134.00 | 575.7832 | 0.0021 | 0.0154 | 682 |
+| Frozen rule | 31.1579 | 107.93 | 562.8302 | 3.0685 | 0.0166 | 733 |
+| DDPG | 30.3270 | 194.35 | 587.9175 | 2.0698 | 0.0137 | 612 |
 
-Held-out seeds `[100, 101, 102]` (48 steps each, `cloud_cover` at step 18, `peak_demand` at step 31, `flexibleFraction=0.3`, exploration & updates disabled — full JSON in [policy-comparison.json](../../fixtures/policy-comparison.json)):
+The rule scored highest in this small comparison. DDPG had lower price volatility penalties and larger estimated unmet energy. The market allocates obligations. Physical demand, spill and shortage are separately recorded. Broader performance conclusions require later evaluation.
 
-| Policy | Mode | Mean Reward | Mean Unmet (kWh) | Mean Spill (kWh) | Mean Price Vol Penalty | Mean Fee (bps) | Total Fills |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `fixed_134bps` | `baseline` | `30.7964` | `575.7832` | `0.0007` | `0.0154` | `134.00` | `682` |
-| `rule_based` | `rule_based` | **`31.1579`** | **`562.8302`** | `3.0679` | `0.0166` | `107.93` | `733` |
-| `ddpg` (`ddpg-v1-s42-e6`) | `pretrained` | `30.3271` | `587.9175` | `2.0686` | `0.0137` | `194.33` | `612` |
+## Intervention checks
 
-Honest finding: the simpler `rule_based` policy outperforms the 6-episode DDPG checkpoint on held-out seeds by lowering fees to `50 bps` during deficits. Formal improvement claims wait for Phase 14.
+A missing or invalid release, stale input, failed actor, nonfinite output, delayed decision and blocked worker select 134 bps. Tests match API and tick decisions to the pre-action vector, verify later recovery and check all 491 basis-point values through the display boundary. The browser exercises an explicit 21 ms fallback and distinguishes the loaded model from the applied baseline. Monitoring escalates repeated feature, fee and outcome deviations. A controlled switch to a second actor and back reproduces the prior day's fees and reward components.
 
-## Verification results
-
-- `python -m pip check`: No broken requirements found.
-- `npm audit --prefix backend --audit-level=high`: `0` vulnerabilities.
-- `npm audit --prefix frontend --audit-level=high`: `0` vulnerabilities.
-- `node --check backend/index.js`, `node frontend/scripts/check-gateway.mjs`: passed.
-- `tsc --noEmit` (`tsconfig.app.json` and `tsconfig.node.json`): passed.
-- `npm run lint` (`--max-warnings=0`): passed with 0 warnings.
-- `npm run build`: succeeded.
-- `ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py`: All checks passed.
-- `pytest -qs ai-engine/tests`: **`93 passed, 1 warning`** (Starlette httpx deprecation).
-- `node --test backend/test/gateway.test.cjs backend/tests/stream.test.js`: **`14 passed, 0 failed`**.
-- `PORT=18000 pytest -qs tests`: **`7 passed`** (visibly logging `manifest_missing` fallback to `134 bps`).
-- Browser E2E (`check-ui.mjs --live-url ... --capture-dir docs/evidence/phase-5` + `check-stream.mjs --day`): passed all checks, including `/intelligence` fallback badge, `recommend_fee_only`, comparison table, 48 consecutive live ticks through step `115`, `/quote`/`/swap`/retry/`409` conflict, reset dedup across reconnect, and clean shutdown.
-
-## Screenshot
-
-- [Policy Intelligence page (fallback mode & held-out comparison)](phase-5/intelligence.png)
+The historical [dashboard screenshot](phase-5/intelligence.png) predates the added per-step outcome and drift panel. The automated browser checks cover the current interface.

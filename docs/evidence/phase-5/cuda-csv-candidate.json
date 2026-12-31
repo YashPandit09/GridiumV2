@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 2,
+  "modelVersion": "ddpg-v2-csv-392a9ed025-2000-01-01-s42-e6",
+  "inputDim": 7,
+  "outputDim": 1,
+  "featureOrder": [
+    "grid_load_norm",
+    "generation_norm",
+    "imbalance_norm",
+    "energy_reserve_norm",
+    "stable_reserve_norm",
+    "price_norm",
+    "battery_soc_norm"
+  ],
+  "normalizationConstants": {
+    "max_kw": 150.0,
+    "max_energy_res": 10000.0,
+    "max_stable_res": 1000.0,
+    "max_price": 2.0,
+    "soc_max": 100.0
+  },
+  "actionUnits": "fee_fraction",
+  "feeRange": [
+    0.001,
+    0.05
+  ],
+  "trainingSeed": 42,
+  "dataDigest": "sha256:392a9ed025ef43349158ec83f93c2f729199b61e2ba160955109e428e3ca244a",
+  "sourceRevision": "ab203d8",
+  "weightsFile": "actor.pth",
+  "weightsSha256": "sha256:19169378e103150f0341c93a9eaedbddb8a923f495fcaabc3fce93d718d28fa6",
+  "validationResults": {
+    "source": "csv",
+    "episodes": 6,
+    "warmupSteps": 256,
+    "updateEvery": 8,
+    "trainingSeeds": [
+      42,
+      43,
+      59,
+      76,
+      93,
+      110,
+      127,
+      144
+    ],
+    "flexibleFraction": 0.3,
+    "dates": [
+      "2000-01-01"
+    ],
+    "dayHashes": [
+      "sha256:6f6b2d8ba969833a48114788b8b7be2dde2fe59c7c69c7b899d905d8eea2e535"
+    ],
+    "reference": {
+      "seeds": [
+        3000,
+        3001,
+        3002,
+        3003
+      ],
+      "metrics": [
+        "grid_load_norm",
+        "generation_norm",
+        "imbalance_norm",
+        "energy_reserve_norm",
+        "stable_reserve_norm",
+        "price_norm",
+        "battery_soc_norm",
+        "feeBps",
+        "reward",
+        "unmetKwh",
+        "spillKwh",
+        "boundFraction"
+      ],
+      "window": 12,
+      "threshold": 2.5,
+      "mean": [
+        0.26156249999379116,
+        0.2012368063442409,
+        -0.06032569455055638,
+        0.5003012428060174,
+        0.420861788559705,
+        0.04206328908912838,
+        0.33446531252654194,
+        191.46875000000003,
+        0.7321979166666668,
+        4.873752453125,
+        1.4793450885416668,
+        0.1101190476190476
+      ],
+      "scale": [
+        0.07276347329052432,
+        0.2052053025190544,
+        0.23463238281870955,
+        0.01,
+        0.01,
+        0.01,
+        0.3205459293660964,
+        1.0,
+        0.1675357213801524,
+        4.314451615942713,
+        2.553004057074143,
+        0.07344620642412537
+      ]
+    },
+    "updatesCompleted": 36,
+    "finalCriticLoss": 0.007504,
+    "finalActorLoss": -0.59392,
+    "meanEpisodeReward": 36.5603,
+    "elapsedSeconds": 1.609,
+    "probeFeeBps": 189
+  }
+}

@@ -17,7 +17,7 @@ import numpy as np
 from aegis_env import AegisEnv, BASELINE_FEE, FEATURE_ORDER, FEE_MAX, FEE_MIN
 from model_registry import DEFAULT_MANIFEST_PATH, PolicyController, load_approved_policy
 
-DEFAULT_OUTPUT_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "policy-comparison.json"
+DEFAULT_OUTPUT_PATH = Path(__file__).resolve().parents[1] / "reports" / "policy-comparison.json"
 
 
 def _rule_based_fee(obs: np.ndarray) -> float:
@@ -77,7 +77,7 @@ def run_policy_episode(
         totals["fillsExecuted"] += int(terms["fillsExecuted"])
         totals["feeBpsSum"] += int(info["feeBps"])
         steps.append({
-            "scenarioSha256": hashlib.sha256(json.dumps(info["truth"], sort_keys=True).encode()).hexdigest(),
+            "scenarioSha256": "sha256:" + hashlib.sha256(json.dumps(info["truth"], sort_keys=True).encode()).hexdigest(),
             "latencyMs": decision["latencyMs"] if policy_name == "ddpg" else None,
             "terms": terms,
             "physicalUnservedKwh": info["dispatch"]["physicalUnservedKwh"],
@@ -178,8 +178,8 @@ def evaluate_policies(
         "source": source,
         "heldOutSeeds": held_out,
         "dates": env.dates,
-        "dataDigest": env.data_digest,
-        "weightsSha256": controller.manifest["weightsSha256"] if controller.manifest else None,
+        "dataDigest": "sha256:" + env.data_digest if source == "csv" else env.data_digest,
+        "weightsSha256": "sha256:" + controller.manifest["weightsSha256"] if controller.manifest else None,
         "flexibleFraction": flexible_fraction,
         "explorationDisabled": True,
         "updatesDisabled": True,

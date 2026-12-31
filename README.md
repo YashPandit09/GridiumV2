@@ -4,6 +4,12 @@ Gridium is an experimental local energy-market simulator. A Python FastAPI proce
 
 **Phase 5 covers unified 7-dim DDPG training/serving, SHA-256 model bundle verification with explicit `134 bps` fallback, held-out 3-policy comparison (`evaluate.py`), and the `/intelligence` dashboard view.** Use synthetic data, keep wallets disconnected and stay on a trusted machine. This lab has unauthenticated routes, local simulated swaps (not on-chain), and a mock proof verifier. Online learning is disabled by default (`ENABLE_ONLINE_LEARNING=0`). See [known issues](docs/checks.md) and the [model card](docs/model-card.md).
 
+## Local simulation controls
+
+Manual swaps use the dedicated funded demo wallet and a binding server quote. If a reply is lost, check the original order in the same browser tab. [Market rules](docs/market-rules.md) describe the in-memory limits.
+
+Training produces a candidate. Follow the [approval and rollback procedure](docs/model-card.md) to run a reviewed actor. With no approval the demo charges 134 bps. The dashboard compares a frozen [432-step evaluation](fixtures/policy-comparison.json) separately from the current live decision. New evaluations default to `reports/policy-comparison.json`.
+
 ## Install once in a clean checkout
 
 Tested with Python 3.12, Node 22.14.0 and npm. Use PowerShell 7 (`pwsh`) or Windows PowerShell 5.1. Tests fall back to `powershell.exe` on Windows when `pwsh` is absent. The CPU wheel instructions target Windows or Linux x64. The original broad requirements files are for other workflows. Use the Phase 1 pins here.

@@ -35,6 +35,37 @@ def approve(res, store):
     return approve_candidate(res["manifestPath"], res["candidateSha256"], store=store)
 
 
+def test_published_evaluation_has_complete_aligned_evidence():
+    root = Path(__file__).resolve().parents[2]
+    result = json.loads((root / "fixtures/policy-comparison.json").read_bytes())
+    evidence = root / "docs/evidence/phase-5"
+    manifest = json.loads((evidence / "cpu-synthetic-candidate.json").read_bytes())
+    assert result["weightsSha256"] == manifest["weightsSha256"]
+    v = manifest["validationResults"]
+    assert not set(result["heldOutSeeds"]) & set(v["trainingSeeds"] + v["reference"]["seeds"])
+    with (evidence / "cpu-synthetic-training.updates.csv").open() as handle:
+        updates = list(csv.DictReader(handle))
+    assert len(updates) == v["updatesCompleted"] == 36
+    for i, update in enumerate(updates, 1):
+        assert int(update["step"]) == i * v["updateEvery"]
+        assert all(np.isfinite(float(update[key])) for key in ("actorLoss", "criticLoss"))
+    scenarios = {}
+    assert set(result["policies"]) == {"fixed_134bps", "rule_based", "ddpg"}
+    for name, policy in result["policies"].items():
+        assert [e["seed"] for e in policy["episodes"]] == result["heldOutSeeds"]
+        assert policy["fallbackCount"] == 0
+        for episode in policy["episodes"]:
+            trace = episode["trace"]
+            assert [r["step"] for r in trace] == list(range(1, 49))
+            assert sum(r["reward"] for r in trace) == pytest.approx(episode["totalReward"])
+            for r in trace:
+                key = episode["seed"], r["step"]
+                assert scenarios.setdefault(key, r["scenarioSha256"]) == r["scenarioSha256"]
+                assert 10 <= r["selectedFeeBps"] <= 500
+                if name == "ddpg":
+                    assert r["mode"] == "pretrained" and r["fallbackReason"] is None
+
+
 def test_all_fee_units():
     for bps in range(10, 501):
         assert percent_to_bps(fee_to_pct(bps / 10000)) == bps
