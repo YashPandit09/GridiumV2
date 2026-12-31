@@ -19,8 +19,8 @@ from ddpg_agent import DDPGAgent, DEVICE
 
 TICK_INTERVAL = 0.5
 TRAIN_EVERY = 20
-# reset() consumes the first half hour to build the actor observation.
-SIM_START = datetime(2000, 1, 1, 0, 30, tzinfo=timezone.utc)
+# reset() observes hour 0.0 without consuming an interval; step 1 covers 00:00 UTC.
+SIM_START = datetime(2000, 1, 1, 0, 0, tzinfo=timezone.utc)
 agent = DDPGAgent()
 
 
@@ -60,29 +60,31 @@ def utc_string(value):
 
 
 def snapshot(info, run, step):
+    # Keep hidden physical truth strictly internal; downstream consumers see reported fields only.
+    public = {k: v for k, v in info.items() if k != "truth"}
     nodes = [
         dict(n, nodeId=i, generationKW=n["current_gen"], loadKW=n["current_load"],
              socPct=n["battery_soc"])
-        for i, n in enumerate(info["nodes"])
+        for i, n in enumerate(public["nodes"])
     ]
     if len(nodes) != 15 or any(n["id"] != f"0xNode_{n['nodeId']}" for n in nodes):
         raise ValueError("Incomplete or conflicting node inventory")
     now = datetime.now(timezone.utc)
-    fee = round(info["swapFee"] * 100, 3)
+    fee = round(public["swapFee"] * 100, 3)
     record = {
-        **info, "nodes": nodes, "events": info["slashEvents"],
+        **public, "nodes": nodes, "events": public["slashEvents"],
         "schemaVersion": 1, "runId": run, "step": step, "eventId": f"{run}:{step}",
         "episode": (step - 1) // MAX_STEPS + 1,
         "episodeStep": (step - 1) % MAX_STEPS + 1,
         "timestamp": int(now.timestamp() * 1000), "observedAt": utc_string(now),
-        "simTime": utc_string(SIM_START + timedelta(minutes=step * 30)),
+        "simTime": utc_string(SIM_START + timedelta(minutes=(step - 1) * 30)),
         "intervalHours": 0.5, "source": "engine",
         "units": {"power": "kW", "charge": "%", "fee": "bps", "energy": "Wh",
                   "stable": "micro-USDC", "price": "USDC/kWh"},
         "batterySoc": round(sum(n["socPct"] for n in nodes) / len(nodes), 3),
         "swapFee": fee, "feeBps": round(fee * 100, 1),
-        "energyWh": round(info["energyReserve"] * 1000),
-        "stableMinor": round(info["stableReserve"] * 1_000_000),
+        "energyWh": round(public["energyReserve"] * 1000),
+        "stableMinor": round(public["stableReserve"] * 1_000_000),
         "ddpgActive": True, "policyMode": "pretrained" if _ddpg_pretrained else "online",
         "settlementMode": "unavailable",
     }

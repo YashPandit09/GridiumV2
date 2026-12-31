@@ -94,6 +94,7 @@ class AegisEnv(gym.Env):
         self._step_count    = 0
         self._prev_price    = STABLE_INIT / ENERGY_INIT  # for volatility term
         self._current_state = np.zeros(7, dtype=np.float32)
+        self.last_truth: dict | None = None
 
         # Chaos state flags (set by chaos methods, consumed in step)
         self._chaos_queue: list[str] = []
@@ -128,12 +129,14 @@ class AegisEnv(gym.Env):
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
-        self.physics        = AegisGridPhysics(num_nodes=15)
+        self.physics        = AegisGridPhysics(num_nodes=15, seed=seed)
         self._amm_x         = ENERGY_INIT
         self._amm_y         = STABLE_INIT
         self._step_count    = 0
         self._prev_price    = STABLE_INIT / ENERGY_INIT
-        obs = self._make_obs_from_dict(self.physics.step(
+        self.last_truth     = None
+        # Return initial observation without advancing time, batteries, or RNG streams.
+        obs = self._make_obs_from_dict(self.physics.observe(
             swap_fee=0.01, energy_reserve=self._amm_x, stable_reserve=self._amm_y
         ))
         self._current_state = obs
@@ -163,7 +166,9 @@ class AegisEnv(gym.Env):
         terminated = self._step_count >= MAX_STEPS
         truncated  = False
 
+        self.last_truth = raw["truth"]
         info = {
+            "physicsVersion": raw["physicsVersion"],
             "hour": raw["hour"],
             "nodes": [node.copy() for node in raw["nodes"]],
             "gridLoad":      raw["gridLoad"],
@@ -175,6 +180,7 @@ class AegisEnv(gym.Env):
             "swapFee":       swap_fee,
             "reward":        reward,
             "slashEvents":   raw.get("slashEvents", []),
+            "truth":         raw["truth"],
         }
 
         self._current_state = obs
