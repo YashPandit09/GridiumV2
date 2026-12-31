@@ -19,8 +19,9 @@ npm run lint
 npm run build
 cd ..
 python -m pytest -qs ai-engine/tests
-node --test backend/test/gateway.test.cjs
+node --test backend/test/gateway.test.cjs backend/tests/stream.test.js
 python -m pytest -qs tests
+node frontend/scripts/check-ui.mjs
 ```
 
 The frontend lint script includes `--max-warnings=0`. In Windows PowerShell 5.1, use `npm.cmd --prefix frontend run lint` from the root to avoid npm argument forwarding. The integration tests prefer PowerShell 7 and use Windows PowerShell 5.1 if necessary. For a focused rerun, use `python -m pytest -qs tests -k "missing_engine_report or live_stack_and_shutdown"` with the lab environment active.
@@ -45,13 +46,14 @@ The install uses binary wheels and SHA-256 checks for the 44 lab pins. Use a fre
 
 See the [redacted transcript](evidence/phase-1.md) for the tested revision, runs, service addresses and exit behavior. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
 
-|Check|Phase 1 result|
+|Check|Phase 1 / Phase 2 result|
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit. Production build succeeds with a large bundle advisory.|
 |Frontend lint|Original five errors and one warning cleared. Zero warnings allowed.|
-|Gateway|Node syntax, ESLint and two gateway tests pass. A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability.|
-|Python|Five engine tests pass including actor weight save and reload, five increasing WebSocket steps, command responses, legacy shape mismatch and 480 paired steps.|
-|Startup|Seven tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss, second launch and static mode.|
+|Gateway|Node syntax, ESLint (`backend/`, `shared/**/*.mjs`, `frontend/scripts/**/*.mjs`) and 8 Node tests pass (2 gateway + 6 stream/schema/sequence/command tests). A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability. `/execute-trade` returns HTTP `501` (`status: unavailable`).|
+|Python|8 engine tests pass including actor weight save/reload, step-by-step `/state`/`/tick`/`/nodes`/`/ws` identity across episode reset, snapshot immutability, all 4 chaos events + `/chaos/reset` idempotency/conflict checks, legacy shape mismatch and 480 paired steps.|
+|Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss (plus `/node/0` and `/execute-trade` 501 checks), second launch and static mode.|
+|Browser E2E (`frontend/scripts/check-ui.mjs`)|Local Playwright + Chrome suite passes 7 stubbed and live checks (0% SoC worked check, `19,20,20,22,21` gap/dedup, command ack/reject, corrupt frame retention, 3-interval staleness watchdog, `Mock`/`Replay` isolation, live advance/ack/reset/node `#0`).|
 |Security|No tracked secret findings, selected Ruff or medium/high Bandit failures. Both active npm locks and pinned lab audit report zero known vulnerabilities at review time.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
@@ -63,14 +65,14 @@ The maintainer owns each entry through the subsystem shown. The navbar marks the
 
 |ID|Observed behavior or risk|Owner and planned action|
 |---|---|---|
-|P1-01|REST /nodes has 15 entries while /tick and /ws have empty node arrays. Aggregate state and UI fallbacks cannot establish live household telemetry.|Engine and UI, P2. Test a consistent snapshot and mark sources.|
-|P1-02|POST /chaos accepts cloud_cover with status and event. /chaos/reset returns 400 because the variable route handles reset. The gateway may emit events despite a failed command.|API, P2. Correct route priority and acknowledgements.|
-|P1-03|Engine POST /swap is absent (404). The gateway maps failed trades to 503. Random event labels can look like transactions.|Gateway, P2. Explain unavailability. Market, P4. Implement and test actual simulation execution.|
+|P1-01|**Resolved in Phase 2** (`e481649`, `1256a3b`, Phase 2.3 UI). `/state`, `/tick`, `/nodes` and `/ws` publish the same 15-node `tick.v1` snapshot with `source`, `runId`, `episode`, `step`, `eventId`, `simTime`, `observedAt` and `units`. See [phase-2.md](evidence/phase-2.md).|Engine and UI, P2.|
+|P1-02|**Resolved in Phase 2** (`e481649`, `1256a3b`). `/chaos/reset` precedes `/chaos/{event}`, commands serialize with ticks, duplicate/conflicting IDs are handled, and the gateway emits events only on verified engine acknowledgements.|API, P2.|
+|P1-03|**Partially resolved in Phase 2.** Random synthetic gateway events were removed and `/execute-trade` returns HTTP `501` (`status: unavailable`). Engine `POST /swap` remains absent (`404`) until Phase 4.|Market, P4. Implement and test actual simulation execution.|
 |P1-04|Legacy training produces three features. The actor expects seven and rejects this shape. Its action is scalar. No training success is claimed.|ML, P5. Align observation and action contracts.|
 |P1-05|No measured response to the fee outside the fee field in the paired experiment.|Market, P4. Add responsive demand and settlement before policy evaluation in P5.|
 |P1-06|Clock, battery units and reproducibility need physical validation. No real dataset or training run is part of this release.|Simulation, P3. Validate energy balance and repeatable input.|
 |P1-07|Unauthenticated routes, cross-origin access, local mock events and a development verifier preclude trusted operation.|Access P7, chain P10 and proofs P11. Keep local and synthetic. See the [risk register](threat-model.md).|
-|P1-08|FastAPI startup event and test client compatibility warnings, plus a large Vite chunk.|Engine P2 and UI P15. Migrate lifecycle and test client, profile bundle.|
+|P1-08|**Partially resolved in Phase 2.** FastAPI `@app.on_event("startup")` migrated to `lifespan`. Starlette `httpx` TestClient deprecation warning and large Vite chunk remain.|UI/Engine, P15. Update test client and profile bundle.|
 |P1-09|Inherited Hardhat lock reports 19 low, 15 moderate, 20 high and 1 critical (handlebars).|Chain maintainer. Quarantine until reviewed. No install, CI execution, deploy or wallet use. Review by 2027-01-30 or before any chain work, whichever comes first. No approval to enable it by expiry.|
 
 ### Dependency review
@@ -85,4 +87,4 @@ Seed NumPy and reset AegisEnv for seeds 0–9, run 48 steps per seed at each fix
 
 Use the individual startup commands in the README for diagnostics. To compare against the original source safely, create a separate worktree with `git worktree add --detach ../Gridium-baseline a3a0f66`. Inspect it offline. The legacy launcher may clear unrelated ports. For a working Phase 1 rollback use the tested revision in the transcript. Re-run the smoke test and check the original listener before and after. No shared history rewrite is needed.
 
-The first deferred issue is P1-01. A new decision to begin Phase 2 is required before changing telemetry or command behavior. Training, contracts, proving, market features and public hosting remain outside Phase 1.
+The first remaining issue is P1-06 (Phase 3). A new decision to begin Phase 3 is required before changing physical energy accounting or data pipelines. Training, contracts, proving, market features and public hosting remain outside Phase 2.
