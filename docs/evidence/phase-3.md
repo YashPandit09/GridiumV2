@@ -41,6 +41,10 @@ This decision closes Phase 3 only. Do not begin Phase 4 without explicit authori
 
 The sunset correction reduced generation by about 0.581 kWh. See the [original 3.0 handoff](https://github.com/YashPandit09/GridiumV2/blob/b018954/docs/evidence/phase-3.md) for that version’s report. Values in this table are independently rounded after verification.
 
+## Follow-up checks
+
+`fe0d4bc` verifies configured permissions and independently checks aggregate power and each displayed reading. `dcac4eb` adds the [input manifest](../../fixtures/input-manifest.json), source quality checks and timezone handling. See the [review](review-2-3.md) for reproducible evidence.
+
 ## Original verification summary · 31 December 2026
 
 - `python -m pytest -q ai-engine/tests` → **21 passed, 1 warning** (Starlette `httpx` TestClient deprecation only).

@@ -50,10 +50,10 @@ See the [Phase 2 and 3 review](evidence/review-2-3.md) for current evidence and 
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit. Production build succeeds with a large bundle advisory.|
 |Frontend lint|Original five errors and one warning cleared. Zero warnings allowed.|
-|Gateway|Node syntax, ESLint (`backend/`, `shared/**/*.mjs`, `frontend/scripts/**/*.mjs`) and 10 Node tests pass (2 gateway + 8 stream/schema/sequence/command tests). A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability. `/execute-trade` returns HTTP `501` (`status: unavailable`).|
-|Python|44 engine tests pass including actor weight save/reload, step-by-step `/state`/`/tick`/`/nodes`/`/ws` identity across episode reset, snapshot immutability, all 4 chaos events + `/chaos/reset` idempotency/conflict checks, bus-side energy balance fixtures (`<= 1e-6 kWh`), seeded replay/variation, nighttime zero solar, truth/reported separation, non-consuming `reset()`, `preprocess_data.py` alignment/causal imputation/day-split leakage checks, legacy shape mismatch and 480 paired steps.|
+|Gateway|Node syntax, ESLint (`backend/`, `shared/**/*.mjs`, `frontend/scripts/**/*.mjs`) and 12 Node tests pass (2 gateway + 10 stream/schema/sequence/command tests). A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability. `/execute-trade` returns HTTP `501` (`status: unavailable`).|
+|Python|71 engine tests pass including actor weight save/reload, step-by-step `/state`/`/tick`/`/nodes`/`/ws` identity across episode reset, snapshot immutability, all 4 chaos events + `/chaos/reset` idempotency/conflict checks, bus-side energy balance fixtures (`<= 1e-6 kWh`), seeded replay/variation, nighttime zero solar, truth/reported separation, non-consuming `reset()`, `preprocess_data.py` alignment/causal imputation/day-split leakage checks, legacy shape mismatch and 480 paired steps.|
 |Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss (plus `/node/0` and `/execute-trade` 501 checks), second launch and static mode.|
-|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers 8 stubbed and live checks (0% SoC worked check, `19,20,20,22,21` gap/dedup, command ack/reject, corrupt frame retention, mixed-source recovery, 3-interval staleness watchdog, `Mock`/`Replay` isolation, live advance/ack/reset/node `#0`). The live Socket.IO probe validates 48 consecutive steps and retries a reset across a reconnect.|
+|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers 9 stubbed and live checks (0% SoC worked check, `19,20,20,22,21` gap/dedup, command ack/reject, corrupt frame retention, mixed-source recovery, delayed and future timestamps, 3-interval staleness watchdog, `Mock`/`Replay` isolation, live advance/ack/reset/node `#0`). The live Socket.IO probe validates 48 consecutive steps and retries a reset across a reconnect.|
 |Security|No tracked secret findings, selected Ruff or medium/high Bandit failures. Both active npm locks and pinned lab audit report zero known vulnerabilities at review time.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
@@ -66,11 +66,11 @@ The maintainer owns each entry through the subsystem shown. The navbar marks the
 |ID|Observed behavior or risk|Owner and planned action|
 |---|---|---|
 |P1-01|**Resolved in Phase 2** (`e481649`, `1256a3b`, Phase 2.3 UI). `/state`, `/tick`, `/nodes` and `/ws` publish the same 15-node `tick.v1` snapshot with `source`, `runId`, `episode`, `step`, `eventId`, `simTime`, `observedAt` and `units`. See [phase-2.md](evidence/phase-2.md).|Engine and UI, P2.|
-|P1-02|**Resolved in Phase 2** (`e481649`, `1256a3b`). `/chaos/reset` precedes `/chaos/{event}`, commands serialize with ticks, duplicate/conflicting IDs are handled, and the gateway emits events only on verified engine acknowledgements.|API, P2.|
+|P1-02|**Resolved in Phase 2** (`e481649`, `1256a3b`, `1eb4d27`). `/chaos/reset` precedes `/chaos/{event}`, commands serialize with ticks, duplicate/conflicting IDs are handled, and the gateway emits events only on verified engine acknowledgements.|API, P2.|
 |P1-03|**Partially resolved in Phase 2.** Random synthetic gateway events were removed and `/execute-trade` returns HTTP `501` (`status: unavailable`). Engine `POST /swap` remains absent (`404`) until Phase 4.|Market, P4. Implement and test actual simulation execution.|
 |P1-04|Legacy training produces three features. The actor expects seven and rejects this shape. Its action is scalar. No training success is claimed.|ML, P5. Align observation and action contracts.|
 |P1-05|No measured response to the fee outside the fee field in the paired experiment.|Market, P4. Add responsive demand and settlement before policy evaluation in P5.|
-|P1-06|**Resolved in Phase 3** (`da51351`, Phase 3.3 docs/tests). `physicsVersion = "3.1"` enforces bus-side `kW * 0.5h` accounting (`<= 1e-6 kWh`), explicit efficiencies/rate limits, strict nighttime zero solar, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, frozen `fixtures/day.json`, and provenance-tracked causal preprocessing (`docs/data.md`, `docs/energy-model.md`). See [phase-3.md](evidence/phase-3.md).|Simulation, P3.|
+|P1-06|**Resolved in Phase 3** (`da51351`, `fe0d4bc`, `dcac4eb`). `physicsVersion = "3.1"` enforces bus-side `kW * 0.5h` accounting (`<= 1e-6 kWh`), explicit efficiencies/rate limits, strict nighttime zero solar, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, frozen `fixtures/day.json`, and provenance-tracked causal preprocessing (`docs/data.md`, `docs/energy-model.md`). See [phase-3.md](evidence/phase-3.md).|Simulation, P3.|
 |P1-07|Unauthenticated routes, cross-origin access, local mock events and a development verifier preclude trusted operation.|Access P7, chain P10 and proofs P11. Keep local and synthetic. See the [risk register](threat-model.md).|
 |P1-08|**Partially resolved in Phase 2.** FastAPI `@app.on_event("startup")` migrated to `lifespan`. Starlette `httpx` TestClient deprecation warning and large Vite chunk remain.|UI/Engine, P15. Update test client and profile bundle.|
 |P1-09|Inherited Hardhat lock reports 19 low, 15 moderate, 20 high and 1 critical (handlebars).|Chain maintainer. Quarantine until reviewed. No install, CI execution, deploy or wallet use. Review by 2027-01-30 or before any chain work, whichever comes first. No approval to enable it by expiry.|
@@ -82,6 +82,10 @@ The [manifest](baseline.md) records the pre-change counts. npm registry updates 
 ### Fee comparison
 
 Seed NumPy and reset AegisEnv for seeds 0–9, run 48 steps per seed at each fixed fee (0.001 versus 0.05), inject cloud cover at zero-based step 18 and peak demand at 31, and compare matching rows. Across 480 pairs the maximum absolute difference was zero for all seven observation components, reward, imbalance, price and both reserves. The reported fee differed by 0.049. Price remained 0.0842 with reserves 5000 and 421. This bounds the conclusion to the tested scenarios.
+
+## Live telemetry and replay regression checks
+
+The [combined evidence](evidence/review-2-3.md) records observation-age and clock checks, replay tampering tests and the cross-phase recheck. The [input manifest](../fixtures/input-manifest.json) inventories the self-contained fixtures and optional local sources. Keep external inputs and their generated outputs local.
 
 ## Recovery and next decision
 

@@ -20,6 +20,8 @@ Decision: Ready to advance
 
 This decision closes Phase 1 only. All five Linux jobs passed on the runtime revision. The fresh Windows checkout repeated all 14 tests successfully. No work on Phase 2 has started.
 
+For the latest cross-phase regression results see the [Phase 1–3 recheck](review-2-3.md#recheck-across-phases-13). The counts below describe the original Phase 1 checkpoint.
+
 ## Recheck on Windows · 31 December 2026
 
 The main checkout passed 14 tests with development PORT=18000. The original port 8000 listener remained present. The automatic Windows fallback also passed both flight tests with PowerShell 7 absent from the process PATH, HTTP and HTTPS proxies set, and NO_PROXY unset. Windows PowerShell 5.1 ran strict lint without a forwarding warning. The earlier PowerShell 7 executable came from the Codex runtime.

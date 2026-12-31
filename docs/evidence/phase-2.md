@@ -20,6 +20,10 @@ Decision: Ready to advance
 
 Phase 3 subsequently addressed P1-06. The captures and original verification below document Phase 2 before the clock and physics changes. See [current results](review-2-3.md).
 
+## Follow-up checks
+
+`1eb4d27` corrects a reproduced case where a delayed measurement could authorize a command. `ea471e1` waits for rendered telemetry and an ordered end-of-sequence notification before checking duplicate and late frames. The initial Linux test had inspected the page while step 20 was still visible. The [review](review-2-3.md) records the corrected checks.
+
 ## Original verification summary · 31 December 2026
 
 |Check|Observed result|

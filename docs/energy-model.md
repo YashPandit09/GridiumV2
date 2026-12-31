@@ -44,6 +44,18 @@ discharge_loss_kwh = discharge_kwh * (1 / eta_discharge - 1)
 - `info["truth"]` and `env.last_truth` hold unrounded physical truth for evaluators and tests. `ai-engine/main.py` strips `"truth"` before publishing public `tick.v1` payloads.
 - `AegisEnv.reset(seed=...)` calls `physics.observe()` at `hour = 0.0` without consuming an unrecorded half-hour.
 
+## Verify a saved day
+
+From `ai-engine`, run the following read-only check.
+
+```sh
+python -c "import json, pathlib, scenarios; print(scenarios.verify_day_balance(json.loads(pathlib.Path('../fixtures/day.json').read_text())))"
+```
+
+The verifier first derives each power total from household values. It reconciles unrounded physical and reported values separately. It also checks the displayed figures against rounded meter readings. The absolute numeric tolerance is 0.000001 in the field's own units. Disabled external flows must be exactly zero. The checks compare each battery with the preceding interval and verify diagnostics against recomputed errors. A separate replay then uses the declared seed, configuration and event list to check actual dispatch, delivery order and household readings. A balanced ledger can still fail this check.
+
+The verifier checks the supplied scenario for internal consistency. It cannot establish who authored it. A different seed with a fully regenerated coherent scenario is a different valid experiment. Use the model revision corresponding to the fixture for historical checks. The validation changes in `fe0d4bc` leave the physical output of 3.1 unchanged.
+
 ## Version history and exclusions
 
 - **v3.1 (review)** checks daylight explicitly before adding noise. This removes spurious generation from the floating-point sine at sunset. The seed-42 fixture was regenerated. The [previous v3.0 fixture](https://github.com/YashPandit09/GridiumV2/blob/b018954/fixtures/day.json) remains available. Invalid readings and unsupported nonzero line losses raise errors. The replay verifier recomputes transfers, losses, bus balances, bounds and storage continuity from the unrounded ledger.
