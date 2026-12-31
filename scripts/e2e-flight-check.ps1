@@ -54,13 +54,14 @@ Test-GridiumEndpoint "gateway to engine" {
     if ($r.spotPrice -le 0) { throw "Missing market snapshot" }
     $zero = Invoke-RestMethod "$Gateway/node/0" -TimeoutSec 4
     if ($zero.nodeId -ne 0 -or $zero.id -ne "0xNode_0") { throw "Gateway node 0 mismatch" }
-    try {
-        Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body '{}' -TimeoutSec 4 | Out-Null
-        throw "Expected /execute-trade to be unavailable"
-    } catch {
-        $code = [int]$_.Exception.Response.StatusCode
-        if ($code -ne 501) { throw "Expected HTTP 501 from /execute-trade, got $code" }
-    }
+    $quote = Invoke-RestMethod "$Gateway/quote" -Method Post -ContentType "application/json" -Body '{"side":"stable_to_energy","amountIn":10000000}' -TimeoutSec 4
+    if ($quote.status -ne "quoted" -or $quote.amountOut -le 0) { throw "Invalid quote response" }
+    $tickNow = Invoke-RestMethod "$Engine/tick" -TimeoutSec 4
+    $swapBody = @{ commandId = [guid]::NewGuid().ToString(); expectedRunId = $tickNow.runId; side = "stable_to_energy"; amountIn = 10000000; minAmountOut = 0; step = $tickNow.step; quoteId = $quote.quoteId } | ConvertTo-Json
+    $fill = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4
+    if ($fill.status -ne "filled" -or $fill.settlementMode -ne "simulated") { throw "Expected simulated fill" }
+    $retry = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4
+    if ($retry.deliveryId -ne $fill.deliveryId) { throw "Duplicate swap did not return original fill" }
 }
 Test-GridiumEndpoint "chaos acceptance" {
     $run = (Invoke-RestMethod "$Engine/health" -TimeoutSec 4).runId

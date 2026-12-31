@@ -46,7 +46,44 @@ try {
       assert.equal(node.eventId, tick.runId + ':' + node.step)
     }
     assert.equal((await fetch(url + '/node/15')).status, 404)
-    assert.equal((await fetch(url + '/execute-trade', { method: 'POST' })).status, 501)
+    const quoteResp = await fetch(url + '/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ side: 'stable_to_energy', amountIn: 10000000 }),
+    })
+    assert.equal(quoteResp.status, 200)
+    const quote = await quoteResp.json()
+    const swapId = randomUUID()
+    const swapBody = {
+      commandId: swapId,
+      expectedRunId: tick.runId,
+      side: 'stable_to_energy',
+      amountIn: 10000000,
+      minAmountOut: quote.amountOut,
+      step: tick.step,
+      quoteId: quote.quoteId,
+    }
+    const swapResp = await fetch(url + '/execute-trade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(swapBody),
+    })
+    assert.equal(swapResp.status, 200)
+    const fill = await swapResp.json()
+    assert.equal(fill.status, 'filled')
+    const retryResp = await fetch(url + '/execute-trade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(swapBody),
+    })
+    assert.equal(retryResp.status, 200)
+    assert.equal((await retryResp.json()).deliveryId, fill.deliveryId)
+    const conflictResp = await fetch(url + '/execute-trade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...swapBody, amountIn: 9000000 }),
+    })
+    assert.equal(conflictResp.status, 409)
 
     const commandId = randomUUID()
     const payload = { commandId, expectedRunId: tick.runId }

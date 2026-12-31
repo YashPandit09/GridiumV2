@@ -4,7 +4,10 @@ import type fixture from '../../../fixtures/tick-v1.json'
 
 export type EventType = 'SWAP' | 'ZK_VERIFIED' | 'SLASH' | 'CHAOS' | 'LIQUIDITY'
 export type Source = 'engine' | 'mock' | 'replay'
-export type Tick = typeof fixture & { receivedAt?: string }
+export type Tick = Omit<typeof fixture, 'settlementMode'> & {
+    settlementMode: 'unavailable' | 'simulated'
+    receivedAt?: string
+}
 export type GridNode = Tick['nodes'][number]
 export interface GridEvent {
     id: string

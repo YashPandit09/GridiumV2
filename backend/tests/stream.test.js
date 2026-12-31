@@ -184,3 +184,41 @@ test('consumer isolates sources and run changes', () => {
     assert.ok(accept({ ...sample(1), source: 'mock' }).reset)
     assert.ok(accept(sample(1, 'other')).reset)
 })
+
+test('shared integer quote helper matches all Phase 4 fixture cases and bounds', () => {
+    const { quoteSwapInt } = require('../../shared/market.mjs')
+    const quotes = require('../../fixtures/quotes.json')
+    for (const c of quotes.cases) {
+        const q = quoteSwapInt({
+            energyReserveWh: c.energyReserveWh,
+            stableReserveMinor: c.stableReserveMinor,
+            side: c.side,
+            amountIn: c.amountIn,
+            feeBps: c.feeBps,
+        })
+        assert.equal(q.ok, true, c.name)
+        assert.equal(q.feeAmount, String(c.expected.feeAmount), `${c.name} feeAmount`)
+        assert.equal(q.netAmountIn, String(c.expected.netAmountIn), `${c.name} netAmountIn`)
+        assert.equal(q.amountOut, String(c.expected.amountOut), `${c.name} amountOut`)
+    }
+    assert.equal(quoteSwapInt({ energyReserveWh: 5000000, stableReserveMinor: 421000000, side: 'stable_to_energy', amountIn: 10000000, feeBps: 9 }).ok, false)
+    assert.equal(quoteSwapInt({ energyReserveWh: 5000000, stableReserveMinor: 421000000, side: 'stable_to_energy', amountIn: 10000000, feeBps: 501 }).ok, false)
+    assert.equal(quoteSwapInt({ energyReserveWh: 5000000, stableReserveMinor: 421000000, side: 'stable_to_energy', amountIn: 0, feeBps: 134 }).ok, false)
+    assert.equal(quoteSwapInt({ energyReserveWh: 5000000, stableReserveMinor: 421000000, side: 'stable_to_energy', amountIn: 10, feeBps: 134 }).ok, false)
+    assert.equal(quoteSwapInt({ energyReserveWh: 5000000, stableReserveMinor: 421000000, side: 'invalid', amountIn: 10000000, feeBps: 134 }).ok, false)
+})
+
+test('recordSwapEvent deduplicates simulated swap events per run and command', () => {
+    const lab = setup()
+    const fill = {
+        runId: 'lab', commandId: 'swap-1', side: 'stable_to_energy',
+        amountIn: 10000000, amountOut: 114490, feeBps: 134,
+    }
+    lab.api.recordSwapEvent(fill)
+    lab.api.recordSwapEvent(fill)
+    const events = lab.events('grid_event')
+    assert.equal(events.length, 1)
+    assert.equal(events[0].id, 'lab:swap:swap-1')
+    assert.equal(events[0].type, 'SWAP')
+    assert.match(events[0].message, /10\.00 USDC → 114\.490 kWh \(fee 134 bps\)/)
+})

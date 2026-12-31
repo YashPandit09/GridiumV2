@@ -31,7 +31,8 @@ function mockTick(step: number): Tick {
         episode: Math.ceil(step / 48), episodeStep: (step - 1) % 48 + 1,
         simTime: new Date(Date.UTC(2000, 0, 1) + (step - 1) * 1800000).toISOString(),
         hour: ((step - 1) % 48) / 2, gridImbalance: Number((generation - fixture.gridLoad).toFixed(2)),
-        swapFee, feeBps: Number((swapFee * 100).toFixed(1)), ddpgActive: false, policyMode: 'unavailable' }
+        swapFee, feeBps: Number((swapFee * 100).toFixed(1)), ddpgActive: false, policyMode: 'unavailable',
+        settlementMode: 'unavailable' }
 }
 
 export default function WebSocketProvider({ children }: { children: ReactNode }) {
@@ -88,7 +89,7 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
             getState().applyTick(tick, Boolean(result.reset), result.gap ?? 0, completed)
         }
         if (source === 'replay') {
-            ingest({ ...fixture, source: 'replay' })
+            ingest({ ...fixture, source: 'replay', settlementMode: fixture.settlementMode === 'simulated' ? 'simulated' : 'unavailable' })
             return
         }
         if (source === 'mock') {
@@ -111,7 +112,7 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
             ...(s.pending ? { pending: false, command: `Rejected · ${reason}` } : {}),
         })))
         socket.on('grid_event', event => {
-            if (canAct() && ['CHAOS', 'SLASH'].includes(event.type)) getState().pushEvent(event)
+            if (canAct() && ['CHAOS', 'SLASH', 'SWAP'].includes(event.type)) getState().pushEvent(event)
         })
         const watchdog = setInterval(() => {
             const s = getState()

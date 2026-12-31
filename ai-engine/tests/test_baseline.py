@@ -41,7 +41,8 @@ def test_commands_and_missing_routes(client):
     assert response.json()["status"] == "injected"
     assert response.json()["event"] == "cloud_cover"
     assert client.post("/chaos/reset").json()["status"] == "cleared"
-    assert client.post("/swap", json={}).status_code == 404
+    # Phase 4 implements POST /swap with strict validation on required fields.
+    assert client.post("/swap", json={}).status_code == 422
 
 
 def test_actor_weights_round_trip(tmp_path):
@@ -68,9 +69,9 @@ def test_legacy_training_shape():
     assert isinstance(main.agent.select_action(np.zeros(7), explore=False), float)
 
 
-def trajectory(seed, fee):
+def trajectory(seed, fee, flexible_fraction=0.3):
     np.random.seed(seed)
-    env = AegisEnv()
+    env = AegisEnv(flexible_fraction=flexible_fraction)
     env.reset(seed=seed)
     rows = []
     for i in range(48):
@@ -85,13 +86,16 @@ def trajectory(seed, fee):
 
 
 def test_paired_fees():
-    # P1-05. Characterize fee insensitivity, never infer model efficacy from this.
+    # Phase 4: flexible demand responds to fee; inflexible control stays unchanged.
     low, high = [np.vstack([trajectory(seed, fee) for seed in range(10)])
                  for fee in (0.001, 0.05)]
     assert low.shape == high.shape == (480, 13)
     assert np.isfinite(low).all() and np.isfinite(high).all()
     delta = np.max(np.abs(low - high), axis=0)
-    np.testing.assert_array_equal(delta[:-1], np.zeros(12))
+    assert delta[10] > 0 or delta[11] > 0 or delta[9] > 0
     assert delta[-1] == pytest.approx(0.049)
-    np.testing.assert_allclose(low[:, 9:12], np.tile([0.0842, 5000, 421], (480, 1)))
-    print("480 paired steps, maximum absolute differences:", delta)
+
+    fixed_low, fixed_high = [np.vstack([trajectory(seed, fee, flexible_fraction=0.0) for seed in range(2)])
+                             for fee in (0.001, 0.05)]
+    np.testing.assert_array_equal(np.max(np.abs(fixed_low - fixed_high), axis=0)[:-1], np.zeros(12))
+    print("480 paired steps (flexible), maximum absolute differences:", delta)

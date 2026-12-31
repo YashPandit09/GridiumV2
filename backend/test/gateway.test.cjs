@@ -62,8 +62,8 @@ test('only loopback engine requests bypass HTTP proxies', { timeout: 20000 }, as
     const trade = await fetch(local + '/execute-trade', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
     })
-    assert.equal(trade.status, 501)
-    assert.equal((await trade.json()).status, 'unavailable')
+    assert.equal(trade.status, 503)
+    assert.equal((await trade.json()).status, 'rejected')
     assert.equal(direct.some(([method]) => method === 'POST'), false)
     assert.deepEqual(forwarded, [])
 

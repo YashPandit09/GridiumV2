@@ -8,6 +8,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { quoteSwapInt } from '../../shared/market.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
@@ -286,13 +287,25 @@ async function runStubChecks(browser) {
     assert.match(await page.locator('body').innerText(), /Gateway off/)
     await page.getByRole('link', { name: 'AMM Floor' }).click()
     await page.getByRole('button', { name: /Execute/i }).click()
-    assert.equal(await page.getByRole('button', { name: /Trading unavailable/i }).isDisabled(), true)
-    assert.match(await page.locator('main').innerText(), /Unavailable · no verified settlement feed/i)
+    assert.equal(await page.getByRole('button', { name: /Live engine required/i }).isDisabled(), true)
+    assert.match(await page.locator('main').innerText(), /Simulated local swap · not on-chain/i)
 
     await page.getByLabel('Data source').selectOption('replay')
     await page.getByTestId('feed').filter({ hasText: 'Replay' }).waitFor()
     assert.equal(await page.getByTestId('feed').innerText(), '● Replay')
     assert.equal(await page.getByTestId('identity').innerText(), 'Episode 1 · Step 24')
+    await page.getByRole('button', { name: /Execute/i }).click()
+    const replayQuote = quoteSwapInt({
+      energyReserveWh: fixture.energyWh,
+      stableReserveMinor: fixture.stableMinor,
+      side: 'stable_to_energy',
+      amountIn: 10_000_000n,
+      feeBps: Math.max(10, Math.min(500, Math.round(fixture.feeBps))),
+    })
+    assert.equal(replayQuote.ok, true)
+    const expectedOut = `${BigInt(replayQuote.amountOut) / 1000n}.${(BigInt(replayQuote.amountOut) % 1000n).toString().padStart(3, '0')}`
+    assert.equal(await page.getByTestId('swap-quote-out').innerText(), expectedOut)
+    assert.equal(await page.getByRole('button', { name: /Live engine required/i }).isDisabled(), true)
     await page.getByRole('link', { name: 'Prosumer' }).click()
     await page.goto(`${stub.url}/node/0`, { waitUntil: 'domcontentloaded' })
     await page.getByTestId('feed').waitFor({ state: 'visible', timeout: 10000 })
@@ -352,7 +365,19 @@ async function runLiveChecks(browser, url) {
     await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('reset · cleared'))
     await page.getByRole('button', { name: /Admin/i }).click()
 
+    // Navigate to AMM Execute tab and run a simulated swap against the live engine.
+    await page.getByRole('link', { name: 'AMM Floor' }).click()
+    await page.getByRole('button', { name: /Execute/i }).click()
+    await page.getByTestId('swap-quote-out').waitFor({ state: 'visible', timeout: 5000 })
+    const liveQuoteOut = Number(await page.getByTestId('swap-quote-out').innerText())
+    assert.ok(liveQuoteOut > 0, `Expected positive live swap quote, got ${liveQuoteOut}`)
+    await page.getByRole('button', { name: /Execute Simulated Swap/i }).click()
+    await page.getByRole('status').filter({ hasText: 'Filled ·' }).waitFor({ timeout: 5000 })
+    await page.getByText('FILLED ·').first().waitFor({ timeout: 5000 })
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'amm-execute.png') })
+
     // Navigate to node 0 and confirm live node reading renders.
+    await page.getByRole('link', { name: 'Overview' }).click()
     await page.getByTestId('node-zero').click()
     await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
     await page.waitForTimeout(1200)
@@ -360,7 +385,7 @@ async function runLiveChecks(browser, url) {
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'node-zero.png') })
 
     assert.deepEqual(errors, [], `Live browser errors: ${errors.join('\n')}`)
-    console.log('PASS live stack UI: Live feed, step advance, cloud_cover ack, reset ack, node #0 view')
+    console.log('PASS live stack UI: Live feed, step advance, cloud_cover ack, reset ack, simulated swap fill, node #0 view')
   } finally {
     await page.close()
   }
