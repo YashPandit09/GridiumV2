@@ -44,17 +44,17 @@ The install uses binary wheels and SHA-256 checks for the 44 lab pins. Use a fre
 
 ## Results and interpretation
 
-See the [Phase 5 evidence](evidence/phase-5.md), [Phase 4 evidence](evidence/phase-4.md), [Phase 2 and 3 review](evidence/review-2-3.md) and [redacted transcript](evidence/phase-1.md) for current evidence. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
+See the [Phase 6 evidence](evidence/phase-6.md), [Phase 5 evidence](evidence/phase-5.md), [Phase 4 evidence](evidence/phase-4.md), [Phase 2 and 3 review](evidence/review-2-3.md) and [redacted transcript](evidence/phase-1.md) for current evidence. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
 
-|Check|Through Phase 5|
+|Check|Through Phase 6|
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit (`shared/market.d.mts` added). Production build succeeds with a large bundle advisory.|
 |Frontend lint|Zero warnings allowed. Passes.|
-|Gateway|Node syntax, `check-gateway.mjs` and 14 Node tests pass. Health is independent of upstream availability. `/execute-trade` forwards freshness-gated simulated swaps (`503` when offline/stale). `/policy-status` and `/policy-comparison` proxy engine policy metadata and the held-out comparison artifact.|
-|Python|106 engine tests pass covering unified 7-dim `synthetic` and `csv` environments, scalar fee unit parity (`0.0134` = `1.34%` = `134 bps`), finite-loss training + manifest reload reproducibility, rejection/fallback tests (missing manifest, legacy 3-dim checkpoint, bad schema, checksum mismatch, `NaN` feature, latency timeout), sustained drift, rollback, original-order recovery, aligned 3-policy traces, plus all Phase 1–4 suites.|
-|Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss (logging explicit `manifest_missing` fallback to `134 bps`), second launch and static mode.|
-|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers stubbed edge cases, replay integer quote parity, live simulated swap fill + ledger, `/intelligence` policy status & held-out comparison table/chart, 48 consecutive live steps, `/quote`/`/swap`/retry/`409` conflict, and reset across reconnect.|
-|Security|Ruff E9 and F, both active npm audits, detect-secrets, medium/high Bandit and the hash-pinned pip audit run locally and on Linux CI.|
+|Gateway & PostgreSQL 17|Node syntax, `check-gateway.mjs` and 18 Node tests pass against real portable PostgreSQL 17.12 (`pg_dump -Fc` → `pg_restore` drill, T17 crash/outbox/retry/409, 48-step replay, gap markers, redacted exports, CSV formula safety, outage hold). CI runs a `postgres:17` service container.|
+|Python|106 engine tests pass covering Phases 1–5.|
+|Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss, second launch and static mode.|
+|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers stubbed edge cases, replay quote parity, swap recovery across reload, delayed policy fallback, `/replay` with live PostgreSQL 17 (`137` ticks, `142` events, `2` fills, `0` outbox pending), 48 consecutive live steps, and reset deduplication across reconnect.|
+|Security|Ruff E9 and F and both active npm audits (including `pg`) report zero issues locally. `detect-secrets`, `bandit`, and `pip-audit` run on Linux CI after push.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
 Original lint locations relative to frontend/src were components/ui/BootSplash.tsx:49 and MobileGuard.tsx:15 (effect state), GlowButton.tsx:81 (suppressed type check), pages/NodePage.tsx:351 (extra memo dependency) and :353 (two random calls in render). The small fixes use a store subscription, lazy media state, a CSS variable spread and a stable demo identifier. No rules were disabled.

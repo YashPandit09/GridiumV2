@@ -2,7 +2,7 @@
 
 Gridium is an experimental local energy-market simulator. A Python FastAPI process runs a 15-household environment and a PyTorch DDPG actor. A Node gateway forwards snapshots over Socket.IO to a React, TypeScript and Three.js dashboard. Solidity and Circom experiments live in a separate directory.
 
-**Phase 5 covers unified 7-dim DDPG training/serving, SHA-256 model bundle verification with explicit `134 bps` fallback, held-out 3-policy comparison (`evaluate.py`), and the `/intelligence` dashboard view.** Use synthetic data, keep wallets disconnected and stay on a trusted machine. This lab has unauthenticated routes, local simulated swaps (not on-chain), and a mock proof verifier. Online learning is disabled by default (`ENABLE_ONLINE_LEARNING=0`). See [known issues](docs/checks.md) and the [model card](docs/model-card.md).
+**Phase 6 covers durable PostgreSQL 17 event storage (`backend/db/001_core.sql`), transactional outbox delivery, replay scrubber UI (`/replay`), redacted JSON/CSV exports, and verified `pg_dump`/`pg_restore` recovery drills.** Use synthetic data, keep wallets disconnected and stay on a trusted machine. This lab has unauthenticated routes (Phase 7 adds RBAC and signed device identity), local simulated swaps, and a mock proof verifier. See [known issues](docs/checks.md) and the [recovery guide](docs/recovery.md).
 
 ## Local simulation controls
 
