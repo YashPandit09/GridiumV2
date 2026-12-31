@@ -99,6 +99,13 @@ export function healthyCount(nodes) {
     return nodes.filter(n => n.socPct > 20).length
 }
 
-export function fresh(connected, source, elapsed, threshold, fault) {
-    return connected && source === 'engine' && !fault && elapsed >= 0 && elapsed < threshold
+// Local engine, gateway and browser share a wall clock. Neither hop may
+// restart the freshness window. Historical mock/replay data bypasses this gate.
+export function timeFault(tick, now, threshold = 1500, viaGateway = false) {
+    const observed = tick?.timestamp
+    const received = viaGateway ? Date.parse(tick?.receivedAt) : now
+    if (!positiveInt(observed) || !Number.isFinite(received)) return 'Invalid telemetry time'
+    if (observed > received || received > now) return 'Check clock synchronization'
+    if (now - observed >= threshold) return 'Stale engine observation'
+    return ''
 }

@@ -246,6 +246,25 @@ async function runStubChecks(browser) {
     await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor()
     console.log('PASS mixed-source rejection and recovery without reconnect')
 
+    // Neither a delayed engine observation nor a queued gateway packet is live.
+    for (const [offset, gatewayOffset, reason] of [
+      [-60000, 0, 'Stale engine observation'], [-60000, -60000, 'Stale engine observation'],
+      [60000, 0, 'Check clock synchronization'], [0, 60000, 'Check clock synchronization'],
+    ]) {
+      const frame = makeTick(step + 1, { runId: 'seq-run' })
+      frame.timestamp += offset
+      frame.observedAt = new Date(frame.timestamp).toISOString()
+      frame.receivedAt = new Date(Date.parse(frame.receivedAt) + gatewayOffset).toISOString()
+      socketRef.emit('simulation_tick', frame)
+      await page.getByText(reason, { exact: false }).first().waitFor()
+      assert.equal(await page.getByTestId('feed').innerText(), '● Stale')
+      assert.ok((await page.getByTestId('identity').innerText()).endsWith('Step ' + step))
+      advance()
+      await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor()
+      assert.equal(await page.getByTestId('feed').innerText(), '● Live')
+    }
+    console.log('PASS delayed observations, delivery delay, clock skew and recovery')
+
     // 5. Watchdog staleness after >3 missed intervals (1500 ms).
     advance()
     await page.getByTestId('identity').filter({ hasText: 'Step ' + step }).waitFor()

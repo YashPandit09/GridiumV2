@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client'
 import { useGridStore, type Tick } from '../store/useGridStore'
 import { useOhlcAggregator } from '../hooks/useOhlcAggregator'
 import { SocketContext } from './SocketContext'
-import { cursor, fresh } from '../../../shared/telemetry.mjs'
+import { cursor, timeFault } from '../../../shared/telemetry.mjs'
 import fixture from '../../../fixtures/tick-v1.json'
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : window.location.origin)
@@ -13,7 +13,8 @@ const { getState, setState } = useGridStore
 
 function canAct() {
     const s = getState()
-    return s.fresh && fresh(s.connected, s.source, Date.now() - s.lastTickAt, threshold, s.fault)
+    return s.connected && s.source === 'engine' && s.fresh && !s.fault
+        && !timeFault(s.tick, Date.now(), threshold, true)
         && s.tick?.runId !== 'legacy'
 }
 
@@ -55,7 +56,8 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
         socket.timeout(2500).emit(event, { commandId, expectedRunId: tick.runId },
             (error: Error | null, ack: { status: string, event: string, commandId: string, runId: string, effectiveStep: number, reason?: string }) => {
                 if (requestRef.current !== commandId || socket !== socketRef.current || getState().tick?.runId !== tick.runId || !getState().pending) return
-                const ok = !error && canAct() && ack?.commandId === commandId && ack.runId === tick.runId
+                const ok = !error && canAct() && !timeFault(tick, Date.now(), threshold, true)
+                    && ack?.commandId === commandId && ack.runId === tick.runId
                     && ack.event === name && ack.status === (name === 'reset' ? 'cleared' : 'injected')
                     && Number.isSafeInteger(ack.effectiveStep) && ack.effectiveStep > 0
                 setState({ pending: false, command: ok ? `${label} · ${ack.status} for step ${ack.effectiveStep}`
@@ -68,6 +70,13 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
         reset()
         const ingest = (tick: Tick) => {
             if (getState().source !== source) return
+            if (source === 'engine' && tick?.source === source) {
+                const reason = timeFault(tick, Date.now(), threshold, true)
+                if (reason) {
+                    setState({ fresh: false, fault: reason, pending: false, command: '' })
+                    return
+                }
+            }
             // A frame from another source must never retire the active run.
             const result = tick?.source === source ? accept(tick) : { accepted: false, reason: 'Wrong source' }
             if (!result.accepted) {
@@ -106,7 +115,7 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
         })
         const watchdog = setInterval(() => {
             const s = getState()
-            if (s.fresh && !fresh(s.connected, s.source, Date.now() - s.lastTickAt, threshold, s.fault)) {
+            if (s.fresh && timeFault(s.tick, Date.now(), threshold, true)) {
                 setState({ fresh: false, fault: 'No new step',
                     ...(s.pending ? { pending: false, command: 'Rejected · stale engine' } : {}) })
             }

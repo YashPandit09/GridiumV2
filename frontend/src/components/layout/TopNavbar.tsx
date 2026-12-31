@@ -30,7 +30,6 @@ export default function TopNavbar() {
     }, [])
     const status = source === 'mock' ? 'Mock' : source === 'replay' ? 'Replay' : fresh ? 'Live' : tick ? 'Stale' : 'Waiting'
     const age = Math.max(0, now - lastTickAt) / 1000
-    const skew = tick?.receivedAt && Math.abs(Date.parse(tick.receivedAt) - tick.timestamp) > 5000
     const emit = useSocketEmit()
     const [open, setOpen] = useState(false)
 
@@ -137,7 +136,6 @@ export default function TopNavbar() {
                 <span>Policy {tick.policyMode}</span>
                 {source === 'engine' && <span title={tick.observedAt}>Received {age.toFixed(1)}s ago</span>}
             </>}
-            {skew && <span className="text-amber-300">Check engine clock</span>}
             <span className="text-amber-300">{fault} {gap}</span>
             <span role="status" className="ml-auto text-sky-300">{command}</span>
         </div></>

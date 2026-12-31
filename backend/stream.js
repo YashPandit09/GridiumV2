@@ -1,16 +1,18 @@
 const Ajv = require('ajv')
 const addFormats = require('ajv-formats')
-const { adaptLegacy, cursor } = require('../shared/telemetry.mjs')
+const { adaptLegacy, cursor, timeFault } = require('../shared/telemetry.mjs')
 const validate = addFormats(new Ajv()).compile(require('../schemas/tick.v1.json'))
 
 function stream(io, engine, now = Date.now) {
     const accept = cursor()
     const emitted = new Set()
+    let failures = 0
     let pending = false
     let latest
     let fault = 'Waiting for engine'
 
     function fail(reason) {
+        failures++
         if (fault !== reason) io.emit('feed_status', { reason })
         fault = reason
     }
@@ -22,12 +24,14 @@ function stream(io, engine, now = Date.now) {
             const response = await engine.get('/tick', { timeout: 400 })
             const tick = adaptLegacy(response.data)
             if (!validate(tick) || tick.source !== 'engine') return fail('Invalid engine snapshot')
+            const received = now()
+            const timing = timeFault(tick, received)
+            if (timing) return fail(timing)
             const decision = accept(tick)
             if (!decision.accepted) {
                 if (decision.reason !== 'Duplicate or late step') fail(decision.reason)
                 return
             }
-            const received = now()
             fault = ''
             latest = { ...tick, receivedAt: new Date(received).toISOString() }
             if (decision.gap) io.emit('stream_gap', {
@@ -46,8 +50,7 @@ function stream(io, engine, now = Date.now) {
     }
 
     function stale() {
-        const elapsed = latest ? now() - Date.parse(latest.receivedAt) : Infinity
-        return fault || elapsed < 0 || elapsed >= 1500
+        return fault || timeFault(latest, now(), 1500, true)
     }
 
     async function command(type, payload) {
@@ -56,10 +59,14 @@ function stream(io, engine, now = Date.now) {
         if (typeof commandId !== 'string' || !/^[\w-]{1,80}$/.test(commandId)) return reject('Invalid command ID')
         if (stale()) return reject(fault || 'Stale engine')
         if (expectedRunId !== latest.runId || latest.runId === 'legacy') return reject('Run changed or incompatible')
+        const issuedOn = latest
+        const priorFailures = failures
         try {
             const { data } = await engine.post('/chaos', { type, expectedRunId, commandId }, { timeout: 1000 })
             // A poll can lose the engine while this acknowledgement is in flight.
-            if (stale()) return reject(fault || 'Stale engine')
+            if (stale() || failures !== priorFailures || timeFault(issuedOn, now(), 1500, true)) {
+                return reject(fault || 'Stale engine')
+            }
             if (data.status !== (type === 'reset' ? 'cleared' : 'injected') || data.event !== type
                 || data.commandId !== commandId || data.runId !== expectedRunId || data.runId !== latest.runId
                 || !Number.isSafeInteger(data.effectiveStep) || data.effectiveStep < 1) {

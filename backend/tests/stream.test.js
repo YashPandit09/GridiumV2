@@ -9,13 +9,14 @@ const fixture = require('../../fixtures/tick-v1.json')
 const validateSchema = addFormats(new Ajv()).compile(schema)
 
 function sample(step, runId = 'lab') {
-    return { ...structuredClone(fixture), runId, step, eventId: runId + ':' + step,
+    return { ...structuredClone(fixture), timestamp: 100000, observedAt: new Date(100000).toISOString(),
+        runId, step, eventId: runId + ':' + step,
         episode: Math.ceil(step / 48), episodeStep: (step - 1) % 48 + 1 }
 }
 
 function setup() {
     const sent = []
-    let now = 10000
+    let now = 100000
     let current
     const engine = { get: async () => ({ data: current }) }
     const api = stream({ emit: (...args) => sent.push(args) }, engine, () => now)
@@ -25,6 +26,42 @@ function setup() {
         events: name => sent.filter(([kind]) => kind === name).map(([, data]) => data),
     }
 }
+
+function atTime(step, timestamp) {
+    return { ...sample(step), timestamp, observedAt: new Date(timestamp).toISOString() }
+}
+
+test('old, expired and future observations cannot advance the cursor or authorize a command', async () => {
+    const lab = setup()
+    const payload = { commandId: 'clock', expectedRunId: 'lab' }
+    let posts = 0
+    lab.engine.post = async () => { posts++ }
+    for (const timestamp of [40000, 98500, 100001]) {
+        await lab.poll(atTime(20, timestamp))
+        assert.equal((await lab.api.command('reset', payload)).status, 'rejected')
+    }
+    assert.equal(lab.events('simulation_tick').length, 0)
+    assert.match(lab.events('feed_status').at(-1).reason, /clock/i)
+    await lab.poll(atTime(20, 98501))
+    assert.equal(lab.events('simulation_tick').length, 1)
+    lab.advance(1)
+    assert.equal((await lab.api.command('reset', payload)).status, 'rejected')
+    assert.equal(posts, 0)
+    await lab.poll(atTime(21, 100001))
+    assert.equal(lab.events('simulation_tick').length, 2)
+})
+
+test('an in-flight command cannot outlive the observation on which it was issued', async () => {
+    const lab = setup()
+    await lab.poll(atTime(30, 98600))
+    const payload = { commandId: 'aged', expectedRunId: 'lab' }
+    lab.engine.post = async () => {
+        lab.advance(100)
+        return { data: { status: 'cleared', event: 'reset', commandId: 'aged', runId: 'lab', effectiveStep: 31 } }
+    }
+    assert.equal((await lab.api.command('reset', payload)).status, 'rejected')
+    assert.equal(lab.events('grid_event').length, 0)
+})
 
 test('versioned clock and slash payloads must describe the same step and household', () => {
     const tick = { ...sample(49), physicsVersion: '3.1', simTime: '2000-01-02T00:00:00.000Z', hour: 0 }
@@ -43,6 +80,7 @@ test('late acknowledgement after failed poll cannot signal success', async () =>
     lab.engine.post = () => new Promise(resolve => { unblock = resolve })
     const reply = lab.api.command('cloud_cover', { commandId: 'late', expectedRunId: 'lab' })
     await lab.poll(null)
+    await lab.poll(sample(11))  // recovery cannot revive the old request
     unblock({ data: { event: 'cloud_cover', commandId: 'late', status: 'injected', runId: 'lab', effectiveStep: 11 } })
     assert.equal((await reply).status, 'rejected')
     assert.equal(lab.events('grid_event').length, 0)
@@ -67,7 +105,7 @@ test('19,20,20,22,21 reports the gap once and never rolls back', async () => {
     assert.deepEqual(lab.events('simulation_tick').map(t => t.step), [19,20,22])
     assert.deepEqual(lab.events('stream_gap'), [{ runId: 'lab', from: 21, to: 21 }])
     assert.equal(lab.events('grid_event').length, 1)
-    assert.equal(lab.events('simulation_tick')[0].receivedAt, '1970-01-01T00:00:10.000Z')
+    assert.equal(lab.events('simulation_tick')[0].receivedAt, '1970-01-01T00:01:40.000Z')
     await lab.poll(sample(1, 'next'))
     await lab.poll(sample(23))
     assert.equal(lab.events('simulation_tick').at(-1).runId, 'next')
@@ -75,7 +113,7 @@ test('19,20,20,22,21 reports the gap once and never rolls back', async () => {
 
 test('reject missing values, inconsistent identity, impossible ranges and bad totals', async () => {
     const lab = setup()
-    await lab.poll(fixture)
+    await lab.poll(sample(24))
     for (const corrupt of [
         t => t.nodes.pop(), t => { t.nodes[0] = t.nodes[1] },
         t => { t.eventId = 'conflict' }, t => { t.episode = 5 },
@@ -127,7 +165,7 @@ test('commands require a fresh matching engine and a valid acknowledgement', asy
     lab.advance(1500)
     assert.equal((await send()).status, 'rejected')
     assert.equal(lab.events('grid_event').length, 1)
-    await lab.poll(sample(21))
+    await lab.poll(atTime(21, 101500))
     const resetReq = { commandId: 'reset-1', expectedRunId: 'lab' }
     lab.engine.post = async () => ({ data: { event: 'cloud_cover', status: 'cleared', runId: 'lab', effectiveStep: 22, commandId: 'reset-1' } })
     assert.equal((await lab.api.command('reset', resetReq)).status, 'rejected')
