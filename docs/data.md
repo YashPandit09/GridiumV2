@@ -2,13 +2,28 @@
 
 No raw private or third-party datasets are committed to Git (`.gitignore` excludes `dataset/` and `ai-engine/aegis_training_data.csv`).
 
+The [input manifest](../fixtures/input-manifest.json) separates public fixtures from optional local references. The replay uses seeded household and battery parameters. It consumes neither the synthetic sample CSV nor external observations.
+
 ## Inherited external sources (optional local preprocessing)
 
 | Source | Typical local path | Sampling | Units | Source window | Redistribution status |
 |---|---|---|---|---|---|
-| Solar generation (`Plant_1_Generation_Data.csv`) | `dataset/archive (4)/` | 15 min (summed across inverters, resampled to `30min`) | `kW` (`AC_POWER`) | May–June 2020 | External dataset (verify upstream Kaggle license before redistributing raw CSVs) |
-| Weather (`Plant_1_Weather_Sensor_Data.csv`) | `dataset/archive (4)/` | 15 min (mean, resampled to `30min`) | `°C` (`AMBIENT_TEMPERATURE`), normalized irradiance (`IRRADIATION`) | May–June 2020 (paired with Solar Plant 1) | Same external source as Solar Plant 1 |
-| Household load (`household_power_consumption.txt`) | `dataset/individual+household+electric+power+consumption/` | 1 min (mean, resampled to `30min`) | `kW` (`Global_active_power`) | Starting Dec 2006 (UCI Household Power Consumption) | External dataset (verify upstream UCI CC/attribution terms before redistributing) |
+| Solar generation (`Plant_1_Generation_Data.csv`) | `dataset/archive (4)/` | 15 min (summed across inverters, resampled to `30min`) | `kW` (`AC_POWER`) | May–June 2020 | Local only, original authors retain copyright |
+| Weather (`Plant_1_Weather_Sensor_Data.csv`) | `dataset/archive (4)/` | 15 min (mean, resampled to `30min`) | `°C` (`AMBIENT_TEMPERATURE`), source-scale irradiance (`IRRADIATION`) | May–June 2020 (paired with Solar Plant 1) | Same external source as Solar Plant 1 |
+| Household load (`household_power_consumption.txt`) | `dataset/individual+household+electric+power+consumption/` | 1 min (mean, resampled to `30min`) | `kW` (`Global_active_power`) | Starting Dec 2006 (UCI Household Power Consumption) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), attribution required |
+
+### Source review and reproducibility
+
+- [Ani Kannal, Solar Power Generation Data](https://www.kaggle.com/datasets/anikannal/solar-power-generation-data) identifies Indian plants and marks the files as belonging to the original authors. The listing provides no explicit redistribution grant. Keep solar, weather and merged outputs local. The sensor scale is left as supplied before normalization.
+- [G. Hebrail and A. Berard, Individual Household Electric Power Consumption (2006), UCI](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption), [DOI](https://doi.org/10.24432/C58K54). UCI identifies a home in Sceaux, France and specifies CC BY 4.0. The local workflow averages minute readings, reassigns dates in synthetic scenarios, fills gaps and normalizes inputs. Any separately shared adaptation must credit the source, link the license and note the changes.
+- The local filenames, fields, dates and coverage support the source mapping. The files lack explicit timezone offsets. Neither a publisher byte match nor original recorder settings are established. Each CLI report includes SHA-256 digests for the actual input bytes by role, without absolute paths. Column quality counts cover the full source window before date selection. A half-hour is incomplete when fewer valid samples are present than expected from the source cadence and device count, including partial boundary bins. Partial means still use available readings. The imputation flag applies when the resampled value is absent.
+- The local check assumed `Asia/Kolkata` and `Europe/Paris` as regional wall clocks. Eight load dates containing nonexistent or repeated hours were excluded from possible matches. No missing hours were shifted. The selected 34 dates are distinct, with 23 training and 11 evaluation days. Run from the root with the optional local paths above and a private output folder.
+
+```sh
+python ai-engine/preprocess_data.py --tz-solar Asia/Kolkata --tz-load Europe/Paris --output reports/private/processed.csv --norm-output reports/private/constants.json --report reports/private/provenance.json
+```
+
+The CLI marks every output as ineligible for settlement. Custom input files require a separate source and rights review. Only synthetic inputs are required for the lab or CI.
 
 ## Synthetic combination & alignment rules
 
@@ -16,7 +31,7 @@ No raw private or third-party datasets are committed to Git (`.gitignore` exclud
 - [preprocess_data.py](../ai-engine/preprocess_data.py) now:
   1. Keeps solar and weather aligned to Plant 1's own timestamps.
   2. Uses the same local date and half-hour when the date ranges overlap. When disjoint, assigns one distinct 48-slot load day per solar day in chronological order. It marks this mapping as `syntheticCombination = true`, with `alignmentMethod = "local_half_hour_slot"`. A complete clock grid can still contain missing readings. A wholly missing matched load day, too few distinct days, duplicate wall-clock slots or conflicting plant IDs cause an error.
-  3. Assumes `UTC` by default (`--tz-solar`, `--tz-load` configurable); local timezone offsets must be passed explicitly when processing local-clock exports.
+  3. Uses UTC as a fallback assumption for naive input unless `--tz-solar` and `--tz-load` are specified. Mixed clock zones or disjoint dates always produce a synthetic combination. The supplied sample has explicit UTC timestamps.
   4. Records `loadDayMapping`, `sourceDateRanges`, `missingTargetIntervals`, and `missingLoadHalfHourSlots`. Those slot numbers identify times of day. Per-column counts and the row-level `imputed` flag identify missing readings.
 
 ## Missingness, causal imputation, clipping and splits

@@ -7,6 +7,7 @@ Supports either:
   - Self-contained synthetic sample (`--sample`) using `fixtures/sample_day.csv`.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -61,7 +62,22 @@ def align_by_local_half_hour(
     sw = solar_weather.sort_index().copy()
     ld = load_series.sort_index().copy()
     sw.index = _ensure_tz(pd.DatetimeIndex(sw.index), tz_solar)
-    ld.index = _ensure_tz(pd.DatetimeIndex(ld.index), tz_load)
+    # A naive wall clock cannot identify which occurrence of a repeated hour
+    # it means. Never guess, shift or reuse those slots in a synthetic day.
+    clock = pd.DatetimeIndex(ld.index)
+    if clock.hasnans or not clock.tz_localize(None).is_unique:
+        raise ValueError("Ambiguous or duplicate local half-hour")
+    excluded = []
+    if clock.tz is None:
+        zoned = clock.tz_localize(tz_load, ambiguous="NaT", nonexistent="NaT")
+        excluded = sorted(set(clock[zoned.isna()].date))
+        if excluded:
+            keep = ~np.isin(clock.date, excluded)
+            ld = ld.loc[keep].copy()
+            zoned = zoned[keep]
+        ld.index = zoned
+    else:
+        ld.index = clock.tz_convert(tz_load)
     for frame in (sw, ld):
         if frame.empty or frame.index.hasnans or not frame.index.equals(frame.index.floor("30min")):
             raise ValueError("Expected nonempty half-hour observations")
@@ -99,10 +115,11 @@ def align_by_local_half_hour(
     sw["load_kw"] = aligned.to_numpy(dtype=np.float64)
     missing_slots = sorted(set(map(int, wanted.get_level_values(1)[aligned.isna()])))
     meta = {
+        "excludedLoadClockDays": [d.isoformat() for d in excluded],
         "loadDayMapping": {str(k): str(v) for k, v in mapping.items()},
         "missingTargetIntervals": missing_intervals,
         "alignmentMethod": method,
-        "syntheticCombination": not same_dates,
+        "syntheticCombination": not same_dates or tz_solar != tz_load,
         "timezoneAssumptions": {"solarWeather": tz_solar, "load": tz_load},
         "sourceDateRanges": {
             "solarWeather": [sw.index.min().isoformat(), sw.index.max().isoformat()] if len(sw) else None,
@@ -221,6 +238,27 @@ def apply_normalizers(df: pd.DataFrame, constants: dict) -> tuple[pd.DataFrame, 
     return out, clipped
 
 
+def _raw_summary(raw, columns, minutes):
+    """Audit missing source samples before resampling can hide a partial bin."""
+    series = raw["timestamp"]
+    if (series.isna().any() or not series.equals(series.dt.floor(f"{minutes}min"))
+            or ("SOURCE_KEY" in raw and raw["SOURCE_KEY"].isna().any())):
+        raise ValueError("Invalid source time or device identifier")
+    keys = ["timestamp", "SOURCE_KEY"] if "SOURCE_KEY" in raw else ["timestamp"]
+    if raw.duplicated(keys).any():
+        raise ValueError("Duplicate source timestamp for the same device")
+    if np.isinf(raw[columns].to_numpy(dtype=float)).any():
+        raise ValueError("Infinite sensor value")
+    devices = int(raw["SOURCE_KEY"].nunique()) if "SOURCE_KEY" in raw else 1
+    bins = raw.set_index("timestamp")[columns].resample("30min").count()
+    return {
+        "rows": len(raw), "devices": devices, "intervalMinutes": minutes,
+        "firstClock": series.min().isoformat(), "lastClock": series.max().isoformat(),
+        "missingReadings": {c: int(raw[c].isna().sum()) for c in columns},
+        "incompleteHalfHours": {c: int((bins[c] < devices * (30 // minutes)).sum()) for c in columns},
+    }
+
+
 def load_raw_datasets(solar_path: Path, load_path: Path, weather_path: Path):
     """Load the three external raw source files (excluded from Git)."""
     solar_raw = pd.read_csv(solar_path)
@@ -242,6 +280,7 @@ def load_raw_datasets(solar_path: Path, load_path: Path, weather_path: Path):
         load_raw["Date"] + " " + load_raw["Time"],
         format="%d/%m/%Y %H:%M:%S",
     )
+    load_summary = _raw_summary(load_raw, ["Global_active_power"], 1)
     load_series = load_raw.drop(columns=["Date", "Time"]).set_index("timestamp").sort_index()["Global_active_power"]
     load_30 = resample_30min(load_series).rename("load_kw")
 
@@ -260,7 +299,11 @@ def load_raw_datasets(solar_path: Path, load_path: Path, weather_path: Path):
     )
     weather_30 = resample_30min(weather_agg)
     solar_weather = pd.concat([solar_30, weather_30], axis=1).sort_index()
-    solar_weather = solar_weather.loc[solar_weather.index.notnull()]
+    solar_weather.attrs["sourceQuality"] = {
+        "solar": _raw_summary(solar_raw, ["AC_POWER"], 15),
+        "weather": _raw_summary(weather_raw, ["AMBIENT_TEMPERATURE", "IRRADIATION"], 15),
+        "load": load_summary,
+    }
     return solar_weather, load_30
 
 
@@ -307,7 +350,8 @@ def process_frames(
         "normalizationConstants": constants,
         "normClipped": {"train": train_clip, "eval": eval_clip},
         "rowCount": int(len(combined)),
-        "redistributionNotice": "Verify upstream dataset licenses before redistributing raw CSVs; keep raw files out of Git.",
+        "sourceQuality": solar_weather.attrs.get("sourceQuality", {}),
+        "settlementEligible": False,
     }
     return combined, report
 
@@ -326,6 +370,15 @@ def main():
     parser.add_argument("--tz-load", default=DEFAULT_TZ)
     args = parser.parse_args()
 
+    sources = ({"sample": SAMPLE_PATH} if args.sample else
+               {"solar": args.solar, "weather": args.weather, "load": args.load})
+    outputs = {p.resolve() for p in (args.output, args.norm_output, args.report)}
+    if len(outputs) != 3 or outputs.intersection(p.resolve() for p in (*sources.values(), SAMPLE_PATH)):
+        parser.error("Use distinct outputs separate from every input")
+    inputs = {}
+    for role, path in sources.items():
+        with path.open("rb") as stream:
+            inputs[role] = {"sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
     if args.sample:
         sample = pd.read_csv(SAMPLE_PATH, parse_dates=["timestamp"]).set_index("timestamp").sort_index()
         solar_weather = sample[["solar_kw", "irradiation", "ambient_temp"]]
@@ -342,6 +395,12 @@ def main():
         allow_future_fill=False,
     )
     report["inputMode"] = "synthetic_sample" if args.sample else "local_sources"
+    report["inputManifest"] = inputs
+    report["clockBasis"] = "explicit UTC sample" if args.sample else "assumed local clocks"
+    report["redistributionNotice"] = (
+        "Synthetic Gridium sample. No external input." if args.sample else
+        "Private local inputs. No redistribution of inputs or merged outputs by this workflow."
+    )
     report["intervalMinutes"] = 30
     report["solarAggregation"] = "sample_kW" if args.sample else "sum_inverters_then_mean_kW"
     for output in (args.output, args.norm_output, args.report):
