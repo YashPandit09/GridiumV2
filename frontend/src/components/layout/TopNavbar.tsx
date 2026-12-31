@@ -8,6 +8,7 @@ import { useSocketEmit } from '../../providers/SocketContext'
 const ROUTES = [
     { to: '/overview', label: 'Overview' },
     { to: '/amm', label: 'AMM Floor' },
+    { to: '/intelligence', label: 'Intelligence' },
     { to: '/node/1', label: 'Prosumer' },
     { to: '/zk-terminal', label: 'ZK Terminal' },
     { to: '/about', label: 'About' },

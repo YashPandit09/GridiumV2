@@ -376,6 +376,14 @@ async function runLiveChecks(browser, url) {
     await page.getByText('FILLED ·').first().waitFor({ timeout: 5000 })
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'amm-execute.png') })
 
+    // Navigate to Intelligence page and verify active fallback/approved policy & held-out comparison.
+    await page.getByRole('link', { name: 'Intelligence' }).click()
+    await page.getByTestId('policy-mode-badge').waitFor({ state: 'visible', timeout: 5000 })
+    await page.getByText('Fixed 134 bps').first().waitFor({ timeout: 5000 })
+    await page.getByText('Rule-based').first().waitFor({ timeout: 5000 })
+    assert.match(await page.locator('main').innerText(), /recommend_fee_only/)
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'intelligence.png') })
+
     // Navigate to node 0 and confirm live node reading renders.
     await page.getByRole('link', { name: 'Overview' }).click()
     await page.getByTestId('node-zero').click()

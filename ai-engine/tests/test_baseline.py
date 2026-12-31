@@ -59,14 +59,25 @@ def test_actor_weights_round_trip(tmp_path):
 
 
 def test_legacy_training_shape():
-    # P1-04. The normalizer has class constants and needs no private training data.
-    legacy = AegisGridEnv.__new__(AegisGridEnv)
-    obs = legacy._build_state(1, 55, 0.08)
-    assert obs.shape == (3,)
+    # Phase 5 (P1-04): AegisGridEnv now shares the unified 7-dim contract; legacy 3-dim vectors are rejected.
+    from aegis_training_env import build_legacy_3dim_obs
+    from model_registry import PolicyController
+
+    unified = AegisGridEnv()
+    obs, _ = unified.reset(seed=0)
+    assert obs.shape == (7,)
+    assert obs.dtype == np.float32
     assert main.agent.actor.net[0].in_features == 7
-    with pytest.raises(RuntimeError, match="shapes cannot be multiplied"):
-        main.agent.select_action(obs, explore=False)
-    assert isinstance(main.agent.select_action(np.zeros(7), explore=False), float)
+
+    legacy_obs = build_legacy_3dim_obs(1, 55, 0.08)
+    assert legacy_obs.shape == (3,)
+    with pytest.raises(ValueError, match="Expected state shape"):
+        main.agent.select_action(legacy_obs, explore=False)
+    ctrl = PolicyController()
+    fallback = ctrl.select_fee(legacy_obs)
+    assert fallback["mode"] == "fallback_baseline"
+    assert fallback["feeBps"] == 134
+    assert isinstance(main.agent.select_action(np.zeros(7, dtype=np.float32), explore=False), float)
 
 
 def trajectory(seed, fee, flexible_fraction=0.3):
