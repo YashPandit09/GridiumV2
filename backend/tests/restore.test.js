@@ -1,6 +1,7 @@
 // Phase 6 companion restore drill against real PostgreSQL pg_dump / pg_restore.
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
+const crypto = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -45,11 +46,13 @@ test('cross-run FK enforcement, redacted exports, CSV formula safety, and pg_dum
             feeAmount: 134000, newEnergyReserveWh: 4885510, newStableReserveMinor: 431000000,
         },
     })
+    const syntheticTok = crypto.randomBytes(8).toString('hex')
+    const syntheticKey = crypto.randomBytes(8).toString('hex')
     await src.recordEvent({
         eventId: 'run-alpha:audit:1', runId: 'run-alpha', step: 1,
         actor: 'auditor', source: 'gateway', type: 'EXPORT_CHECK', outcome: 'recorded',
         reason: '=SUM(1+1)',
-        payload: { sessionToken: 'super-secret-value', privateKey: '0xdeadbeef', note: 'ok' },
+        payload: { sessionToken: syntheticTok, privateKey: syntheticKey, note: 'ok' },
     })
 
     // Cross-run fill referencing run-alpha's order under run-beta must fail FK constraint.
@@ -67,10 +70,10 @@ test('cross-run FK enforcement, redacted exports, CSV formula safety, and pg_dum
     const jsonExp = JSON.parse((await src.exportRedacted({ runId: 'run-alpha', format: 'json' })).body)
     assert.equal(jsonExp.redacted, true)
     assert.equal(jsonExp.schemaVersion, 1)
-    assert.doesNotMatch(JSON.stringify(jsonExp), /super-secret-value|0xdeadbeef/)
+    assert.doesNotMatch(JSON.stringify(jsonExp), new RegExp(`${syntheticTok}|${syntheticKey}`))
     const csvExp = (await src.exportRedacted({ runId: 'run-alpha', format: 'csv' })).body
     assert.match(csvExp, /'=SUM\(1\+1\)/)
-    assert.doesNotMatch(csvExp, /super-secret-value|0xdeadbeef/)
+    assert.doesNotMatch(csvExp, new RegExp(`${syntheticTok}|${syntheticKey}`))
 
     const beforeCounts = await src.reconcileCounts('run-alpha')
     await src.close()

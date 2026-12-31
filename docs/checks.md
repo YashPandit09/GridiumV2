@@ -44,17 +44,17 @@ The install uses binary wheels and SHA-256 checks for the 44 lab pins. Use a fre
 
 ## Results and interpretation
 
-See the [Phase 6 evidence](evidence/phase-6.md), [Phase 5 evidence](evidence/phase-5.md), [Phase 4 evidence](evidence/phase-4.md), [Phase 2 and 3 review](evidence/review-2-3.md) and [redacted transcript](evidence/phase-1.md) for current evidence. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
+See the [Phase 7 evidence](evidence/phase-7.md), [Phase 6 evidence](evidence/phase-6.md), [Phase 5 evidence](evidence/phase-5.md), [Phase 4 evidence](evidence/phase-4.md), [Phase 2 and 3 review](evidence/review-2-3.md) and [redacted transcript](evidence/phase-1.md) for current evidence. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
 
-|Check|Through Phase 6|
+|Check|Through Phase 7|
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit (`shared/market.d.mts` added). Production build succeeds with a large bundle advisory.|
 |Frontend lint|Zero warnings allowed. Passes.|
-|Gateway & PostgreSQL 17|Node syntax, `check-gateway.mjs` and 18 Node tests pass against real portable PostgreSQL 17.12 (`pg_dump -Fc` → `pg_restore` drill, T17 crash/outbox/retry/409, 48-step replay, gap markers, redacted exports, CSV formula safety, outage hold). CI runs a `postgres:17` service container.|
-|Python|106 engine tests pass covering Phases 1–5.|
+|Gateway, PostgreSQL 17 & Auth|Node syntax, `check-gateway.mjs` and 23 Node tests pass across gateway/stream, real portable PostgreSQL 17.12 (`pg_dump -Fc` → `pg_restore`, T17 crash/outbox/retry/409, replay, redacted exports, outage hold), exhaustive 6-role RBAC matrix, `AUTH_REQUIRED=1` + `ENGINE_SHARED_SECRET` + live Socket.IO revocation + Ed25519 device signing + TLS self-signed rejection. CI runs a `postgres:17` service container.|
+|Python|107 engine tests pass covering Phases 1–5 plus cross-language Python `DeviceClient` → Node `devices.js` Ed25519 signature verification.|
 |Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss, second launch and static mode.|
-|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers stubbed edge cases, replay quote parity, swap recovery across reload, delayed policy fallback, `/replay` with live PostgreSQL 17 (`137` ticks, `142` events, `2` fills, `0` outbox pending), 48 consecutive live steps, and reset deduplication across reconnect.|
-|Security|Ruff E9 and F and both active npm audits (including `pg`) report zero issues locally. `detect-secrets`, `bandit`, and `pip-audit` run on Linux CI after push.|
+|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome passed in Phase 6 against live PostgreSQL 17 (`137` ticks, `142` events, `2` fills, `0` outbox pending, `/replay` scrubber, 48 consecutive live steps, reset deduplication across reconnect).|
+|Security|Ruff E9 and F and both active npm audits report zero issues locally. `detect-secrets`, `bandit`, and `pip-audit` run on Linux CI after push.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
 Original lint locations relative to frontend/src were components/ui/BootSplash.tsx:49 and MobileGuard.tsx:15 (effect state), GlowButton.tsx:81 (suppressed type check), pages/NodePage.tsx:351 (extra memo dependency) and :353 (two random calls in render). The small fixes use a store subscription, lazy media state, a CSS variable spread and a stable demo identifier. No rules were disabled.
@@ -71,7 +71,7 @@ The maintainer owns each entry through the subsystem shown. The navbar marks the
 |P1-04|**Resolved in Phase 5.** `aegis_training_env.py` wraps the unified 7-dim `AegisEnv(source="csv")`; `train_agent.py` uses scalar fee fractions `[0.001, 0.05]` and the same reward; `model_registry.py` enforces manifest/checksum/schema/dimension/latency fallback to `134 bps`; `evaluate.py` exports held-out 3-policy comparison. See [phase-5.md](evidence/phase-5.md) and [model-card.md](model-card.md).|ML, P5.|
 |P1-05|**Resolved in Phase 4.** Flexible household dispatch (`dispatch.py`) responds to integer fee bps via WTP/WTA schedules; `flexible_fraction=0.3` diverges across `10` vs `500` bps while `flexible_fraction=0.0` remains invariant. See [phase-4.md](evidence/phase-4.md).|Market, P4.|
 |P1-06|**Resolved in Phase 3** (`da51351`, `fe0d4bc`, `dcac4eb`). `physicsVersion = "3.1"` enforces bus-side `kW * 0.5h` accounting (`<= 1e-6 kWh`), explicit efficiencies/rate limits, strict nighttime zero solar, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, frozen `fixtures/day.json`, and provenance-tracked causal preprocessing (`docs/data.md`, `docs/energy-model.md`). See [phase-3.md](evidence/phase-3.md).|Simulation, P3.|
-|P1-07|Unauthenticated routes, cross-origin access, local mock events and a development verifier preclude trusted operation.|Access P7, chain P10 and proofs P11. Keep local and synthetic. See the [risk register](threat-model.md).|
+|P1-07|**Partially resolved in Phase 7.** `AUTH_REQUIRED=1` adds RBAC (`policy.js`), short-lived sessions/revocation/CSRF/Origin checks (`session.js`), `ENGINE_SHARED_SECRET` engine isolation, redacted `ACCESS_DENIED` logging, and Ed25519 device signing (`devices.js`, `device_client.py`). Chain P10 and ZK proofs P11 remain; keep local and synthetic. See [phase-7.md](evidence/phase-7.md), [access-matrix.md](access-matrix.md) and [threat-model.md](threat-model.md).|Access P7 (**done**), chain P10 and proofs P11.|
 |P1-08|**Partially resolved in Phase 2.** FastAPI `@app.on_event("startup")` migrated to `lifespan`. Starlette `httpx` TestClient deprecation warning and large Vite chunk remain.|UI/Engine, P15. Update test client and profile bundle.|
 |P1-09|Inherited Hardhat lock reports 19 low, 15 moderate, 20 high and 1 critical (handlebars).|Chain maintainer. Quarantine until reviewed. No install, CI execution, deploy or wallet use. Review by 2027-01-30 or before any chain work, whichever comes first. No approval to enable it by expiry.|
 
@@ -91,4 +91,4 @@ The [combined evidence](evidence/review-2-3.md) records observation-age and cloc
 
 Use the individual startup commands in the README for diagnostics. To compare against the original source safely, create a separate worktree with `git worktree add --detach ../Gridium-baseline a3a0f66`. Inspect it offline. The legacy launcher may clear unrelated ports. For a working Phase 1 rollback use the tested revision in the transcript. Re-run the smoke test and check the original listener before and after. No shared history rewrite is needed.
 
-See the Phase 5 evidence and the CI run for the exact revision before advancing. Phase 6 has not started. Database storage, auth, contracts, proving and public hosting remain outside Phase 5.
+Phases 6 and 7 are complete and verified. The next planned stage is Phase 8 (security operations and investigation). Chain deployment, ZK proving and public hosting remain outside Phase 7.

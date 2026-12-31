@@ -59,11 +59,11 @@ Ratings are qualitative estimates before controls. The project maintainer owns a
 
 |Risk and service|Likelihood / impact|Owner and mitigation|Test ID and expected evidence|Residual exposure|
 |---|---|---|---|---|
-|Spoofed meter, ingestion|High / high, false identity|Gateway P7, enroll and verify devices|S01 unknown meter rejected|Stolen device key|
-|Tampered reading or report, ingestion and exports|High / high, lost evidence|Evidence P7/11, validate signatures and check exported copy|T01 modified fixture rejected and recorded|Compromised producer|
+|Spoofed meter, ingestion|High / high, false identity|Gateway P7 (**implemented** in `devices.js` + `device_client.py` + `reading.v1.json`), enroll & verify Ed25519 devices|S01 unknown/revoked meter rejected (`access.test.js`, `test_device_client.py`)|Stolen device key|
+|Tampered reading or report, ingestion and exports|High / high, lost evidence|Evidence P7/11 (P7 Ed25519 signature + redacted CSV/JSON exports complete; P11 proofs pending)|T01 modified reading rejected (`invalid_signature`), CSV formula neutralized|Compromised producer|
 |Repudiated release, case store|Medium / high, missing accountability|Operations P8, record actor, action, time and reason|R01 reconstruct decision from case|Shared accounts|
-|Private load disclosure, browser and proof API|High / high, privacy loss|Privacy P7/11, role filters and minimize inputs|I01 inspect restricted views, exports and browser traffic|Aggregate inference|
-|Slow consumer, stream|Medium / high, stale decisions|Engine P2/14, bound queues and indicate gaps|D01 stall then reconnect and reconcile|Resource saturation|
-|Privilege escalation, commands and ledger|High / critical, unauthorized settlement|Access P7/13, authorize at every authority|E01 ordinary user cannot place hold, denial logged|Privileged account misuse|
+|Private load disclosure, browser and proof API|High / high, privacy loss|Privacy P7/11 (P7 cross-node RBAC + operational log redaction complete; P11 proofs pending)|I01 cross-node read `403`, raw `loadKW`/`generationKW` omitted from `events`|Aggregate inference|
+|Slow consumer, stream|Medium / high, stale decisions|Engine P2/14 (P2 cursor/gaps/freshness complete; P14 load pending)|D01 stall then reconnect and reconcile|Resource saturation|
+|Privilege escalation, commands and ledger|High / critical, unauthorized settlement|Access P7/13 (P7 `policy.js`, `session.js`, `AUTH_REQUIRED=1`, `ENGINE_SHARED_SECRET` complete)|E01 ordinary user denied chaos/admin/other-node actions, denial audited (`access.test.js`, `roles.test.js`)|Privileged account misuse|
 
 Unauthorized settlement, lost evidence and disclosure of private data block release. Revisit at Phases 4, 7, 10, 11 and 15 and whenever a boundary changes. Keep keys, raw observations and tokens out of CI artifacts.

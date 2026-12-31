@@ -6,13 +6,15 @@ import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
+import hmac
 from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Response
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from aegis_env import AegisEnv, BASELINE_FEE_BPS, MAX_STEPS, FEATURE_ORDER
@@ -271,6 +273,19 @@ async def lifespan(application):
 
 app = FastAPI(title="Gridium engine", lifespan=lifespan)
 app.state.paused = False  # test harness only, no public pause control
+ENGINE_SHARED_SECRET = os.getenv("ENGINE_SHARED_SECRET", "")
+
+
+@app.middleware("http")
+async def require_service_key(request: Request, call_next):
+    # Phase 7: when ENGINE_SHARED_SECRET is configured, direct unauthenticated calls cannot bypass the gateway.
+    if ENGINE_SHARED_SECRET and request.url.path != "/health":
+        provided = request.headers.get("x-gridium-service-key", "")
+        if not hmac.compare_digest(provided, ENGINE_SHARED_SECRET):
+            return JSONResponse(status_code=401, content={"detail": "Engine service authentication required"})
+    return await call_next(request)
+
+
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

@@ -1,0 +1,295 @@
+// Phase 7 end-to-end access, session revocation, Ed25519 device identity, engine isolation, and TLS rejection tests.
+const { test, before, after } = require('node:test')
+const assert = require('node:assert/strict')
+const { spawn } = require('node:child_process')
+const crypto = require('node:crypto')
+const https = require('node:https')
+const net = require('node:net')
+const path = require('node:path')
+const { io } = require('../../frontend/node_modules/socket.io-client')
+const { startTempPostgres } = require('../db/pg_local')
+const { createStore } = require('../db/store')
+const { canonicalReadingBytes, createDeviceRegistry } = require('../auth/devices')
+const { createSessionManager, hashPassword, verifyPassword } = require('../auth/session')
+
+const root = path.resolve(__dirname, '..', '..')
+let pgInfo = null
+let dbUrl = process.env.TEST_DATABASE_URL || ''
+
+before(async () => {
+    if (!dbUrl) {
+        pgInfo = await startTempPostgres({ dbName: 'gridium_access_test' })
+        dbUrl = pgInfo.connectionString
+    }
+})
+
+after(() => {
+    if (pgInfo) pgInfo.stop()
+})
+
+function freePort() {
+    return new Promise((resolve, reject) => {
+        const s = net.createServer()
+        s.once('error', reject)
+        s.listen(0, '127.0.0.1', () => {
+            const p = s.address().port
+            s.close(() => resolve(p))
+        })
+    })
+}
+
+async function waitForHealth(url) {
+    const deadline = Date.now() + 15000
+    while (Date.now() < deadline) {
+        try {
+            const r = await fetch(url + '/health')
+            if (r.ok) return
+        } catch { /* retry */ }
+        await new Promise(r => setTimeout(r, 150))
+    }
+    throw new Error(`Timed out waiting for ${url}/health`)
+}
+
+test('password hashing, session expiry, and device Ed25519 enrollment/rotation/revocation', async () => {
+    const h = hashPassword('disposable-lab-pass')
+    assert.equal(verifyPassword('disposable-lab-pass', h), true)
+    assert.equal(verifyPassword('wrong', h), false)
+
+    let fakeNow = Date.UTC(2026, 5, 1, 12, 0, 0)
+    const mgr = createSessionManager({ ttlMs: 1000, now: () => fakeNow })
+    const testPass = crypto.randomBytes(8).toString('hex')
+    mgr.registerUser({ userId: 'u0', username: 'p0', password: testPass, role: 'prosumer', nodeId: 0 })
+    const s = mgr.authenticate('p0', testPass)
+    assert.ok(mgr.verifyToken(s.token))
+    fakeNow += 1001
+    assert.equal(mgr.verifyToken(s.token), null)
+
+    const store = createStore(dbUrl, { revision: 'phase7-dev' })
+    await store.migrate()
+    const reg = createDeviceRegistry({ store, maxAgeMs: 30_000, now: () => fakeNow })
+
+    const { publicKey: pub1, privateKey: priv1 } = crypto.generateKeyPairSync('ed25519')
+    const pub1Pem = pub1.export({ type: 'spki', format: 'pem' })
+    const priv1Pem = priv1.export({ type: 'pkcs8', format: 'pem' })
+
+    // Reject registering a private key.
+    await assert.rejects(() => reg.enroll({ deviceId: 'm-0', nodeId: 0, publicKeyPem: priv1Pem }))
+    await reg.enroll({ deviceId: 'm-0', registrationVersion: 1, nodeId: 0, publicKeyPem: pub1Pem })
+
+    const sign = (priv, overrides = {}) => {
+        const base = {
+            schemaVersion: 1,
+            deviceId: 'm-0',
+            registrationVersion: 1,
+            nodeId: 0,
+            runId: 'run-dev-1',
+            sequence: 1,
+            observedAt: new Date(fakeNow).toISOString(),
+            units: { power: 'kW', charge: '%' },
+            generationKW: 5,
+            loadKW: 1.5,
+            socPct: 50,
+            ...overrides,
+        }
+        base.signatureB64 = crypto.sign(null, canonicalReadingBytes(base), priv).toString('base64')
+        return base
+    }
+
+    // Valid reading accepted once.
+    const r1 = sign(priv1)
+    assert.equal((await reg.ingestReading(r1)).accepted, true)
+    // Duplicate sequence rejected (409).
+    assert.equal((await reg.ingestReading(r1)).status, 409)
+    // Stale reading rejected (422).
+    assert.equal((await reg.ingestReading(sign(priv1, { sequence: 2, observedAt: new Date(fakeNow - 60_000).toISOString() }))).reason, 'stale_or_future_reading')
+    // Unknown device rejected (403).
+    assert.equal((await reg.ingestReading(sign(priv1, { deviceId: 'unknown', sequence: 3 }))).reason, 'unknown_device')
+    // Tampered payload rejected (401).
+    const tampered = { ...sign(priv1, { sequence: 4 }), loadKW: 99 }
+    assert.equal((await reg.ingestReading(tampered)).reason, 'invalid_signature')
+    // Revoke v1 -> rejected; enroll v2 -> accepted while v1 history stays intact.
+    await reg.revoke('m-0', 1)
+    assert.equal((await reg.ingestReading(sign(priv1, { sequence: 5 }))).reason, 'revoked_device')
+    const { publicKey: pub2, privateKey: priv2 } = crypto.generateKeyPairSync('ed25519')
+    await reg.enroll({ deviceId: 'm-0', registrationVersion: 2, nodeId: 0, publicKeyPem: pub2.export({ type: 'spki', format: 'pem' }) })
+    assert.equal((await reg.ingestReading(sign(priv2, { registrationVersion: 2, sequence: 6 }))).accepted, true)
+    // Ensure operational event log omitted raw private loadKW/generationKW and secrets.
+    const evs = await store.listEvents({ runId: 'run-dev-1', limit: 20 })
+    assert.doesNotMatch(JSON.stringify(evs), /"loadKW"|"generationKW"|PRIVATE KEY/)
+    await store.close()
+})
+
+test('protected gateway + engine: two households, live socket revocation, CSRF, direct engine block, and denial audit', async () => {
+    const enginePort = await freePort()
+    const gwPort = await freePort()
+    const sharedSecret = crypto.randomBytes(16).toString('hex')
+    const p0 = crypto.randomBytes(8).toString('hex')
+    const p1 = crypto.randomBytes(8).toString('hex')
+    const pAdm = crypto.randomBytes(8).toString('hex')
+    const pAud = crypto.randomBytes(8).toString('hex')
+    const labUsers = [
+        { userId: 'h0', username: 'home0', password: p0, role: 'prosumer', nodeId: 0 },
+        { userId: 'h1', username: 'home1', password: p1, role: 'prosumer', nodeId: 1 },
+        { userId: 'adm', username: 'admin', password: pAdm, role: 'admin' },
+        { userId: 'aud', username: 'auditor', password: pAud, role: 'auditor' },
+    ]
+    const pyBin = process.platform === 'win32'
+        ? path.join(root, '.venv', 'Scripts', 'python.exe')
+        : path.join(root, '.venv', 'bin', 'python')
+    const engineExe = require('node:fs').existsSync(pyBin) ? pyBin : 'python3'
+
+    const engineProc = spawn(engineExe, ['ai-engine/main.py'], {
+        cwd: root,
+        env: { ...process.env, AI_PORT: String(enginePort), ENGINE_SHARED_SECRET: sharedSecret },
+        stdio: 'ignore',
+    })
+    const gwProc = spawn(process.execPath, ['backend/index.js'], {
+        cwd: root,
+        env: {
+            ...process.env,
+            PORT: String(gwPort),
+            AI_ENGINE_URL: `http://127.0.0.1:${enginePort}`,
+            DATABASE_URL: dbUrl,
+            AUTH_REQUIRED: '1',
+            ENGINE_SHARED_SECRET: sharedSecret,
+            LAB_USERS_JSON: JSON.stringify(labUsers),
+        },
+        stdio: 'ignore',
+    })
+
+    const engineUrl = `http://127.0.0.1:${enginePort}`
+    const gwUrl = `http://127.0.0.1:${gwPort}`
+    let sock0, sock1
+    try {
+        await waitForHealth(engineUrl)
+        await waitForHealth(gwUrl)
+
+        // Direct unauthenticated engine call cannot bypass policy (401).
+        const directRes = await fetch(engineUrl + '/nodes')
+        assert.equal(directRes.status, 401)
+        const directSwap = await fetch(engineUrl + '/swap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        assert.equal(directSwap.status, 401)
+
+        // Login both households, admin, and auditor.
+        const login = async (username, password) => {
+            const r = await fetch(gwUrl + '/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password }),
+            })
+            assert.equal(r.status, 200)
+            return r.json()
+        }
+        const s0 = await login('home0', p0)
+        const s1 = await login('home1', p1)
+        const sAdm = await login('admin', pAdm)
+        const sAud = await login('auditor', pAud)
+
+        // Each prosumer reads its own node, is denied the other node and admin/operator routes.
+        assert.equal((await fetch(gwUrl + '/node/0', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 200)
+        assert.equal((await fetch(gwUrl + '/node/1', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 403)
+        assert.equal((await fetch(gwUrl + '/node/1', { headers: { Authorization: `Bearer ${s1.token}` } })).status, 200)
+        assert.equal((await fetch(gwUrl + '/node/0', { headers: { Authorization: `Bearer ${s1.token}` } })).status, 403)
+        assert.equal((await fetch(gwUrl + '/devices/enroll', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${s0.token}`, 'Content-Type': 'application/json' },
+            body: '{}',
+        })).status, 403)
+
+        // Browser write with untrusted Origin or missing CSRF token is denied (403).
+        assert.equal((await fetch(gwUrl + '/auth/sessions/nope/revoke', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${sAdm.token}`,
+                Origin: 'https://evil.example',
+                'X-CSRF-Token': sAdm.csrfToken,
+            },
+        })).status, 403)
+        assert.equal((await fetch(gwUrl + '/auth/sessions/nope/revoke', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${sAdm.token}`,
+                Origin: 'http://127.0.0.1:5173',
+            },
+        })).status, 403)
+
+        // Open authenticated sockets for both households.
+        sock0 = io(gwUrl, { transports: ['websocket'], auth: { token: s0.token }, reconnection: false })
+        sock1 = io(gwUrl, { transports: ['websocket'], auth: { token: s1.token }, reconnection: false })
+        await Promise.all([
+            new Promise((resolve, reject) => { sock0.once('connect', resolve); sock0.once('connect_error', reject) }),
+            new Promise((resolve, reject) => { sock1.once('connect', resolve); sock1.once('connect_error', reject) }),
+        ])
+
+        // Prosumer cannot invoke chaos even while connected.
+        const deniedAck = await sock0.timeout(2000).emitWithAck('chaos:cloud_cover', { commandId: 'bad', expectedRunId: 'x' })
+        assert.equal(deniedAck.status, 'denied')
+
+        // Revoke home0's session while its socket is open -> disconnected; home1 stays alive!
+        const revokedEvt = new Promise(resolve => sock0.once('auth_revoked', resolve))
+        const revokeRes = await fetch(gwUrl + `/auth/sessions/${s0.sessionId}/revoke`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${sAdm.token}`,
+                Origin: 'http://127.0.0.1:5173',
+                'X-CSRF-Token': sAdm.csrfToken,
+            },
+        })
+        assert.equal(revokeRes.status, 200)
+        assert.equal((await revokedEvt).reason, 'session_revoked')
+        assert.equal((await fetch(gwUrl + '/node/0', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 401)
+        assert.equal((await fetch(gwUrl + '/node/1', { headers: { Authorization: `Bearer ${s1.token}` } })).status, 200)
+        assert.equal(sock1.connected, true)
+
+        // Auditor can read redacted security-audit denial logs with zero secrets exposed.
+        const auditRes = await fetch(gwUrl + '/history/events?runId=security-audit', {
+            headers: { Authorization: `Bearer ${sAud.token}` },
+        })
+        assert.equal(auditRes.status, 200)
+        const auditBody = await auditRes.text()
+        assert.match(auditBody, /ACCESS_DENIED/)
+        assert.doesNotMatch(auditBody, new RegExp(`${s0.token}|${sAdm.token}|${sharedSecret}|${p0}|${pAdm}`))
+    } finally {
+        sock0?.disconnect()
+        sock1?.disconnect()
+        gwProc.kill()
+        engineProc.kill()
+    }
+})
+
+test('TLS client rejects an untrusted self-signed certificate by default', async () => {
+    // Generate a disposable self-signed cert only if openssl is available locally.
+    const { execFileSync } = require('node:child_process')
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const openssl = process.platform === 'win32' && fs.existsSync('C:\\Program Files\\Git\\usr\\bin\\openssl.exe')
+        ? 'C:\\Program Files\\Git\\usr\\bin\\openssl.exe'
+        : 'openssl'
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gridium-tls-'))
+    const keyPath = path.join(dir, 'k.pem')
+    const certPath = path.join(dir, 'c.pem')
+    try {
+        try {
+            execFileSync(openssl, ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath, '-days', '1', '-nodes', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore' })
+        } catch {
+            return // Skip cleanly only when openssl CLI is absent.
+        }
+        const srv = https.createServer({ key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) }, (_req, res) => {
+            res.end('ok')
+        })
+        await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve))
+        const port = srv.address().port
+        try {
+            await assert.rejects(
+                () => new Promise((resolve, reject) => {
+                    https.get(`https://127.0.0.1:${port}/`, resolve).on('error', reject)
+                }),
+                err => /DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY/.test(err.code || err.message),
+            )
+        } finally {
+            srv.close()
+        }
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+})

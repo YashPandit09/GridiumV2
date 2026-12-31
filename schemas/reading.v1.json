@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gridium signed meter reading v1",
+  "description": "Signed reading submitted by an enrolled simulated household device. Verified with Ed25519 against registered public key.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "deviceId": { "type": "string", "pattern": "^[A-Za-z0-9_:-]{1,80}$" },
+    "registrationVersion": { "type": "integer", "minimum": 1 },
+    "nodeId": { "type": "integer", "minimum": 0, "maximum": 14 },
+    "runId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,80}$" },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "observedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "units": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "power": { "const": "kW" },
+        "charge": { "const": "%" }
+      },
+      "required": ["power", "charge"]
+    },
+    "generationKW": { "type": "number", "minimum": 0 },
+    "loadKW": { "type": "number", "minimum": 0 },
+    "socPct": { "type": "number", "minimum": 0, "maximum": 100 },
+    "signatureB64": { "type": "string", "minLength": 16, "maxLength": 256 }
+  },
+  "required": [
+    "schemaVersion",
+    "deviceId",
+    "registrationVersion",
+    "nodeId",
+    "runId",
+    "sequence",
+    "observedAt",
+    "units",
+    "generationKW",
+    "loadKW",
+    "socPct",
+    "signatureB64"
+  ]
+}
