@@ -50,7 +50,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from aegis_env import AegisEnv
-from ddpg_agent import DDPGAgent, Actor, DEVICE
+from ddpg_agent import DDPGAgent, DEVICE
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = FastAPI(title="AegisGrid AI Engine", version="2.0.0")

@@ -284,7 +284,7 @@ class DDPGAgent:
         print(f"[DDPG] Weights saved → {path}")
 
     def load(self, path: str = "actor_weights.pth"):
-        self.actor.load_state_dict(torch.load(path, map_location=DEVICE))
+        self.actor.load_state_dict(torch.load(path, map_location=DEVICE, weights_only=True))
         self.actor_target.load_state_dict(self.actor.state_dict())
         print(f"[DDPG] Weights loaded ← {path}")
 

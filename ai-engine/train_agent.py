@@ -16,15 +16,12 @@ Outputs:
 """
 
 import os
-import json
 import numpy as np
-import pandas as pd
-import torch
 import csv
 import time
 
 # Local imports
-from ddpg_agent import DDPGAgent, DEVICE, BATCH_SIZE
+from ddpg_agent import DDPGAgent, DEVICE
 from aegis_training_env import AegisGridEnv
 
 # ── Config ────────────────────────────────────────────────────────────────────

@@ -192,7 +192,6 @@ class AegisEnv(gym.Env):
         """
         imbalance   = raw["gridImbalance"]
         generation  = max(raw["generation"], 1.0)
-        total_load  = max(raw["gridLoad"],   1.0)
         price       = raw["price"]
 
         # grid_balance — penalises deviation from zero imbalance; peaks at 1.0 when balanced

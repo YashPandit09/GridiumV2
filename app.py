@@ -26,7 +26,10 @@ def port(key, default):
 def services(prod):
     ai = port("AI_PORT", 8001)
     gateway = port("PORT", 8000)
-    host = "0.0.0.0" if prod and (os.getenv("RENDER") or os.getenv("IS_RENDER")) else LOCAL
+    host = LOCAL
+    if prod and (os.getenv("RENDER") or os.getenv("IS_RENDER")):
+        # The hosted gateway must accept external connections. The engine stays local.
+        host = "0.0.0.0"  # nosec B104
     node = shutil.which("node")
     if not node or not (ROOT / "backend/node_modules/express").is_dir():
         raise RuntimeError("Install Node and run npm ci --prefix backend first")

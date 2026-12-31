@@ -5,6 +5,8 @@ param(
     [switch]$RequireProof
 )
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 otherwise waits for progress UI on each REST request.
+$ProgressPreference = "SilentlyContinue"
 $counts = @{ PASS = 0; FAIL = 0; SKIP = 0 }
 
 function Test-GridiumEndpoint([string]$Name, [scriptblock]$Check) {

@@ -20,6 +20,14 @@ const axios = require('axios')
 const PORT = process.env.PORT || 8000
 const HOST = process.env.GATEWAY_HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1')
 const AI_ENGINE_URL = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8001'
+// Limit direct access to local engines. Remote configurations retain Axios proxy policy.
+const engineHost = new URL(AI_ENGINE_URL).hostname
+const loopback = ['localhost', 'localhost.', '[::1]'].includes(engineHost)
+    || (require('node:net').isIPv4(engineHost) && engineHost.startsWith('127.'))
+const engine = axios.create({
+    baseURL: AI_ENGINE_URL,
+    ...(loopback ? { proxy: false, maxRedirects: 0 } : {}),
+})
 const TICK_INTERVAL_MS = 500    // match frontend MOCK_INTERVAL
 const EVENT_INTERVAL_MS = 2500  // random grid events
 
@@ -80,7 +88,7 @@ let eventTimer = null
 
 async function fetchTick() {
     try {
-        const { data } = await axios.get(`${AI_ENGINE_URL}/tick`, { timeout: 400 })
+        const { data } = await engine.get('/tick', { timeout: 400 })
         io.emit('simulation_tick', data)
 
         // If the physics engine returned slash events, broadcast them too
@@ -127,7 +135,7 @@ async function forwardChaos(chaosType) {
     if (!pythonType) return
 
     try {
-        await axios.post(`${AI_ENGINE_URL}/chaos`, { type: pythonType }, { timeout: 400 })
+        await engine.post('/chaos', { type: pythonType }, { timeout: 400 })
     } catch {
         // Python engine offline — still push the visual event to frontend
     }
@@ -164,7 +172,7 @@ app.get('/health', (_req, res) => res.json({ status: 'ok', gateway: 'AegisGrid v
 
 app.get('/market-state', async (_req, res) => {
     try {
-        const { data } = await axios.get(`${AI_ENGINE_URL}/market-state`)
+        const { data } = await engine.get('/market-state')
         res.json(data)
     } catch {
         res.status(503).json({ error: 'AI engine offline' })
@@ -173,7 +181,7 @@ app.get('/market-state', async (_req, res) => {
 
 app.post('/execute-trade', async (req, res) => {
     try {
-        const { data } = await axios.post(`${AI_ENGINE_URL}/swap`, req.body)
+        const { data } = await engine.post('/swap', req.body)
         io.emit('grid_event', makeEvent('SWAP', `${data.amountIn} USDC → ${data.amountOut} kWh`))
         res.json(data)
     } catch {
@@ -183,7 +191,7 @@ app.post('/execute-trade', async (req, res) => {
 
 app.get('/node/:id', async (req, res) => {
     try {
-        const { data } = await axios.get(`${AI_ENGINE_URL}/nodes`)
+        const { data } = await engine.get('/nodes')
         const node = data.nodes[parseInt(req.params.id) - 1]
         res.json(node || { error: 'Node not found' })
     } catch {

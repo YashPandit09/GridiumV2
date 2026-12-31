@@ -1,5 +1,6 @@
 """Integration tests run from the root after npm ci in both apps and UI build."""
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -11,8 +12,11 @@ import app
 
 
 def flight(engine, gateway, *options):
+    shell = shutil.which("pwsh") or (os.name == "nt" and shutil.which("powershell.exe"))
+    if not shell:
+        pytest.fail("Install PowerShell 7 or enable Windows PowerShell 5.1 for flight checks")
     result = subprocess.run(
-        ["pwsh", "-NoProfile", "-File", "scripts/e2e-flight-check.ps1",
+        [shell, "-NoProfile", "-File", "scripts/e2e-flight-check.ps1",
          "-Engine", engine, "-Gateway", gateway, *options],
         cwd=app.ROOT, capture_output=True, text=True, timeout=65
     )
@@ -99,6 +103,11 @@ def test_live_stack_and_shutdown(monkeypatch):
 
 @pytest.mark.parametrize("production", [False, True])
 def test_repeat_launch(production, monkeypatch):
+    # Make readiness fail if an internal HTTP request accidentally uses a proxy.
+    for key in ("no_proxy", "NO_PROXY", "npm_config_no_proxy"):
+        monkeypatch.delenv(key, raising=False)
+    for key in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"):
+        monkeypatch.setenv(key, "http://127.0.0.1:1")
     if production:
         monkeypatch.setenv("PORT", "18080")
         monkeypatch.setenv("AI_PORT", "18081")

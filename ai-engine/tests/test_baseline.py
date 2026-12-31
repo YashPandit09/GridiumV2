@@ -47,6 +47,19 @@ def test_commands_and_missing_routes(client):
     assert client.post("/swap", json={}).status_code == 404  # P1-03
 
 
+def test_actor_weights_round_trip(tmp_path):
+    import torch
+
+    agent = main.DDPGAgent()
+    weights = tmp_path / "actor.pth"
+    agent.save(weights)
+    restored = main.DDPGAgent()
+    restored.load(weights)
+    for layer, expected in agent.actor.state_dict().items():
+        torch.testing.assert_close(restored.actor.state_dict()[layer], expected)
+        torch.testing.assert_close(restored.actor_target.state_dict()[layer], expected)
+
+
 def test_legacy_training_shape():
     # P1-04. The normalizer has class constants and needs no private training data.
     legacy = AegisGridEnv.__new__(AegisGridEnv)

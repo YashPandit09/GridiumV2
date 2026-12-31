@@ -31,7 +31,6 @@ Usage:
 """
 
 import os
-import sys
 import pandas as pd
 import numpy as np
 
@@ -255,7 +254,7 @@ norm_constants = {
 norm_path = os.path.join(SCRIPT_DIR, "norm_constants.json")
 with open(norm_path, "w") as f:
     json.dump(norm_constants, f, indent=2)
-print(f"\n  Normalization constants saved → norm_constants.json")
+print("\n  Normalization constants saved → norm_constants.json")
 
 
 # ════════════════════════════════════════════════════════════
