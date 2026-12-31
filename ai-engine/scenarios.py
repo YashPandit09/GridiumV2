@@ -146,7 +146,13 @@ def write_fixture(path: Path, seed: int = 42, name: str = "normal") -> dict:
     day = build_day_scenario(seed=seed, name=name)
     verify_day_balance(day)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(day, indent=2) + "\n", encoding="utf-8")
+    header = {k: v for k, v in day.items() if k != "intervals"}
+    lines = [json.dumps(header, separators=(",", ":"))[:-1] + ',"intervals":[']
+    for idx, row in enumerate(day["intervals"]):
+        suffix = "," if idx < len(day["intervals"]) - 1 else ""
+        lines.append(json.dumps(row, separators=(",", ":")) + suffix)
+    lines.append("]}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return day
 
 

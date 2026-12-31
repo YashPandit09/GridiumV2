@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "physicsVersion": "3.0",
+  "toleranceKwh": 0.000001,
+  "cases": [
+    {
+      "name": "unit_charge_room",
+      "description": "10 kWh battery at 50%, 2 kW net surplus for 30 min at unit efficiency -> 60%.",
+      "params": {
+        "interval_hours": 0.5,
+        "eta_charge": 1.0,
+        "eta_discharge": 1.0,
+        "max_charge_kw": 5.0,
+        "max_discharge_kw": 5.0,
+        "allow_neighbor_trade": false,
+        "allow_grid_import": false,
+        "allow_grid_export": false
+      },
+      "gen_kw": [2.0],
+      "load_kw": [0.0],
+      "stored_kwh": [5.0],
+      "capacity_kwh": [10.0],
+      "expected": {
+        "charge_kwh": 1.0,
+        "charge_loss_kwh": 0.0,
+        "new_stored_kwh": [6.0],
+        "soc_pct": [60.0],
+        "spill_kwh": 0.0,
+        "exported_ext_kwh": 0.0
+      }
+    },
+    {
+      "name": "unit_charge_cap",
+      "description": "10 kWh battery at 95%, 2 kW net surplus for 30 min at unit efficiency -> 100%, 0.5 kWh spilled.",
+      "params": {
+        "interval_hours": 0.5,
+        "eta_charge": 1.0,
+        "eta_discharge": 1.0,
+        "max_charge_kw": 5.0,
+        "max_discharge_kw": 5.0,
+        "allow_neighbor_trade": false,
+        "allow_grid_import": false,
+        "allow_grid_export": false
+      },
+      "gen_kw": [2.0],
+      "load_kw": [0.0],
+      "stored_kwh": [9.5],
+      "capacity_kwh": [10.0],
+      "expected": {
+        "charge_kwh": 0.5,
+        "charge_loss_kwh": 0.0,
+        "new_stored_kwh": [10.0],
+        "soc_pct": [100.0],
+        "spill_kwh": 0.5,
+        "exported_ext_kwh": 0.0
+      }
+    },
+    {
+      "name": "charge_90pct",
+      "description": "2 kW excess for 30 min, 90% charge efficiency -> 1 kWh bus, 0.9 kWh stored, 0.1 kWh lost.",
+      "params": {
+        "interval_hours": 0.5,
+        "eta_charge": 0.9,
+        "eta_discharge": 0.9,
+        "max_charge_kw": 5.0,
+        "max_discharge_kw": 5.0,
+        "allow_neighbor_trade": false,
+        "allow_grid_import": false,
+        "allow_grid_export": false
+      },
+      "gen_kw": [2.0],
+      "load_kw": [0.0],
+      "stored_kwh": [5.0],
+      "capacity_kwh": [10.0],
+      "expected": {
+        "charge_kwh": 1.0,
+        "charge_loss_kwh": 0.1,
+        "new_stored_kwh": [5.9],
+        "spill_kwh": 0.0
+      }
+    },
+    {
+      "name": "discharge_90pct",
+      "description": "0.9 kWh delivered at 90% efficiency -> 1 kWh leaves storage, 0.1 kWh lost.",
+      "params": {
+        "interval_hours": 0.5,
+        "eta_charge": 0.9,
+        "eta_discharge": 0.9,
+        "max_charge_kw": 5.0,
+        "max_discharge_kw": 5.0,
+        "allow_neighbor_trade": false,
+        "allow_grid_import": false,
+        "allow_grid_export": false
+      },
+      "gen_kw": [0.0],
+      "load_kw": [1.8],
+      "stored_kwh": [5.0],
+      "capacity_kwh": [10.0],
+      "expected": {
+        "discharge_kwh": 0.9,
+        "discharge_loss_kwh": 0.1,
+        "new_stored_kwh": [4.0],
+        "served_load_kwh": 0.9,
+        "unserved_kwh": 0.0
+      }
+    },
+    {
+      "name": "shortfall",
+      "description": "4 kW deficit for 30 min with no storage or imports -> 2 kWh unmet, 0 kWh served.",
+      "params": {
+        "interval_hours": 0.5,
+        "eta_charge": 0.9,
+        "eta_discharge": 0.9,
+        "max_charge_kw": 5.0,
+        "max_discharge_kw": 5.0,
+        "allow_neighbor_trade": false,
+        "allow_grid_import": false,
+        "allow_grid_export": false
+      },
+      "gen_kw": [0.0],
+      "load_kw": [4.0],
+      "stored_kwh": [0.0],
+      "capacity_kwh": [10.0],
+      "expected": {
+        "requested_load_kwh": 2.0,
+        "served_load_kwh": 0.0,
+        "unserved_kwh": 2.0,
+        "discharge_kwh": 0.0,
+        "new_stored_kwh": [0.0]
+      }
+    },
+    {
+      "name": "neighbor_trade",
+      "description": "One exports 1 kWh and another imports 1 kWh -> zero external net transfer, one internal delivery.",
+      "params": {
+        "interval_hours": 0.5,
+        "eta_charge": 1.0,
+        "eta_discharge": 1.0,
+        "max_charge_kw": 5.0,
+        "max_discharge_kw": 5.0,
+        "allow_neighbor_trade": true,
+        "allow_grid_import": false,
+        "allow_grid_export": false
+      },
+      "gen_kw": [2.0, 0.0],
+      "load_kw": [0.0, 2.0],
+      "stored_kwh": [10.0, 0.0],
+      "capacity_kwh": [10.0, 10.0],
+      "expected": {
+        "internal_trade_kwh": 1.0,
+        "internal_deliveries_count": 1,
+        "imported_ext_kwh": 0.0,
+        "exported_ext_kwh": 0.0,
+        "served_load_kwh": 1.0,
+        "unserved_kwh": 0.0,
+        "spill_kwh": 0.0
+      }
+    }
+  ]
+}
