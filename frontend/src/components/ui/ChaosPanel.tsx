@@ -21,7 +21,6 @@ export default function ChaosPanel({ emit }: { emit?: (e: string, d?: unknown) =
     const socketEmit = useSocketEmit()
     const fn = emit ?? socketEmit
     const { command, pending, fresh } = useGridStore()
-    const firing = pending
 
     return (
         <div>
@@ -39,7 +38,7 @@ export default function ChaosPanel({ emit }: { emit?: (e: string, d?: unknown) =
                             color: btn.color,
                             background: pending ? `${btn.color}22` : `${btn.color}0E`,
                             border: `1px solid ${btn.color}30`,
-                            opacity: (firing && pending) ? 0.5 : 1,
+                            opacity: pending ? 0.5 : 1,
                         }}
                     >
                         <div className="flex items-center gap-1.5 mb-0.5">

@@ -51,6 +51,13 @@ export function complete(t) {
         || !Number.isSafeInteger(t.energyWh) || !Number.isSafeInteger(t.stableMinor)
         || !near(t.energyWh, t.energyReserve * 1000) || !near(t.stableMinor, t.stableReserve * 1e6)
         || !near(t.feeBps, t.swapFee * 100) || t.feeBps < 10 || t.feeBps > 500) return false
+    if (t.physicsVersion !== undefined) {
+        if (typeof t.physicsVersion !== 'string' || !t.physicsVersion
+            || Date.parse(t.simTime) !== Date.UTC(2000, 0, 1) + (t.step - 1) * 1800000
+            || t.hour !== ((t.step - 1) % 48) / 2) return false
+    }
+    if (t.batterySoc > 100 || t.slashEvents.length > 15 || t.slashEvents.some(e =>
+        !e || !/^0xNode_([0-9]|1[0-4])$/.test(e.node) || !natural(e.penalty_usdc))) return false
     const ids = new Set()
     let power = 0, load = 0, charge = 0
     for (const n of t.nodes) {

@@ -45,14 +45,21 @@ function stream(io, engine, now = Date.now) {
         }
     }
 
+    function stale() {
+        const elapsed = latest ? now() - Date.parse(latest.receivedAt) : Infinity
+        return fault || elapsed < 0 || elapsed >= 1500
+    }
+
     async function command(type, payload) {
         const { commandId, expectedRunId } = payload ?? {}
         const reject = reason => ({ status: 'rejected', reason, commandId })
         if (typeof commandId !== 'string' || !/^[\w-]{1,80}$/.test(commandId)) return reject('Invalid command ID')
-        if (fault || !latest || now() - Date.parse(latest.receivedAt) >= 1500) return reject(fault || 'Stale engine')
+        if (stale()) return reject(fault || 'Stale engine')
         if (expectedRunId !== latest.runId || latest.runId === 'legacy') return reject('Run changed or incompatible')
         try {
             const { data } = await engine.post('/chaos', { type, expectedRunId, commandId }, { timeout: 1000 })
+            // A poll can lose the engine while this acknowledgement is in flight.
+            if (stale()) return reject(fault || 'Stale engine')
             if (data.status !== (type === 'reset' ? 'cleared' : 'injected') || data.event !== type
                 || data.commandId !== commandId || data.runId !== expectedRunId || data.runId !== latest.runId
                 || !Number.isSafeInteger(data.effectiveStep) || data.effectiveStep < 1) {

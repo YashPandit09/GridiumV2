@@ -28,13 +28,14 @@ function mockTick(step: number): Tick {
     return { ...fixture, step, source: 'mock', runId: 'demo', eventId: 'demo:' + step,
         nodes, generation, timestamp, observedAt: new Date(timestamp).toISOString(),
         episode: Math.ceil(step / 48), episodeStep: (step - 1) % 48 + 1,
-        simTime: new Date(Date.UTC(2000, 0, 1, 0, 30) + step * 1800000).toISOString(),
-        hour: ((step + 1) % 48) / 2, gridImbalance: Number((generation - fixture.gridLoad).toFixed(2)),
+        simTime: new Date(Date.UTC(2000, 0, 1) + (step - 1) * 1800000).toISOString(),
+        hour: ((step - 1) % 48) / 2, gridImbalance: Number((generation - fixture.gridLoad).toFixed(2)),
         swapFee, feeBps: Number((swapFee * 100).toFixed(1)), ddpgActive: false, policyMode: 'unavailable' }
 }
 
 export default function WebSocketProvider({ children }: { children: ReactNode }) {
     const source = useGridStore(s => s.source)
+    const requestRef = useRef<string | null>(null)
     const socketRef = useRef<Socket | null>(null)
     const { push, reset } = useOhlcAggregator()
 
@@ -48,11 +49,12 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
         }
         const commandId = crypto.randomUUID()
         const name = event.replace('chaos:', '')
+        requestRef.current = commandId
         const label = name.replaceAll('_', ' ')
         setState({ pending: true, command: `Requested · ${label}` })
         socket.timeout(2500).emit(event, { commandId, expectedRunId: tick.runId },
             (error: Error | null, ack: { status: string, event: string, commandId: string, runId: string, effectiveStep: number, reason?: string }) => {
-                if (socket !== socketRef.current || getState().tick?.runId !== tick.runId || !getState().pending) return
+                if (requestRef.current !== commandId || socket !== socketRef.current || getState().tick?.runId !== tick.runId || !getState().pending) return
                 const ok = !error && canAct() && ack?.commandId === commandId && ack.runId === tick.runId
                     && ack.event === name && ack.status === (name === 'reset' ? 'cleared' : 'injected')
                     && Number.isSafeInteger(ack.effectiveStep) && ack.effectiveStep > 0
@@ -66,9 +68,10 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
         reset()
         const ingest = (tick: Tick) => {
             if (getState().source !== source) return
-            const result = accept(tick)
-            if (!result.accepted || tick.source !== source) {
-                if (result.reason !== 'Duplicate or late step') setState({ fresh: false, fault: 'Invalid telemetry' })
+            // A frame from another source must never retire the active run.
+            const result = tick?.source === source ? accept(tick) : { accepted: false, reason: 'Wrong source' }
+            if (!result.accepted) {
+                if (result.reason !== 'Duplicate or late step') setState({ fresh: false, fault: 'Invalid telemetry', pending: false, command: '' })
                 return
             }
             if (result.reset) reset()

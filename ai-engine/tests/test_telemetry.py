@@ -85,3 +85,18 @@ def test_command_contract(paused):
     assert paused.post("/chaos/cloud_cover").status_code == 200
     assert paused.post("/chaos/reset").json()["event"] == "reset"
     assert not physics._chaos_cloud
+
+
+def test_path_commands_honor_run_and_retry_identity(paused):
+    run = paused.post("/step").json()["runId"]
+    physics = main.app.state.simulation.env.physics
+    identity = {"expectedRunId": run, "commandId": "path-reset"}
+    assert paused.post("/chaos/cloud_cover", json={**identity, "commandId": "cloud"}).is_success
+    assert paused.post("/chaos/reset", json={**identity, "expectedRunId": "old"}).status_code == 409
+    assert physics._chaos_cloud
+    result = paused.post("/chaos/reset", json=identity).json()
+    assert result["commandId"] == "path-reset" and result["status"] == "cleared"
+    assert not physics._chaos_cloud
+    assert paused.post("/chaos/cloud_cover").is_success
+    assert paused.post("/chaos/reset", json=identity).json() == result
+    assert physics._chaos_cloud

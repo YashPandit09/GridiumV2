@@ -26,6 +26,28 @@ function setup() {
     }
 }
 
+test('versioned clock and slash payloads must describe the same step and household', () => {
+    const tick = { ...sample(49), physicsVersion: '3.1', simTime: '2000-01-02T00:00:00.000Z', hour: 0 }
+    assert.equal(complete(tick), true)
+    assert.equal(complete({ ...tick, hour: 1 }), false)
+    assert.equal(complete({ ...tick, simTime: '2000-01-01T00:00:00.000Z' }), false)
+    for (const bad of [null, { node: '0xNode_15', penalty_usdc: 2 }, { node: '0xNode_0', penalty_usdc: -1 }]) {
+        assert.equal(complete({ ...tick, events: [bad], slashEvents: [bad] }), false)
+    }
+})
+
+test('late acknowledgement after failed poll cannot signal success', async () => {
+    const lab = setup()
+    await lab.poll(sample(10))
+    let unblock
+    lab.engine.post = () => new Promise(resolve => { unblock = resolve })
+    const reply = lab.api.command('cloud_cover', { commandId: 'late', expectedRunId: 'lab' })
+    await lab.poll(null)
+    unblock({ data: { event: 'cloud_cover', commandId: 'late', status: 'injected', runId: 'lab', effectiveStep: 11 } })
+    assert.equal((await reply).status, 'rejected')
+    assert.equal(lab.events('grid_event').length, 0)
+})
+
 test('fixture conforms to tick v1 schema and semantic checks', () => {
     assert.equal(validateSchema(fixture), true, JSON.stringify(validateSchema.errors))
     assert.equal(complete(fixture), true)

@@ -58,6 +58,7 @@ function makeTick(step, { runId = 'stub-run', soc = null, slash = [] } = {}) {
   }
   return {
     ...base,
+    physicsVersion: '3.1',
     runId,
     step,
     eventId: `${runId}:${step}`,
@@ -66,8 +67,8 @@ function makeTick(step, { runId = 'stub-run', soc = null, slash = [] } = {}) {
     timestamp: now,
     observedAt: new Date(now).toISOString(),
     receivedAt: new Date(now).toISOString(),
-    simTime: new Date(Date.UTC(2000, 0, 1, 0, 30) + step * 1800000).toISOString(),
-    hour: ((step + 1) % 48) / 2,
+    simTime: new Date(Date.UTC(2000, 0, 1) + (step - 1) * 1800000).toISOString(),
+    hour: ((step - 1) % 48) / 2,
     events: slash,
     slashEvents: slash,
     source: 'engine',
@@ -136,6 +137,8 @@ async function runStubChecks(browser) {
   })
 
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  // Keep browser verification independent of external fonts and CDNs.
+  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
   const errors = []
   page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))
   page.on('console', msg => {
@@ -230,6 +233,12 @@ async function runStubChecks(browser) {
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'stale.png') })
     console.log('PASS incomplete tick: last complete Step 24 retained, marked Stale, actions disabled')
 
+    // A wrong-source packet cannot consume a cursor position or retire seq-run.
+    socketRef.emit('simulation_tick', { ...makeTick(25), source: 'mock' })
+    socketRef.emit('simulation_tick', makeTick(25, { runId: 'seq-run' }))
+    await page.waitForFunction(() => document.querySelector('[data-testid="identity"]')?.textContent?.endsWith('Step 25'))
+    console.log('PASS mixed-source rejection and recovery without reconnect')
+
     // 5. Watchdog staleness after >3 missed intervals (1500 ms).
     socketRef.emit('simulation_tick', makeTick(26, { runId: 'seq-run' }))
     await page.waitForTimeout(150)
@@ -272,6 +281,8 @@ async function runStubChecks(browser) {
 
 async function runLiveChecks(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  // Keep browser verification independent of external fonts and CDNs.
+  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
   const errors = []
   page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))
   page.on('console', msg => {

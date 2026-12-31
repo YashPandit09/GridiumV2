@@ -91,10 +91,13 @@ def snapshot(info, run, step):
     return json.dumps(record, allow_nan=False, separators=(",", ":"))
 
 
-class Command(BaseModel):
-    type: str
+class CommandIdentity(BaseModel):
     commandId: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     expectedRunId: str | None = None
+
+
+class Command(CommandIdentity):
+    type: str
 
 
 class Simulation:
@@ -212,8 +215,8 @@ async def manual_step():
 
 
 @app.post("/chaos/reset")
-async def clear():
-    return app.state.simulation.command(Command(type="reset"))
+async def clear(identity: CommandIdentity | None = None):
+    return await legacy_chaos("reset", identity)
 
 
 @app.post("/chaos")
@@ -222,8 +225,8 @@ async def chaos(req: Command):
 
 
 @app.post("/chaos/{event}")
-async def legacy_chaos(event: str):
-    return await chaos(Command(type=event))
+async def legacy_chaos(event: str, identity: CommandIdentity | None = None):
+    return await chaos(Command(type=event, **(identity.model_dump() if identity else {})))
 
 
 @app.websocket("/ws")

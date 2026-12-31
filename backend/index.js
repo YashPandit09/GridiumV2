@@ -19,7 +19,8 @@ const engine = axios.create({
     baseURL: AI_ENGINE_URL,
     ...(loopback ? { proxy: false, maxRedirects: 0 } : {}),
 })
-const TICK_INTERVAL_MS = 500    // match frontend MOCK_INTERVAL
+// Poll twice per 500 ms simulation step to tolerate clock drift.
+const POLL_INTERVAL_MS = 250
 
 
 // ── Express + Socket.io Setup ───────────────────────────────────────
@@ -121,5 +122,5 @@ if (IS_PROD && fs.existsSync(DIST_DIR)) {
 server.listen(PORT, HOST, () => {
     console.log(`Gridium gateway listening on ${HOST}:${server.address().port}`)
     feed.poll()
-    setInterval(feed.poll, TICK_INTERVAL_MS)
+    setInterval(feed.poll, POLL_INTERVAL_MS)
 })

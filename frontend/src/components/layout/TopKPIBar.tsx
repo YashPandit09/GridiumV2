@@ -9,7 +9,7 @@ interface PillConfig {
 }
 
 export default function TopKPIBar() {
-    const { gridLoad, generation, price, swapFee, batterySoc, connected } = useGridStore()
+    const { gridLoad, generation, price, swapFee, batterySoc, fresh, source, tick } = useGridStore()
 
     const imbalance = generation - gridLoad
     const loadBad = Math.abs(imbalance) > 20
@@ -64,9 +64,9 @@ export default function TopKPIBar() {
             {/* Connection status */}
             <div className="flex-shrink-0 flex items-center gap-2 px-5 h-full border-l border-[#E5E7EB]">
                 <span className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ background: connected ? '#10B981' : '#F59E0B' }} />
-                <span className="text-[12px] font-semibold" style={{ color: connected ? '#059669' : '#D97706' }}>
-                    {connected ? 'Live' : 'Mock'}
+                    style={{ background: fresh ? '#10B981' : '#F59E0B' }} />
+                <span className="text-[12px] font-semibold" style={{ color: fresh ? '#059669' : '#D97706' }}>
+                    {source !== 'engine' ? source : fresh ? 'Live' : tick ? 'Stale' : 'Waiting'}
                 </span>
             </div>
         </header>
