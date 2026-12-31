@@ -19,6 +19,7 @@ env/
 ai-engine/aegis_training_data.csv
 ai-engine/training_log.csv
 ai-engine/norm_constants.json
+ai-engine/data_provenance.json
 ai-engine/deployment.json
 
 # ── Build cache & contract artifacts (global) ───────────────

@@ -57,55 +57,56 @@ def align_by_local_half_hour(
     tz_solar: str = DEFAULT_TZ,
     tz_load: str = DEFAULT_TZ,
 ) -> tuple[pd.DataFrame, dict]:
-    """Align solar/weather rows with load observations by local half-hour slot.
-
-    When solar and load timelines do not match date-for-date, load values are
-    cycled *within each matching half-hour slot* (never shifted across time of
-    day) and the result is flagged as `synthetic_combination = True`.
-    """
+    """Use local calendar slots, assigning each source observation at most once."""
     sw = solar_weather.sort_index().copy()
     ld = load_series.sort_index().copy()
     sw.index = _ensure_tz(pd.DatetimeIndex(sw.index), tz_solar)
     ld.index = _ensure_tz(pd.DatetimeIndex(ld.index), tz_load)
+    for frame in (sw, ld):
+        if frame.empty or frame.index.hasnans or not frame.index.equals(frame.index.floor("30min")):
+            raise ValueError("Expected nonempty half-hour observations")
+        if not frame.index.tz_localize(None).is_unique:
+            raise ValueError("Ambiguous or duplicate local half-hour")
 
-    same_dates = (
-        len(sw) == len(ld)
-        and sw.index.min() == ld.index.min()
-        and sw.index.max() == ld.index.max()
-        and (sw.index == ld.index).all()
-    )
-
+    source_start, source_end = ld.index.min().isoformat(), ld.index.max().isoformat()
+    # Reindex missing target intervals explicitly. A gap cannot shift later rows.
+    target = pd.date_range(sw.index.min(), sw.index.max(), freq="30min")
+    missing_intervals = len(target) - len(sw)
+    sw = sw.reindex(target)
+    if not target.tz_localize(None).is_unique:
+        raise ValueError("Ambiguous local time in solar window")
+    solar_days = list(dict.fromkeys(target.date))
+    load_days = list(dict.fromkeys(ld.index.date))
+    same_dates = not (solar_days[-1] < load_days[0] or load_days[-1] < solar_days[0])
     if same_dates:
-        aligned_load = ld.to_numpy(dtype=np.float64)
-        method = "exact_timestamp"
-        missing_slots = []
+        mapping = {day: day for day in solar_days}
+        method = "exact_timestamp" if tz_solar == tz_load else "same_local_clock"
     else:
-        sw_slots = local_half_hour_slot(sw.index, tz_solar)
-        ld_slots = local_half_hour_slot(ld.index, tz_load)
-        buckets: dict[int, np.ndarray] = {}
-        for slot in range(48):
-            vals = ld.to_numpy(dtype=np.float64)[ld_slots == slot]
-            if len(vals) > 0:
-                buckets[slot] = vals
-        cursors = {slot: 0 for slot in buckets}
-        aligned_load = np.full(len(sw), np.nan, dtype=np.float64)
-        missing_slots = sorted({int(s) for s in sw_slots if int(s) not in buckets})
-        for idx, slot in enumerate(sw_slots):
-            s = int(slot)
-            if s in buckets:
-                arr = buckets[s]
-                aligned_load[idx] = arr[cursors[s] % len(arr)]
-                cursors[s] += 1
+        # Skip partial boundary dates when assigning synthetic days. No modulo wrap.
+        counts = ld.groupby(ld.index.date).size()
+        full_days = [day for day in load_days if counts[day] == 48]
+        if len(full_days) < len(solar_days):
+            raise ValueError("Insufficient distinct load days for synthetic alignment")
+        mapping = dict(zip(solar_days, full_days))
         method = "local_half_hour_slot"
 
-    sw["load_kw"] = aligned_load
+    source_keys = pd.MultiIndex.from_arrays([ld.index.date, local_half_hour_slot(ld.index, tz_load)])
+    wanted = pd.MultiIndex.from_arrays([[mapping[d] for d in target.date], local_half_hour_slot(target, tz_solar)])
+    ld.index = source_keys
+    aligned = ld.reindex(wanted)
+    if any(group.isna().all() for _, group in aligned.groupby(level=0)):
+        raise ValueError("Missing a complete load day. Refusing to reuse another day")
+    sw["load_kw"] = aligned.to_numpy(dtype=np.float64)
+    missing_slots = sorted(set(map(int, wanted.get_level_values(1)[aligned.isna()])))
     meta = {
+        "loadDayMapping": {str(k): str(v) for k, v in mapping.items()},
+        "missingTargetIntervals": missing_intervals,
         "alignmentMethod": method,
         "syntheticCombination": not same_dates,
         "timezoneAssumptions": {"solarWeather": tz_solar, "load": tz_load},
         "sourceDateRanges": {
             "solarWeather": [sw.index.min().isoformat(), sw.index.max().isoformat()] if len(sw) else None,
-            "load": [ld.index.min().isoformat(), ld.index.max().isoformat()] if len(ld) else None,
+            "load": [source_start, source_end],
         },
         "missingLoadHalfHourSlots": missing_slots,
     }
@@ -117,13 +118,16 @@ def impute_causal(df: pd.DataFrame, *, allow_future_fill: bool = False) -> tuple
     out = df.copy()
     missing_before = {col: int(out[col].isna().sum()) for col in NUMERIC_COLS if col in out.columns}
     out_cols = [col for col in NUMERIC_COLS if col in out.columns]
-    out[out_cols] = out[out_cols].ffill()
+    if np.isinf(out[out_cols].to_numpy(dtype=float)).any():
+        raise ValueError("Infinite sensor value")
+    out["imputed"] = out[out_cols].isna().any(axis=1)
+    out[out_cols] = out.groupby(out.index.date)[out_cols].ffill()
     after_ffill = {col: int(out[col].isna().sum()) for col in out_cols}
     ffill_counts = {col: missing_before[col] - after_ffill[col] for col in out_cols}
 
     bfill_counts = {col: 0 for col in out_cols}
     if allow_future_fill:
-        out[out_cols] = out[out_cols].bfill()
+        out[out_cols] = out.groupby(out.index.date)[out_cols].bfill()
         after_bfill = {col: int(out[col].isna().sum()) for col in out_cols}
         bfill_counts = {col: after_ffill[col] - after_bfill[col] for col in out_cols}
         remaining = after_bfill
@@ -192,18 +196,18 @@ def fit_normalizers(train_df: pd.DataFrame) -> dict:
     temp_min = float(train_df["ambient_temp"].min()) if len(train_df) else 0.0
     temp_max = float(train_df["ambient_temp"].max()) if len(train_df) else 1.0
     return {
-        "solar_max_kw": round(solar_max if solar_max > 0 else 1.0, 4),
-        "load_max_kw": round(load_max if load_max > 0 else 1.0, 4),
-        "irrad_max": round(irrad_max if irrad_max > 0 else 1.0, 6),
-        "temp_min_c": round(temp_min, 4),
-        "temp_max_c": round(temp_max, 4),
+        "solar_max_kw": solar_max if solar_max > 0 else 1.0,
+        "load_max_kw": load_max if load_max > 0 else 1.0,
+        "irrad_max": irrad_max if irrad_max > 0 else 1.0,
+        "temp_min_c": temp_min,
+        "temp_max_c": temp_max,
     }
 
 
 def apply_normalizers(df: pd.DataFrame, constants: dict) -> tuple[pd.DataFrame, dict]:
     """Apply pre-fitted constants and record any out-of-range clipping counts."""
     out = df.copy()
-    temp_span = max(constants["temp_max_c"] - constants["temp_min_c"], 1.0)
+    temp_span = constants["temp_max_c"] - constants["temp_min_c"] or 1.0
     raw_norms = {
         "solar_norm": out["solar_kw"] / constants["solar_max_kw"],
         "load_norm": out["load_kw"] / constants["load_max_kw"],
@@ -222,7 +226,7 @@ def load_raw_datasets(solar_path: Path, load_path: Path, weather_path: Path):
     solar_raw = pd.read_csv(solar_path)
     solar_raw["timestamp"] = pd.to_datetime(solar_raw["DATE_TIME"], dayfirst=True)
     solar_agg = (
-        solar_raw.groupby("timestamp")["AC_POWER"].sum().rename("solar_kw").sort_index()
+        solar_raw.groupby("timestamp")["AC_POWER"].sum(min_count=1).rename("solar_kw").sort_index()
     )
     solar_30 = resample_30min(solar_agg)
 
@@ -242,6 +246,11 @@ def load_raw_datasets(solar_path: Path, load_path: Path, weather_path: Path):
     load_30 = resample_30min(load_series).rename("load_kw")
 
     weather_raw = pd.read_csv(weather_path)
+    if "PLANT_ID" in solar_raw or "PLANT_ID" in weather_raw:
+        solar_ids = set(solar_raw.get("PLANT_ID", []))
+        weather_ids = set(weather_raw.get("PLANT_ID", []))
+        if len(solar_ids) != 1 or solar_ids != weather_ids:
+            raise ValueError("Solar generation and weather must identify the same single plant")
     weather_raw["timestamp"] = pd.to_datetime(weather_raw["DATE_TIME"])
     weather_agg = (
         weather_raw.groupby("timestamp")[["AMBIENT_TEMPERATURE", "IRRADIATION"]]
@@ -285,7 +294,7 @@ def process_frames(
 
     col_order = [
         "solar_kw", "load_kw", "irradiation", "ambient_temp",
-        "solar_norm", "load_norm", "irrad_norm", "temp_norm", "split",
+        "solar_norm", "load_norm", "irrad_norm", "temp_norm", "split", "imputed",
     ]
     combined = combined[col_order]
     combined.index.name = "timestamp"
@@ -332,7 +341,11 @@ def main():
         train_fraction=args.train_fraction,
         allow_future_fill=False,
     )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
+    report["inputMode"] = "synthetic_sample" if args.sample else "local_sources"
+    report["intervalMinutes"] = 30
+    report["solarAggregation"] = "sample_kW" if args.sample else "sum_inverters_then_mean_kW"
+    for output in (args.output, args.norm_output, args.report):
+        output.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(args.output)
     args.norm_output.write_text(json.dumps(report["normalizationConstants"], indent=2) + "\n", encoding="utf-8")
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
