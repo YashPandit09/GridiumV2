@@ -105,6 +105,15 @@ test('commands require a fresh matching engine and a valid acknowledgement', asy
     lab.advance(1500)
     assert.equal((await send()).status, 'rejected')
     assert.equal(lab.events('grid_event').length, 1)
+    await lab.poll(sample(21))
+    const resetReq = { commandId: 'reset-1', expectedRunId: 'lab' }
+    lab.engine.post = async () => ({ data: { event: 'cloud_cover', status: 'cleared', runId: 'lab', effectiveStep: 22, commandId: 'reset-1' } })
+    assert.equal((await lab.api.command('reset', resetReq)).status, 'rejected')
+    const resetAck = { event: 'reset', status: 'cleared', runId: 'lab', effectiveStep: 22, commandId: 'reset-1' }
+    lab.engine.post = async () => ({ data: resetAck })
+    assert.deepEqual(await lab.api.command('reset', resetReq), resetAck)
+    assert.deepEqual(await lab.api.command('reset', resetReq), resetAck)
+    assert.equal(lab.events('grid_event').length, 2)
 })
 
 test('consumer isolates sources and run changes', () => {

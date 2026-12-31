@@ -169,8 +169,10 @@ async function runStubChecks(browser) {
     // 2. Duplicate, gap, and out-of-order: 19, 20 (slash), 20 (dup slash), 22, 21.
     await page.getByRole('link', { name: 'ZK Terminal' }).click()
     const slash = [{ node: '0xNode_0', penalty_usdc: 12.5 }]
-    for (const [step, withSlash] of [[19, false], [20, true], [20, true], [22, false], [21, false]]) {
+    for (const [step, withSlash, fee] of [[19, false, 1.2], [20, true, 1.5], [20, true, 4.99], [22, false, 1.8], [21, false, 4.5]]) {
       const t = makeTick(step, { runId: 'seq-run', slash: withSlash ? slash : [] })
+      t.swapFee = fee
+      t.feeBps = Number((fee * 100).toFixed(1))
       socketRef.emit('simulation_tick', t)
       if (withSlash) {
         socketRef.emit('grid_event', {
@@ -190,7 +192,13 @@ async function runStubChecks(browser) {
     assert.match(headerText, /Missing steps 21–21/)
     const slashMatches = (await page.locator('main').innerText()).match(/Simulated penalty · 0xNode_0/g) || []
     assert.equal(slashMatches.length, 2, 'Expected 1 entry in Session events + 1 in Slash Registry (no duplicate)')
-    console.log('PASS sequence guard: 19,20,20,22,21 kept Step 22, surfaced gap 21, deduplicated slash')
+    await page.getByRole('link', { name: 'AMM Floor' }).click()
+    await page.getByRole('button', { name: /Execute/i }).click()
+    await page.waitForTimeout(200)
+    assert.match(await page.locator('main').innerText(), /Fee 1\.80%/)
+    assert.doesNotMatch(await page.locator('main').innerText(), /4\.99%|4\.50%/)
+    await page.getByRole('link', { name: 'ZK Terminal' }).click()
+    console.log('PASS sequence guard: 19,20,20,22,21 kept Step 22, surfaced gap 21, deduplicated slash and rejected duplicate/late fee samples')
 
     // 3. Command lifecycle: requested -> acknowledged, then rejected.
     socketRef.emit('simulation_tick', makeTick(23, { runId: 'seq-run' }))

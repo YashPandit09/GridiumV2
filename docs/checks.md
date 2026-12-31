@@ -1,4 +1,4 @@
-# Phase 1 · Verification and handoff
+# Gridium · Verification and handoff
 
 ## Reproduce from a fresh checkout
 
