@@ -15,6 +15,7 @@ import io
 import re
 import tempfile
 from datetime import date
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -131,6 +132,11 @@ def drift_summary(
     }
 
 
+def _infer(actor, observation):
+    with torch.inference_mode():
+        return float(actor(torch.from_numpy(observation).unsqueeze(0).to(DEVICE)).item())
+
+
 class PolicyController:
     """Serves an approved Actor bundle or falls back cleanly to 134 bps baseline."""
 
@@ -155,6 +161,15 @@ class PolicyController:
         self.last_decision: dict | None = None
         self.fallback_events: list[dict] = []
         self.fallback_count = 0
+        self.worker = ThreadPoolExecutor(max_workers=1) if actor is not None else None
+        self.inflight = None
+
+    def warm(self):
+        # Initialize device context off the decision path, on the serving thread.
+        value = self.worker.submit(_infer, self.actor, np.array(PROBE, dtype=np.float32)).result(timeout=10)
+        if not 0 <= value <= 1 or fee_to_bps(action_to_fee(value)) != self.manifest["validationResults"]["probeFeeBps"]:
+            raise ValueError("probe_mismatch")
+        return self
 
     def _record_fallback(self, reason: str, latency_ms: float, clipped_features: list[str]) -> dict:
         event = {
@@ -176,7 +191,7 @@ class PolicyController:
     def select_fee(self, obs: np.ndarray, *, simulated_delay_ms: float = 0.0, age_ms: float = 0.0) -> dict:
         """Select a fee fraction safely with input validation and latency fallback."""
         start = time.perf_counter()
-        if not 0 <= age_ms <= 1500:
+        if not 0 <= age_ms < 1500:
             return self._record_fallback("stale_observation", 0.0, [])
         try:
             arr = np.asarray(obs, dtype=np.float32)
@@ -205,9 +220,15 @@ class PolicyController:
         if self.actor is None or self.policy_mode != "pretrained":
             return self._record_fallback(self.fallback_reason or "no_approved_model",
                                          (time.perf_counter() - start) * 1000, clipped)
+        # Single writer. Never enqueue a backlog or use a late output on another step.
+        if self.inflight is not None and not self.inflight.done():
+            return self._record_fallback("inference_busy", 0.0, clipped)
         try:
-            with torch.inference_mode():
-                raw_out = float(self.actor(torch.from_numpy(arr).unsqueeze(0).to(DEVICE)).item())
+            self.inflight = self.worker.submit(_infer, self.actor, arr.copy())
+            remaining = self.latency_budget_ms / 1000 - (time.perf_counter() - start)
+            raw_out = self.inflight.result(timeout=max(0, remaining))
+        except TimeoutError:
+            return self._record_fallback("inference_latency_exceeded", (time.perf_counter() - start) * 1000, clipped)
         except Exception:
             return self._record_fallback("inference_failed", (time.perf_counter() - start) * 1000, clipped)
         elapsed_ms = (time.perf_counter() - start) * 1000.0 + simulated_delay_ms
@@ -310,8 +331,10 @@ def _read_candidate(path, expected_digest=None):
     manifest = json.loads(raw)
     _validate(manifest)
     weights = (path.parent / manifest["weightsFile"]).resolve()
-    if weights.parent != path.parent or weights.name != manifest["weightsFile"]:
+    if weights.parent != path.parent or weights.name != manifest["weightsFile"] or weights.suffix != ".pth":
         raise ValueError("weights_path_outside_store")
+    if not weights.is_file():
+        raise ValueError("weights_file_missing")
     payload = weights.read_bytes()
     if hashlib.sha256(payload).hexdigest() != manifest["weightsSha256"]:
         raise ValueError("weights_checksum_mismatch")
@@ -333,7 +356,7 @@ def verify_candidate(path):
     """Offline verification only. Does not create an approval record."""
     actor, manifest, _, _ = _read_candidate(Path(path).resolve())
     return PolicyController(actor=actor, policy_mode="pretrained", manifest=manifest,
-                            model_version=manifest["modelVersion"])
+                            model_version=manifest["modelVersion"]).warm()
 
 
 def approve_candidate(candidate, expected_sha256, *, store=DEFAULT_STORE_DIR):
@@ -383,7 +406,7 @@ def load_approved_policy(manifest_path=None, *, allowed_dir=None, latency_budget
         if any(record[key] != manifest[key] for key in ("modelVersion", "dataDigest")):
             raise ValueError("approval_mismatch")
         return PolicyController(actor=actor, policy_mode="pretrained", manifest=manifest,
-                                model_version=manifest["modelVersion"], latency_budget_ms=latency_budget_ms)
+                                model_version=manifest["modelVersion"], latency_budget_ms=latency_budget_ms).warm()
     except Exception as exc:
         reason = str(exc)[:180] if isinstance(exc, ValueError) else type(exc).__name__
         return PolicyController(fallback_reason=reason or "invalid_bundle", latency_budget_ms=latency_budget_ms)

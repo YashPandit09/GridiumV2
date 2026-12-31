@@ -148,7 +148,7 @@ class Simulation:
         inputs = self.obs.copy()
         age = (time.monotonic() - self.observed_at) * 1000
         online = ENABLE_ONLINE_LEARNING and not _ddpg_pretrained
-        if online and age <= 1500 and self.env.observation_space.contains(inputs):
+        if online and age < 1500 and self.env.observation_space.contains(inputs):
             started = time.monotonic()
             bps = fee_to_bps(agent.select_action(inputs, explore=not manual))
             decision = dict(mode="online", reason=None, feeFraction=bps / 10000,

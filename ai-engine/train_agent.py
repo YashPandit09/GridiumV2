@@ -172,7 +172,8 @@ def train(
     elapsed_s = time.perf_counter() - t_start
     used = training_seeds(seed, episodes)
     reference = calibrate(agent, used, flexible_fraction)
-    version = model_version or f"ddpg-v2-{source}-{env.data_digest[:10]}-s{seed}-e{episodes}"
+    dataset = env.data_digest if source == "synthetic" else f"csv-{env.data_digest[:10]}-{env.dates[0]}"
+    version = model_version or f"ddpg-v2-{dataset}-s{seed}-e{episodes}"
     manifest = save_bundle(
         agent.actor,
         weights_path,

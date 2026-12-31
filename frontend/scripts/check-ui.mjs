@@ -373,6 +373,7 @@ async function runLiveChecks(browser, url) {
     assert.ok(liveQuoteOut > 0, `Expected positive live swap quote, got ${liveQuoteOut}`)
     // The engine commits, then the gateway loses the response.
     let submissions = 0
+    await page.route('**/swap/*', route => route.fulfill({ json: { status: 'unknown' } }), { times: 1 })
     await page.route('**/execute-trade', async route => {
       submissions++
       const server = await route.fetch()
@@ -380,11 +381,15 @@ async function runLiveChecks(browser, url) {
       await route.fulfill({ status: 200, json: { status: 'unknown' } })
     })
     await page.getByRole('button', { name: /Execute Simulated Swap/i }).click()
+    await page.getByRole('status').filter({ hasText: 'Confirmation unknown' }).waitFor({ timeout: 8000 })
+    await page.getByText('FILLED ·').first().waitFor({ timeout: 5000 })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: /Execute/i }).first().click()
+    await page.getByRole('button', { name: 'Check original order' }).click({ timeout: 15000 })
     await page.getByRole('status').filter({ hasText: 'recovered' }).waitFor({ timeout: 8000 })
     await page.getByRole('button', { name: 'Acknowledge fill' }).click()
     assert.equal(submissions, 1)
     await page.unroute('**/execute-trade')
-    await page.getByText('FILLED ·').first().waitFor({ timeout: 5000 })
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'amm-execute.png') })
 
     // Navigate to Intelligence page and verify active fallback/approved policy & held-out comparison.
@@ -420,7 +425,7 @@ async function runLiveChecks(browser, url) {
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'node-zero.png') })
 
     assert.deepEqual(errors, [], `Live browser errors: ${errors.join('\n')}`)
-    console.log('PASS live stack UI: Live feed, step advance, cloud_cover ack, reset ack, simulated swap fill, node #0 view')
+    console.log('PASS live stack UI: Live feed, step advance, cloud_cover ack, reset ack, swap recovery after reload, delayed policy fallback, node #0 view')
   } finally {
     await page.close()
   }

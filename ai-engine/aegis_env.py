@@ -124,22 +124,24 @@ def read_days(csv_path, day_start, day_count, split):
             raise ValueError("Split inside a day")
         if part != split:
             continue
-        if row.get("imputed", "false").lower() not in ("0", "false"):
-            raise ValueError("Imputed profile cannot be used for policy evidence")
+        imputed = row.get("imputed", "false").lower() not in ("0", "false")
         pair = (float(row["solar_kw"]), float(row["load_kw"]))
         if not np.isfinite(pair).all() or min(pair) < 0:
             raise ValueError("CSV profile values must be finite and nonnegative")
         if i % MAX_STEPS == 0:
-            profiles.append((stamp.date().isoformat(), []))
+            profiles.append((stamp.date().isoformat(), [], []))
         profiles[-1][1].append(pair)
+        profiles[-1][2].append(imputed)
     end = day_start + day_count if day_count else len(profiles)
     if (not previous or previous.hour != 23 or previous.minute != 30
             or day_start >= end or end > len(profiles)):
         raise ValueError("Requested complete CSV days unavailable")
     chosen = profiles[day_start:end]
-    dates = [date for date, _ in chosen]
-    hashes = [hashlib.sha256(np.asarray(day, dtype="<f8").tobytes()).hexdigest() for _, day in chosen]
-    return ([pair for _, day in chosen for pair in day],
+    if any(any(flags) for _, _, flags in chosen):
+        raise ValueError("Imputed profile cannot be used for policy evidence")
+    dates = [date for date, _, _ in chosen]
+    hashes = [hashlib.sha256(np.asarray(day, dtype="<f8").tobytes()).hexdigest() for _, day, _ in chosen]
+    return ([pair for _, day, _ in chosen for pair in day],
             hashlib.sha256(raw).hexdigest(), dates, hashes)
 
 

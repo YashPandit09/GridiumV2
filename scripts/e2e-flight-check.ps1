@@ -56,8 +56,7 @@ Test-GridiumEndpoint "gateway to engine" {
     if ($zero.nodeId -ne 0 -or $zero.id -ne "0xNode_0") { throw "Gateway node 0 mismatch" }
     $quote = Invoke-RestMethod "$Gateway/quote" -Method Post -ContentType "application/json" -Body '{"side":"stable_to_energy","amountIn":10000000}' -TimeoutSec 4
     if ($quote.status -ne "quoted" -or $quote.amountOut -le 0) { throw "Invalid quote response" }
-    $tickNow = Invoke-RestMethod "$Engine/tick" -TimeoutSec 4
-    $swapBody = @{ commandId = [guid]::NewGuid().ToString(); expectedRunId = $tickNow.runId; side = "stable_to_energy"; amountIn = 10000000; minAmountOut = 0; nodeId = 15; step = $quote.step; quoteId = $quote.quoteId } | ConvertTo-Json
+    $swapBody = @{ commandId = [guid]::NewGuid().ToString(); expectedRunId = $quote.runId; side = "stable_to_energy"; amountIn = 10000000; minAmountOut = $quote.amountOut; nodeId = 15; step = $quote.step; quoteId = $quote.quoteId } | ConvertTo-Json
     $fill = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4
     if ($fill.status -ne "filled" -or $fill.settlementMode -ne "simulated") { throw "Expected simulated fill" }
     $retry = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4

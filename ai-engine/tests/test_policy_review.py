@@ -3,8 +3,10 @@ import csv
 import json
 from pathlib import Path
 import sys
+from threading import Event
 
 from fastapi.testclient import TestClient
+from starlette.datastructures import State
 import numpy as np
 import pytest
 import torch
@@ -66,7 +68,7 @@ def test_reject_missing_or_modified_metadata(first, tmp_path):
 def test_delayed_and_failed_decisions_are_visible_and_recover(first, monkeypatch):
     ctrl = verify_candidate(first["manifestPath"])
     monkeypatch.setattr(main, "policy_controller", ctrl)
-    monkeypatch.setattr(main.app.state, "paused", True)
+    monkeypatch.setattr(main.app, "state", State({"paused": True}))
     select = ctrl.select_fee
     with TestClient(main.app) as client:
         sim = main.app.state.simulation
@@ -100,6 +102,24 @@ def test_delayed_and_failed_decisions_are_visible_and_recover(first, monkeypatch
         ctrl.latency_budget_ms = 1000
         assert client.post("/step").json()["ddpgActive"]
         assert client.get("/policy-status").json()["fallbackReason"] is None
+
+
+def test_slow_actor_does_not_block_subsequent_decisions(first, monkeypatch):
+    ctrl = verify_candidate(first["manifestPath"])
+    release = Event()
+    def blocked(_):
+        release.wait(timeout=3)
+        return torch.tensor(0.99)
+    monkeypatch.setattr(ctrl.actor, "forward", blocked)
+    try:
+        first_decision = ctrl.select_fee(np.zeros(7))
+        assert first_decision["feeBps"] == 134
+        assert first_decision["reason"] == "inference_latency_exceeded"
+        assert ctrl.select_fee(np.zeros(7))["reason"] == "inference_busy"
+    finally:
+        release.set()
+    ctrl.inflight.result(timeout=3)
+    assert ctrl.last_decision["feeBps"] == 134
 
 
 def test_rollback_and_held_out_guard(first, tmp_path):

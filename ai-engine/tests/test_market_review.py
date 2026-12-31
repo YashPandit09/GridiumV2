@@ -5,6 +5,7 @@ import sys
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.datastructures import State
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
@@ -61,7 +62,7 @@ def test_quote_terms_are_binding():
 
 
 def test_api_uses_only_funded_wallet_and_preserves_snapshot(monkeypatch):
-    monkeypatch.setattr(main.app.state, "paused", True, raising=False)
+    monkeypatch.setattr(main.app, "state", State({"paused": True}))
     with TestClient(main.app) as client:
         tick = client.post("/step").json()
         sim = main.app.state.simulation
