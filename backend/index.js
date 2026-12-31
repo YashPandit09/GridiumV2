@@ -7,10 +7,17 @@ const { Server } = require('socket.io')
 const cors = require('cors')
 const axios = require('axios')
 
+const { createStore, ConflictError } = require('./db/store')
+const { createOutboxDispatcher } = require('./db/outbox')
+const { createHistoryRouter } = require('./routes/history')
+
 // ── Config ──────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 8000
 const HOST = process.env.GATEWAY_HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1')
 const AI_ENGINE_URL = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8001'
+const DATABASE_URL = process.env.DATABASE_URL || ''
+const REQUIRE_STORAGE = process.env.REQUIRE_STORAGE === '1'
+const GIT_REVISION = process.env.GRIDIUM_REVISION || 'local'
 // Limit direct access to local engines. Remote configurations retain Axios proxy policy.
 const engineHost = new URL(AI_ENGINE_URL).hostname
 const loopback = ['localhost', 'localhost.', '[::1]'].includes(engineHost)
@@ -44,19 +51,47 @@ const io = new Server(server, {
 })
 
 
-const feed = require('./stream').stream(io, engine)
+let store = DATABASE_URL ? createStore(DATABASE_URL, { revision: GIT_REVISION }) : null
+let storageFault = ''
+const outbox = store ? createOutboxDispatcher(store, (topic, payload) => io.emit(topic, payload)) : null
+const feed = require('./stream').stream(io, engine, Date.now, {
+    store,
+    emitDirect: !store,
+    onStorageFault: reason => { storageFault = reason },
+})
 const commands = ['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset']
 io.on('connection', socket => {
     for (const type of commands) {
         socket.on('chaos:' + type, async (payload, acknowledge) => {
             if (typeof acknowledge !== 'function') return
-            acknowledge(await feed.command(type, payload))
+            const ack = await feed.command(type, payload)
+            if (store && ack?.runId) {
+                try {
+                    await store.recordEvent({
+                        eventId: `${ack.runId}:command:${ack.commandId || Date.now()}`,
+                        runId: ack.runId,
+                        step: ack.effectiveStep || 0,
+                        actor: 'operator',
+                        source: 'operator',
+                        correlationId: ack.commandId || type,
+                        type: 'CHAOS',
+                        outcome: ack.status === 'cleared' ? 'cleared' : ack.status === 'injected' ? 'injected' : 'rejected',
+                        reason: ack.reason || null,
+                        payload: { command: type, effectiveStep: ack.effectiveStep || null },
+                    })
+                    await outbox.drainOnce()
+                } catch {
+                    storageFault = 'Storage write failed'
+                }
+            }
+            acknowledge(ack)
         })
     }
 })
 
 // ── REST Endpoints (optional direct access) ─────────────────────────
-app.get('/health', (_req, res) => res.json({ status: 'ok', gateway: 'AegisGrid v1' }))
+app.use(createHistoryRouter(() => store))
+app.get('/health', (_req, res) => res.json({ status: 'ok', gateway: 'AegisGrid v1', storage: store ? (storageFault ? 'degraded' : 'postgresql') : 'unconfigured' }))
 
 app.get('/market-state', async (_req, res) => {
     try {
@@ -84,9 +119,58 @@ app.post('/execute-trade', async (req, res) => {
     if (reason) {
         return res.status(503).json({ status: 'rejected', reason })
     }
+    if ((REQUIRE_STORAGE && !store) || (store && (!feed.isStorageHealthy() || storageFault))) {
+        return res.status(503).json({
+            status: 'hold',
+            reason: 'Event storage unavailable; new settlement requests are on hold',
+            commandId: req.body?.commandId,
+        })
+    }
+    if (store) {
+        try {
+            await store.healthCheck()
+            storageFault = ''
+        } catch {
+            storageFault = 'Storage unreachable'
+            return res.status(503).json({
+                status: 'hold',
+                reason: 'Event storage unavailable; new settlement requests are on hold',
+                commandId: req.body?.commandId,
+            })
+        }
+    }
     try {
         const { data } = await engine.post('/swap', req.body, { timeout: 1500 })
-        if (data?.status === 'filled') feed.recordSwapEvent(data)
+        if (store && data?.runId && data?.commandId) {
+            try {
+                await store.recordOrderAndFill({
+                    runId: data.runId,
+                    commandId: data.commandId,
+                    termsDigest: data.termsDigest || null,
+                    side: data.side || req.body?.side,
+                    amountIn: data.amountIn ?? req.body?.amountIn,
+                    minAmountOut: data.minAmountOut ?? req.body?.minAmountOut ?? 0,
+                    feeBps: data.feeBps ?? 134,
+                    step: data.step ?? req.body?.step ?? 0,
+                    nodeId: data.nodeId ?? req.body?.nodeId ?? null,
+                    quoteId: data.quoteId ?? req.body?.quoteId ?? null,
+                    actor: 'gateway',
+                    status: data.status,
+                    reason: data.reason || null,
+                    fill: data.status === 'filled' ? data : null,
+                })
+                await outbox.drainOnce()
+            } catch (dbErr) {
+                if (dbErr instanceof ConflictError) {
+                    return res.status(409).json({ status: 'rejected', reason: dbErr.message })
+                }
+                storageFault = 'Storage write failed'
+                console.error('[PG] order/fill persist failed:', dbErr?.message || dbErr)
+                return res.status(503).json({ status: 'hold', reason: 'Event storage write failed', commandId: data.commandId })
+            }
+        } else if (data?.status === 'filled') {
+            feed.recordSwapEvent(data)
+        }
         res.json(data)
     } catch (error) {
         if (error.response) {
@@ -187,8 +271,27 @@ if (IS_PROD && fs.existsSync(DIST_DIR)) {
 }
 
 // ── Start ────────────────────────────────────────────────────────────
-server.listen(PORT, HOST, () => {
-    console.log(`Gridium gateway listening on ${HOST}:${server.address().port}`)
-    feed.poll()
-    setInterval(feed.poll, POLL_INTERVAL_MS)
-})
+async function boot() {
+    if (store) {
+        try {
+            await store.migrate()
+            await outbox.drainOnce()
+            console.log('  🗄️  PostgreSQL event store ready (001_core)')
+        } catch (err) {
+            storageFault = err?.message || 'Storage initialization failed'
+            console.error('[WARN] PostgreSQL unavailable — settlement requests on hold:', storageFault)
+        }
+    }
+    server.listen(PORT, HOST, () => {
+        console.log(`Gridium gateway listening on ${HOST}:${server.address().port}`)
+        feed.poll()
+        setInterval(feed.poll, POLL_INTERVAL_MS)
+        if (outbox) {
+            setInterval(() => {
+                outbox.drainOnce().catch(() => { storageFault = 'Outbox drain failed' })
+            }, 500)
+        }
+    })
+}
+
+boot()

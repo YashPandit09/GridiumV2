@@ -3,7 +3,7 @@ const addFormats = require('ajv-formats')
 const { adaptLegacy, cursor, timeFault } = require('../shared/telemetry.mjs')
 const validate = addFormats(new Ajv()).compile(require('../schemas/tick.v1.json'))
 
-function stream(io, engine, now = Date.now) {
+function stream(io, engine, now = Date.now, { store = null, onStorageFault = null, emitDirect = true } = {}) {
     const accept = cursor()
     const emitted = new Set()
     const swapIds = new Set()
@@ -11,11 +11,28 @@ function stream(io, engine, now = Date.now) {
     let pending = false
     let latest
     let fault = 'Waiting for engine'
+    let storageHealthy = true
 
     function fail(reason) {
         failures++
         if (fault !== reason) io.emit('feed_status', { reason })
         fault = reason
+    }
+
+    async function persist(fn) {
+        if (!store) return true
+        try {
+            await fn()
+            storageHealthy = true
+            if (onStorageFault) onStorageFault('')
+            return true
+        } catch (err) {
+            storageHealthy = false
+            const msg = err?.message || 'Storage write failed'
+            console.error('[PG] stream persist failed:', msg)
+            if (onStorageFault) onStorageFault(msg)
+            return false
+        }
     }
 
     async function poll() {
@@ -39,6 +56,9 @@ function stream(io, engine, now = Date.now) {
                 runId: tick.runId, from: tick.step - decision.gap, to: tick.step - 1,
             })
             io.emit('simulation_tick', latest)
+            if (store) {
+                await persist(() => store.recordTick(latest))
+            }
             tick.slashEvents.forEach((event, index) => io.emit('grid_event', {
                 id: tick.eventId + ':slash:' + index, runId: tick.runId, type: 'SLASH',
                 timestamp: tick.timestamp, message: `Simulated penalty · ${event.node} · ${event.penalty_usdc} USDC`,
@@ -74,7 +94,7 @@ function stream(io, engine, now = Date.now) {
                 return reject('Invalid engine acknowledgement')
             }
             const id = expectedRunId + ':command:' + commandId
-            if (!emitted.has(id)) {
+            if (emitDirect && !emitted.has(id)) {
                 emitted.add(id)
                 if (emitted.size > 512) emitted.delete(emitted.values().next().value)
                 io.emit('grid_event', { id, runId: expectedRunId, type: 'CHAOS', timestamp: now(),
@@ -101,7 +121,7 @@ function stream(io, engine, now = Date.now) {
         })
     }
 
-    return { poll, command, stale, recordSwapEvent }
+    return { poll, command, stale, recordSwapEvent, isStorageHealthy: () => !store || storageHealthy }
 }
 
 module.exports = { stream }

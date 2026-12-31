@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gridium operational event v1",
+  "description": "Durable operational event stored separately from raw household readings. Never include secrets, private keys, or unredacted personal load payloads.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 160
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,80}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "observedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "source": {
+      "enum": [
+        "engine",
+        "gateway",
+        "market",
+        "device",
+        "operator",
+        "replay",
+        "system"
+      ]
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "outcome": {
+      "enum": [
+        "accepted",
+        "filled",
+        "rejected",
+        "expired",
+        "unknown",
+        "denied",
+        "hold",
+        "recorded",
+        "cleared",
+        "injected"
+      ]
+    },
+    "reason": {
+      "type": ["string", "null"],
+      "maxLength": 240
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "runId",
+    "sequence",
+    "step",
+    "observedAt",
+    "receivedAt",
+    "actor",
+    "source",
+    "correlationId",
+    "type",
+    "outcome",
+    "reason"
+  ]
+}

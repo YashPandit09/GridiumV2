@@ -30,6 +30,19 @@ jobs:
   gateway:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: gridium_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +53,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --prefix backend && npm audit --prefix backend --audit-level=high
       - run: node --check backend/index.js
-      - run: mkdir -p reports && node --test --test-reporter=junit --test-reporter-destination=reports/gateway.xml backend/test/gateway.test.cjs backend/tests/stream.test.js
+      - run: mkdir -p reports && TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/gridium_test node --test --test-reporter=junit --test-reporter-destination=reports/gateway.xml backend/test/gateway.test.cjs backend/tests/stream.test.js backend/tests/recovery.test.js backend/tests/restore.test.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
