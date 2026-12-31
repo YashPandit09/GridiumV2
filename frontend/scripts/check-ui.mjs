@@ -416,6 +416,14 @@ async function runLiveChecks(browser, url) {
     assert.equal(await page.getByTestId('policy-fee-fraction').innerText(), '0.0134')
     await page.unroute('**/policy-status')
 
+    // Navigate to Replay page and verify PostgreSQL or explicit unconfigured state renders.
+    await page.getByRole('link', { name: 'Replay' }).click()
+    await page.getByTestId('storage-badge').waitFor({ state: 'visible', timeout: 5000 })
+    if (captureDir) {
+      await page.waitForTimeout(1000)
+      await page.screenshot({ path: path.join(captureDir, 'replay.png') })
+    }
+
     // Navigate to node 0 and confirm live node reading renders.
     await page.getByRole('link', { name: 'Overview' }).click()
     await page.getByTestId('node-zero').click()
