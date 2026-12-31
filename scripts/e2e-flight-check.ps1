@@ -42,8 +42,8 @@ Test-GridiumEndpoint "advancing ticks and node inventory" {
     foreach ($key in 'gridLoad','generation','swapFee','gridImbalance','nodes') {
         if ($null -eq $tick.$key) { throw "Missing $key" }
     }
-    if ($tick.nodes.Count -eq 0) { Write-Host "KNOWN P1-01 - empty tick telemetry" }
-    elseif ($tick.nodes.Count -ne 15) { throw "Partial node telemetry" }
+    if ($tick.nodes.Count -ne 15 -or ($tick.nodes.nodeId | Sort-Object -Unique).Count -ne 15) { throw "Invalid node inventory" }
+    if ($tick.schemaVersion -ne 1 -or $tick.eventId -ne "$($tick.runId):$($tick.step)") { throw "Invalid tick identity" }
 }
 Test-GridiumEndpoint "gateway health" {
     $r = Invoke-RestMethod "$Gateway/health" -TimeoutSec 4
@@ -54,8 +54,14 @@ Test-GridiumEndpoint "gateway to engine" {
     if ($r.spotPrice -le 0) { throw "Missing market snapshot" }
 }
 Test-GridiumEndpoint "chaos acceptance" {
-    $r = Invoke-RestMethod "$Engine/chaos" -Method Post -ContentType "application/json" -Body '{"type":"cloud_cover"}' -TimeoutSec 4
-    if ($r.status -ne "injected" -or $r.event -ne "cloud_cover") { throw "Unexpected chaos response" }
+    $run = (Invoke-RestMethod "$Engine/health" -TimeoutSec 4).runId
+    foreach ($name in 'cloud_cover','peak_demand','malicious_actor','delivery_fail','reset') {
+        $command = @{type=$name; commandId=[guid]::NewGuid().ToString(); expectedRunId=$run}
+        $r = Invoke-RestMethod "$Engine/chaos" -Method Post -ContentType "application/json" -Body ($command | ConvertTo-Json) -TimeoutSec 4
+        $expected = if ($name -eq 'reset') { 'cleared' } else { 'injected' }
+        if ($r.status -ne $expected -or $r.event -ne $name -or $r.commandId -ne $command.commandId -or
+            $r.runId -ne $run -or $r.effectiveStep -lt 1) { throw "Unexpected response for $name" }
+    }
 }
 Test-GridiumEndpoint "proof generation" {
     try {

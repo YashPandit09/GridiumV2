@@ -1,0 +1,104 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { stream } = require('../stream')
+const { complete, cursor, healthyCount } = require('../../shared/telemetry.mjs')
+const fixture = require('../../fixtures/tick-v1.json')
+
+function sample(step, runId = 'lab') {
+    return { ...structuredClone(fixture), runId, step, eventId: runId + ':' + step,
+        episode: Math.ceil(step / 48), episodeStep: (step - 1) % 48 + 1 }
+}
+
+function setup() {
+    const sent = []
+    let now = 10000
+    let current
+    const engine = { get: async () => ({ data: current }) }
+    const api = stream({ emit: (...args) => sent.push(args) }, engine, () => now)
+    return {
+        engine, api, advance: ms => { now += ms },
+        poll: tick => { current = tick; return api.poll() },
+        events: name => sent.filter(([kind]) => kind === name).map(([, data]) => data),
+    }
+}
+
+test('19,20,20,22,21 reports the gap once and never rolls back', async () => {
+    const lab = setup()
+    for (const step of [19,20,20,22,21]) {
+        const tick = sample(step)
+        if (step === 20) tick.events = tick.slashEvents = [{ node: '0xNode_0', penalty_usdc: 12 }]
+        await lab.poll(tick)
+    }
+    assert.deepEqual(lab.events('simulation_tick').map(t => t.step), [19,20,22])
+    assert.deepEqual(lab.events('stream_gap'), [{ runId: 'lab', from: 21, to: 21 }])
+    assert.equal(lab.events('grid_event').length, 1)
+    assert.equal(lab.events('simulation_tick')[0].receivedAt, '1970-01-01T00:00:10.000Z')
+    await lab.poll(sample(1, 'next'))
+    await lab.poll(sample(23))
+    assert.equal(lab.events('simulation_tick').at(-1).runId, 'next')
+})
+
+test('reject missing values, inconsistent identity, impossible ranges and bad totals', async () => {
+    const lab = setup()
+    await lab.poll(fixture)
+    for (const corrupt of [
+        t => t.nodes.pop(), t => { t.nodes[0] = t.nodes[1] },
+        t => { t.eventId = 'conflict' }, t => { t.episode = 5 },
+        t => { t.generation++ }, t => { t.stableMinor = -1 },
+        t => { t.nodes[0].socPct = null }, t => { t.nodes[0].socPct = 101 },
+        t => { t.units.power = 'W' }, t => { t.feeBps++ },
+    ]) {
+        const bad = sample(25)
+        corrupt(bad)
+        assert.equal(complete(bad), false)
+        await lab.poll(bad)
+    }
+    assert.deepEqual(lab.events('simulation_tick').map(t => t.step), [24])
+    const empty = sample(26)
+    empty.nodes.forEach(n => { n.socPct = n.battery_soc = 0 })
+    empty.batterySoc = 0
+    assert.ok(complete(empty))
+    assert.equal(healthyCount(empty.nodes), 0)
+})
+
+test('legacy node aliases remain readable, empty inventories do not', async () => {
+    const lab = setup()
+    const raw = sample(1)
+    for (const key of ['runId','eventId','schemaVersion']) delete raw[key]
+    raw.nodes = raw.nodes.map(({ id, current_gen, current_load, battery_soc }) =>
+        ({ id, current_gen, current_load, battery_soc }))
+    await lab.poll(raw)
+    assert.equal(lab.events('simulation_tick')[0].nodes[0].nodeId, 0)
+    await lab.poll({ ...raw, step: 2, nodes: [] })
+    assert.equal(lab.events('simulation_tick').length, 1)
+})
+
+test('commands require a fresh matching engine and a valid acknowledgement', async () => {
+    const lab = setup()
+    const request = { commandId: 'request-1', expectedRunId: 'lab' }
+    const send = () => lab.api.command('cloud_cover', request)
+    assert.equal((await send()).status, 'rejected')
+    await lab.poll(sample(19))
+    lab.engine.post = async () => ({ data: { status: 'injected' } })
+    assert.equal((await send()).status, 'rejected')
+    lab.engine.post = async () => { throw new Error('offline') }
+    assert.equal((await send()).status, 'rejected')
+    assert.equal(lab.events('grid_event').length, 0)
+    await lab.poll(sample(20))
+    const data = { event: 'cloud_cover', status: 'injected', runId: 'lab', effectiveStep: 21, commandId: 'request-1' }
+    lab.engine.post = async () => ({ data })
+    assert.deepEqual(await send(), data)
+    assert.deepEqual(await send(), data)
+    lab.advance(1500)
+    assert.equal((await send()).status, 'rejected')
+    assert.equal(lab.events('grid_event').length, 1)
+})
+
+test('consumer isolates sources and run changes', () => {
+    const accept = cursor()
+    assert.ok(accept(sample(20)).reset)
+    assert.equal(accept(sample(20)).accepted, false)
+    assert.equal(accept(sample(22)).gap, 1)
+    assert.ok(accept({ ...sample(1), source: 'mock' }).reset)
+    assert.ok(accept(sample(1, 'other')).reset)
+})

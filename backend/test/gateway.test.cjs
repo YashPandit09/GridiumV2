@@ -34,7 +34,7 @@ async function endpoint(t, label, requests) {
     const server = http.createServer((req, res) => {
         requests.push([req.method, req.url])
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ source: label, nodes: [{ source: label }] }))
+        res.end(JSON.stringify({ source: label, nodes: [{ source: label, nodeId: 1 }] }))
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
@@ -62,8 +62,9 @@ test('only loopback engine requests bypass HTTP proxies', { timeout: 20000 }, as
     const trade = await fetch(local + '/execute-trade', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
     })
-    assert.equal((await trade.json()).source, 'engine')
-    assert.ok(direct.some(([method, url]) => method === 'POST' && url === '/swap'))
+    assert.equal(trade.status, 501)
+    assert.equal((await trade.json()).status, 'unavailable')
+    assert.equal(direct.some(([method]) => method === 'POST'), false)
     assert.deepEqual(forwarded, [])
 
     const remote = await startGateway(t, { ...settings, AI_ENGINE_URL: 'http://127.0.0.1.example.invalid' })

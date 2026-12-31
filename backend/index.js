@@ -1,13 +1,4 @@
-/**
- * AegisGrid Gateway — Node.js Socket.io Server (Port 8000)
- *
- * Responsibilities:
- *  - Bridge the Python AI engine (port 8001) to the React frontend (port 5173)
- *  - Broadcast `simulation_tick` every 500 ms
- *  - Broadcast `grid_event` (SWAP, ZK_VERIFIED, SLASH, LIQUIDITY) randomly
- *  - Forward chaos button clicks from frontend → Python /chaos endpoint
- */
-
+// Gridium HTTP and Socket.IO gateway. Settlement remains unavailable.
 const express = require('express')
 const http = require('http')
 const path = require('path')
@@ -29,7 +20,7 @@ const engine = axios.create({
     ...(loopback ? { proxy: false, maxRedirects: 0 } : {}),
 })
 const TICK_INTERVAL_MS = 500    // match frontend MOCK_INTERVAL
-const EVENT_INTERVAL_MS = 2500  // random grid events
+
 
 // ── Express + Socket.io Setup ───────────────────────────────────────
 const app = express()
@@ -52,119 +43,15 @@ const io = new Server(server, {
 })
 
 
-// ── Helpers ─────────────────────────────────────────────────────────
-let eventCounter = 0
-
-const EVENT_TYPES = ['SWAP', 'ZK_VERIFIED', 'SLASH', 'LIQUIDITY']
-
-const EVENT_GENERATORS = {
-    SWAP: () =>
-        `${(Math.random() * 15 + 1).toFixed(1)} kWh ↔ ${(Math.random() * 50 + 5).toFixed(2)} USDC`,
-    ZK_VERIFIED: () =>
-        `Proof 0x${Math.random().toString(16).slice(2, 8).toUpperCase()} accepted`,
-    SLASH: () =>
-        `${(Math.random() * 80 + 10).toFixed(0)} USDC seized from node 0x${Math.random()
-            .toString(16)
-            .slice(2, 6)
-            .toUpperCase()}`,
-    LIQUIDITY: () =>
-        `LP deposit: ${(Math.random() * 200 + 50).toFixed(1)} kWh + ${(
-            Math.random() * 100 + 20
-        ).toFixed(2)} USDC`,
-}
-
-function makeEvent(type, message) {
-    return {
-        id: `evt-${++eventCounter}-${Date.now()}`,
-        type: type || EVENT_TYPES[Math.floor(Math.random() * EVENT_TYPES.length)],
-        message: message || EVENT_GENERATORS[type || 'SWAP'](),
-        timestamp: Date.now(),
+const feed = require('./stream').stream(io, engine)
+const commands = ['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset']
+io.on('connection', socket => {
+    for (const type of commands) {
+        socket.on('chaos:' + type, async (payload, acknowledge) => {
+            if (typeof acknowledge !== 'function') return
+            acknowledge(await feed.command(type, payload))
+        })
     }
-}
-
-// ── Tick Loop: poll Python AI engine ───────────────────────────────
-let tickTimer = null
-let eventTimer = null
-
-async function fetchTick() {
-    try {
-        const { data } = await engine.get('/tick', { timeout: 400 })
-        io.emit('simulation_tick', data)
-
-        // If the physics engine returned slash events, broadcast them too
-        if (data.slashEvents && data.slashEvents.length > 0) {
-            data.slashEvents.forEach((s) => {
-                io.emit(
-                    'grid_event',
-                    makeEvent('SLASH', `${s.penalty_usdc} USDC seized from ${s.node}`)
-                )
-            })
-        }
-    } catch {
-        // Python engine not reachable — skip tick silently
-    }
-}
-
-function startLoops() {
-    if (tickTimer) return
-    tickTimer = setInterval(fetchTick, TICK_INTERVAL_MS)
-    eventTimer = setInterval(() => {
-        const type = EVENT_TYPES[Math.floor(Math.random() * EVENT_TYPES.length)]
-        io.emit('grid_event', makeEvent(type))
-    }, EVENT_INTERVAL_MS)
-    console.log('  ⚡ Tick + event loops started')
-}
-
-function stopLoops() {
-    clearInterval(tickTimer)
-    clearInterval(eventTimer)
-    tickTimer = null
-    eventTimer = null
-}
-
-// ── Chaos → Python Bridge ───────────────────────────────────────────
-const CHAOS_MAP = {
-    'chaos:cloud_cover': 'cloud_cover',
-    'chaos:peak_demand': 'peak_demand',
-    'chaos:malicious_actor': 'malicious_actor',
-    'chaos:delivery_fail': 'delivery_fail',
-}
-
-async function forwardChaos(chaosType) {
-    const pythonType = CHAOS_MAP[chaosType]
-    if (!pythonType) return
-
-    try {
-        await engine.post('/chaos', { type: pythonType }, { timeout: 400 })
-    } catch {
-        // Python engine offline — still push the visual event to frontend
-    }
-
-    // Human-readable label for the event ticker
-    const labels = {
-        cloud_cover: 'Cloud cover injected — solar −40%',
-        peak_demand: 'Peak demand spike — load +60%',
-        malicious_actor: 'Malicious prosumer detected — hoarding energy',
-        delivery_fail: 'Delivery failure — slash() triggered',
-    }
-
-    io.emit('grid_event', makeEvent('CHAOS', labels[pythonType]))
-}
-
-// ── Socket.io Events ────────────────────────────────────────────────
-io.on('connection', (socket) => {
-    console.log(`[+] Client connected: ${socket.id}`)
-    startLoops()
-
-    // Register chaos listeners
-    Object.keys(CHAOS_MAP).forEach((evt) => {
-        socket.on(evt, () => forwardChaos(evt))
-    })
-
-    socket.on('disconnect', () => {
-        console.log(`[-] Client disconnected: ${socket.id}`)
-        if (io.engine.clientsCount === 0) stopLoops()
-    })
 })
 
 // ── REST Endpoints (optional direct access) ─────────────────────────
@@ -172,28 +59,24 @@ app.get('/health', (_req, res) => res.json({ status: 'ok', gateway: 'AegisGrid v
 
 app.get('/market-state', async (_req, res) => {
     try {
-        const { data } = await engine.get('/market-state')
+        const { data } = await engine.get('/market-state', { timeout: 1000 })
         res.json(data)
     } catch {
         res.status(503).json({ error: 'AI engine offline' })
     }
 })
 
-app.post('/execute-trade', async (req, res) => {
-    try {
-        const { data } = await engine.post('/swap', req.body)
-        io.emit('grid_event', makeEvent('SWAP', `${data.amountIn} USDC → ${data.amountOut} kWh`))
-        res.json(data)
-    } catch {
-        res.status(503).json({ error: 'AI engine offline' })
-    }
+app.post('/execute-trade', (_req, res) => {
+    res.status(501).json({ status: 'unavailable', reason: 'Simulation trades are not implemented' })
 })
 
 app.get('/node/:id', async (req, res) => {
+    if (!/^(?:[0-9]|1[0-4])$/.test(req.params.id)) return res.sendStatus(404)
     try {
-        const { data } = await engine.get('/nodes')
-        const node = data.nodes[parseInt(req.params.id) - 1]
-        res.json(node || { error: 'Node not found' })
+        const { data } = await engine.get('/nodes', { timeout: 1000 })
+        const node = data.nodes.find(n => n.nodeId === Number(req.params.id))
+        if (!node) return res.sendStatus(404)
+        res.json({ ...node, step: data.step, runId: data.runId, eventId: data.eventId })
     } catch {
         res.status(503).json({ error: 'AI engine offline' })
     }
@@ -237,5 +120,6 @@ if (IS_PROD && fs.existsSync(DIST_DIR)) {
 // ── Start ────────────────────────────────────────────────────────────
 server.listen(PORT, HOST, () => {
     console.log(`Gridium gateway listening on ${HOST}:${server.address().port}`)
-    startLoops()
+    feed.poll()
+    setInterval(feed.poll, TICK_INTERVAL_MS)
 })

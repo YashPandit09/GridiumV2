@@ -1,0 +1,79 @@
+const Ajv = require('ajv')
+const addFormats = require('ajv-formats')
+const { adaptLegacy, cursor } = require('../shared/telemetry.mjs')
+const validate = addFormats(new Ajv()).compile(require('../schemas/tick.v1.json'))
+
+function stream(io, engine, now = Date.now) {
+    const accept = cursor()
+    const emitted = new Set()
+    let pending = false
+    let latest
+    let fault = 'Waiting for engine'
+
+    function fail(reason) {
+        if (fault !== reason) io.emit('feed_status', { reason })
+        fault = reason
+    }
+
+    async function poll() {
+        if (pending) return
+        pending = true
+        try {
+            const response = await engine.get('/tick', { timeout: 400 })
+            const tick = adaptLegacy(response.data)
+            if (!validate(tick) || tick.source !== 'engine') return fail('Invalid engine snapshot')
+            const decision = accept(tick)
+            if (!decision.accepted) {
+                if (decision.reason !== 'Duplicate or late step') fail(decision.reason)
+                return
+            }
+            const received = now()
+            fault = ''
+            latest = { ...tick, receivedAt: new Date(received).toISOString() }
+            if (decision.gap) io.emit('stream_gap', {
+                runId: tick.runId, from: tick.step - decision.gap, to: tick.step - 1,
+            })
+            io.emit('simulation_tick', latest)
+            tick.slashEvents.forEach((event, index) => io.emit('grid_event', {
+                id: tick.eventId + ':slash:' + index, runId: tick.runId, type: 'SLASH',
+                timestamp: tick.timestamp, message: `Simulated penalty · ${event.node} · ${event.penalty_usdc} USDC`,
+            }))
+        } catch {
+            fail('Engine unreachable')
+        } finally {
+            pending = false
+        }
+    }
+
+    async function command(type, payload) {
+        const { commandId, expectedRunId } = payload ?? {}
+        const reject = reason => ({ status: 'rejected', reason, commandId })
+        if (typeof commandId !== 'string' || !/^[\w-]{1,80}$/.test(commandId)) return reject('Invalid command ID')
+        if (fault || !latest || now() - Date.parse(latest.receivedAt) >= 1500) return reject(fault || 'Stale engine')
+        if (expectedRunId !== latest.runId || latest.runId === 'legacy') return reject('Run changed or incompatible')
+        try {
+            const { data } = await engine.post('/chaos', { type, expectedRunId, commandId }, { timeout: 1000 })
+            if (data.status !== (type === 'reset' ? 'cleared' : 'injected') || data.event !== type
+                || data.commandId !== commandId || data.runId !== expectedRunId || data.runId !== latest.runId
+                || !Number.isSafeInteger(data.effectiveStep) || data.effectiveStep < 1) {
+                return reject('Invalid engine acknowledgement')
+            }
+            const id = expectedRunId + ':command:' + commandId
+            if (!emitted.has(id)) {
+                emitted.add(id)
+                if (emitted.size > 512) emitted.delete(emitted.values().next().value)
+                io.emit('grid_event', { id, runId: expectedRunId, type: 'CHAOS', timestamp: now(),
+                    message: `${type.replaceAll('_', ' ')} · ${data.status} for step ${data.effectiveStep}` })
+            }
+            return data
+        } catch (error) {
+            const detail = error.response?.data?.detail
+            if (!error.response) fail('Engine unreachable')
+            return reject(typeof detail === 'string' ? detail : 'Engine did not acknowledge command')
+        }
+    }
+
+    return { poll, command }
+}
+
+module.exports = { stream }
