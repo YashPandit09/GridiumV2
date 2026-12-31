@@ -1,4 +1,4 @@
-"""Seeded physical microgrid model with bus-side energy accounting (v3.0).
+"""Seeded physical microgrid model with bus-side energy accounting (v3.1).
 
 Bus-side conservation per household and neighborhood (line_loss_kwh = 0.0 by default):
   generation_kwh + imported_kwh + discharge_kwh
@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 
-PHYSICS_VERSION = "3.0"
+PHYSICS_VERSION = "3.1"
 BALANCE_TOLERANCE_KWH = 1e-6
 
 
@@ -37,6 +37,14 @@ def settle_interval(
     n = len(gen_kw)
     if not (len(load_kw) == len(stored_kwh) == len(capacity_kwh) == n):
         raise ValueError("All household arrays must have the same length")
+    if not n:
+        raise ValueError("At least one household is required")
+    if line_loss_kwh != 0:
+        raise ValueError("This model only supports lossless neighbor transfers")
+    for value in (interval_hours, max_charge_kw, max_discharge_kw, *gen_kw, *load_kw,
+                  *stored_kwh, *capacity_kwh):
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("Expected finite nonnegative physical inputs")
     if interval_hours <= 0:
         raise ValueError("interval_hours must be positive")
     if not (0.0 < eta_charge <= 1.0 and 0.0 < eta_discharge <= 1.0):
@@ -66,6 +74,8 @@ def settle_interval(
     for i in range(n):
         min_kwh = caps[i] * (min_soc_pct / 100.0)
         max_kwh = caps[i] * (max_soc_pct / 100.0)
+        if not min_kwh <= old_stored[i] <= max_kwh:
+            raise ValueError(f"Storage outside configured limits for household {i}")
         self_served = min(gen_kwh[i], req_kwh[i])
         surplus = gen_kwh[i] - self_served
         deficit = req_kwh[i] - self_served
@@ -186,6 +196,8 @@ def settle_interval(
     agg_lhs = total_gen_kwh + total_ext_import_kwh + total_discharge_kwh
     agg_rhs = total_served_kwh + total_ext_export_kwh + total_charge_kwh + total_spill_kwh + line_loss_kwh
     agg_err = agg_lhs - agg_rhs
+    if not math.isfinite(agg_err) or max(abs(agg_err), max_node_err, max_bat_err) > BALANCE_TOLERANCE_KWH:
+        raise ArithmeticError("Interval failed the unrounded energy balance check")
 
     return {
         "physicsVersion": PHYSICS_VERSION,
@@ -240,6 +252,14 @@ class AegisGridPhysics:
         allow_grid_export=False,
         noise_std=0.2,
     ):
+        if not isinstance(num_nodes, int) or num_nodes < 1:
+            raise ValueError("A positive integer node count is required")
+        if not (0 <= min_soc_pct <= initial_soc_pct <= max_soc_pct <= 100):
+            raise ValueError("Initial charge outside configured limits")
+        if not math.isfinite(noise_std) or noise_std < 0:
+            raise ValueError("Invalid noise scale")
+        if not math.isfinite(battery_capacity_kwh) or battery_capacity_kwh < 0:
+            raise ValueError("Invalid battery capacity")
         self.num_nodes = num_nodes
         self.seed = seed
         self.interval_hours = float(interval_hours)
@@ -288,7 +308,7 @@ class AegisGridPhysics:
     # ── Solar & Load Models ──────────────────────────────────────────
     def get_solar_yield(self, hour, capacity):
         """Simulates daylight generation between 06:00 and 18:00; strictly 0 at night."""
-        if 6.0 <= hour <= 18.0:
+        if 6.0 < hour < 18.0:
             base = capacity * math.sin(math.pi * (hour - 6.0) / 12.0)
             if self._chaos_cloud:
                 base *= 0.60
@@ -316,6 +336,8 @@ class AegisGridPhysics:
         elif chaos_type == "delivery_fail":
             victim = int(self._event_rng.integers(0, self.num_nodes))
             self._slashed_nodes.add(victim)
+        else:
+            raise ValueError(f"Unknown event {chaos_type}")
 
     def reset_chaos(self):
         self._chaos_cloud = False
@@ -331,7 +353,9 @@ class AegisGridPhysics:
         if reported_kw is None:
             self.reported_override.pop(node_idx, None)
         else:
-            self.reported_override[node_idx] = max(0.0, float(reported_kw))
+            if not math.isfinite(reported_kw) or reported_kw < 0:
+                raise ValueError("Invalid meter reading")
+            self.reported_override[node_idx] = float(reported_kw)
 
     def _compute_reward(self, grid_imbalance, total_gen, swap_fee):
         balance_norm = max(0.0, 1.0 - abs(grid_imbalance) / max(total_gen, 1.0))
@@ -486,7 +510,7 @@ class AegisGridPhysics:
             "stableReserve": round(stable_reserve, 1),
             "reward": self._compute_reward(grid_imbalance, generation, swap_fee),
             "gridImbalance": grid_imbalance,
-            "nodes": self.nodes,
+            "nodes": [node.copy() for node in self.nodes],
             "slashEvents": slash_events,
             "truth": truth,
         }

@@ -1,6 +1,7 @@
 """Seeded 48-interval scenario builder and energy-balance replay verifier."""
 from datetime import datetime, timedelta, timezone
 import json
+import math
 from pathlib import Path
 
 from physics import BALANCE_TOLERANCE_KWH, PHYSICS_VERSION, AegisGridPhysics
@@ -22,7 +23,11 @@ def build_day_scenario(
     """Freeze 48 half-hour intervals with stable IDs and separate truth/reported records."""
     kwargs = dict(physics_kwargs or {})
     physics = AegisGridPhysics(seed=seed, **kwargs)
+    if physics.interval_hours != 0.5:
+        raise ValueError("A replay day requires 48 half-hour intervals")
     event_map = events or {}
+    if any(type(i) is not int or not 0 <= i < INTERVALS_PER_DAY for i in event_map):
+        raise ValueError("Event indices must be integers from 0 through 47")
 
     households = [
         {
@@ -31,6 +36,9 @@ def build_day_scenario(
             "baseLoadKw": n["base_load"],
             "solarCapacityKw": n["solar_capacity"],
             "batteryCapacityKwh": n["battery_capacity"],
+            "initialSocPct": physics.initial_soc_pct,
+            "minSocPct": physics.min_soc_pct,
+            "maxSocPct": physics.max_soc_pct,
             "etaCharge": physics.eta_charge,
             "etaDischarge": physics.eta_discharge,
             "maxChargeKw": physics.max_charge_kw,
@@ -81,6 +89,7 @@ def build_day_scenario(
         "schemaVersion": 1,
         "physicsVersion": PHYSICS_VERSION,
         "scenarioName": name,
+        "physicsOptions": kwargs,
         "seed": seed,
         "timezone": "UTC",
         "date": "2000-01-01",
@@ -93,6 +102,12 @@ def build_day_scenario(
 
 def verify_day_balance(day: dict, tolerance_kwh: float = BALANCE_TOLERANCE_KWH) -> dict:
     """Recompute conservation checks across all 48 intervals from unrounded truth rows."""
+    if not math.isfinite(tolerance_kwh) or tolerance_kwh <= 0:
+        raise ValueError("Expected a finite positive tolerance")
+    households = day["households"]
+    if not households or day["intervalHours"] != 0.5:
+        raise ValueError("Expected a populated half-hour scenario")
+    previous = [h["batteryCapacityKwh"] * (h.get("initialSocPct", 50) / 100) for h in households]
     intervals = day["intervals"]
     if len(intervals) != INTERVALS_PER_DAY:
         raise ValueError(f"Expected {INTERVALS_PER_DAY} intervals, got {len(intervals)}")
@@ -116,22 +131,77 @@ def verify_day_balance(day: dict, tolerance_kwh: float = BALANCE_TOLERANCE_KWH) 
         "line_loss_kwh": 0.0,
     }
 
-    for row in intervals:
+    for idx, row in enumerate(intervals):
         t = row["truth"]
-        agg_err = abs(
-            (t["generation_kwh"] + t["imported_ext_kwh"] + t["discharge_kwh"])
-            - (t["served_load_kwh"] + t["exported_ext_kwh"] + t["charge_kwh"]
-               + t["spill_kwh"] + t["line_loss_kwh"])
-        )
-        max_agg_err = max(max_agg_err, agg_err)
-        max_node_err = max(max_node_err, t["max_node_balance_error_kwh"])
-        max_bat_err = max(max_bat_err, t["max_battery_error_kwh"])
-        if agg_err > tolerance_kwh or t["max_node_balance_error_kwh"] > tolerance_kwh or t["max_battery_error_kwh"] > tolerance_kwh:
-            raise AssertionError(f"Energy balance violation in {row['intervalId']}: agg={agg_err}")
-        if abs(t["unserved_kwh"] - (t["requested_load_kwh"] - t["served_load_kwh"])) > tolerance_kwh:
-            raise AssertionError(f"Unserved mismatch in {row['intervalId']}")
+        nodes = t["nodes"]
+        interval = row["intervalId"]
+
+        def check(field, actual, expected):
+            error = abs(actual - expected)
+            if not math.isfinite(error) or error > tolerance_kwh:
+                raise AssertionError(f"{interval} {field}: {actual} != {expected}")
+            return error
+
+        if (interval != f"day-{day['seed']}-i{idx:02d}" or row["index"] != idx
+                or row["step"] != idx + 1 or t["stepIndex"] != idx
+                or row["simTime"] != _utc_iso(DAY_START + timedelta(minutes=idx * 30))
+                or row["hour"] != idx / 2 or t["hour"] != idx / 2 or t["intervalHours"] != 0.5
+                or t["physicsVersion"] != day["physicsVersion"] or len(nodes) != len(households)):
+            raise AssertionError(f"Invalid interval identity or cadence at step {idx + 1}")
+
+        # Derive flows from individual transfers and raw readings, never from
+        # the precomputed error fields that accompany an imported report.
+        imports = [0.0] * len(nodes)
+        exports = [0.0] * len(nodes)
+        for delivery in t["internal_deliveries"]:
+            a, b, amount = delivery["fromNode"], delivery["toNode"], delivery["energyKwh"]
+            if not (0 <= a < len(nodes) and 0 <= b < len(nodes) and a != b and amount > 0):
+                raise AssertionError(f"{interval} invalid transfer")
+            exports[a] += amount
+            imports[b] += amount
+
+        for i, (node, h) in enumerate(zip(nodes, households)):
+            if node["nodeId"] != i or h["nodeId"] != i:
+                raise AssertionError(f"{interval} household ID conflict")
+            if any(not math.isfinite(v) or v < 0 for k, v in node.items() if 'error' not in k):
+                raise AssertionError(f"{interval} invalid household reading")
+            check("generation", node["generation_kwh"], node["true_gen_kw"] * 0.5)
+            check("demand", node["requested_load_kwh"], node["true_load_kw"] * 0.5)
+            check("unserved", node["unserved_kwh"], node["requested_load_kwh"] - node["served_load_kwh"])
+            check("internal imports", node["internal_import_kwh"], imports[i])
+            check("internal exports", node["internal_export_kwh"], exports[i])
+            check("imports", node["imported_kwh"], imports[i] + node["ext_import_kwh"])
+            check("exports", node["exported_kwh"], exports[i] + node["ext_export_kwh"])
+            charge, discharge = node["charge_kwh"], node["discharge_kwh"]
+            if (charge > h["maxChargeKw"] * 0.5 or discharge > h["maxDischargeKw"] * 0.5
+                    or (charge and discharge)):
+                raise AssertionError(f"{interval} invalid battery dispatch")
+            check("charge loss", node["charge_loss_kwh"], charge * (1 - h["etaCharge"]))
+            check("discharge loss", node["discharge_loss_kwh"], discharge * (1 / h["etaDischarge"] - 1))
+            check("continuity", node["old_stored_kwh"], previous[i])
+            stored = node["new_stored_kwh"]
+            expected = previous[i] + charge * h["etaCharge"] - discharge / h["etaDischarge"]
+            max_bat_err = max(max_bat_err, check("storage", stored, expected))
+            previous[i] = stored
+            capacity = h["batteryCapacityKwh"]
+            if not (capacity * h.get("minSocPct", 0) / 100 - tolerance_kwh <= stored
+                    <= capacity * h.get("maxSocPct", 100) / 100 + tolerance_kwh):
+                raise AssertionError(f"{interval} storage out of bounds")
+            check("state of charge", node["soc_pct"], stored / capacity * 100 if capacity else 0)
+            supply = node["generation_kwh"] + node["imported_kwh"] + discharge
+            used = node["served_load_kwh"] + node["exported_kwh"] + charge + node["spill_kwh"]
+            max_node_err = max(max_node_err, check("household balance", supply, used))
+
+        aliases = {"imported_ext_kwh": "ext_import_kwh", "exported_ext_kwh": "ext_export_kwh",
+                   "internal_trade_kwh": "internal_export_kwh"}
         for key in totals:
+            field = aliases.get(key, key)
+            value = 0 if key == "line_loss_kwh" else math.fsum(n[field] for n in nodes)
+            check(key, t[key], value)
             totals[key] += t[key]
+        supply = t["generation_kwh"] + t["imported_ext_kwh"] + t["discharge_kwh"]
+        used = t["served_load_kwh"] + t["exported_ext_kwh"] + t["charge_kwh"] + t["spill_kwh"]
+        max_agg_err = max(max_agg_err, check("aggregate balance", supply, used))
 
     return {
         "intervalCount": len(intervals),
