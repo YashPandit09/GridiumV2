@@ -1,0 +1,267 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gridium tick v1",
+  "description": "Completed half-hour observation. Each kW total has up to 0.08 kW independent rounding error against 15 household readings. Gateways add receivedAt without changing observedAt.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,80}$"
+    },
+    "episode": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "episodeStep": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 48
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 3
+    },
+    "timestamp": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "observedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "simTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "hour": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 24
+    },
+    "intervalHours": {
+      "const": 0.5
+    },
+    "units": {
+      "const": {
+        "power": "kW",
+        "charge": "%",
+        "fee": "bps",
+        "energy": "Wh",
+        "stable": "micro-USDC",
+        "price": "USDC/kWh"
+      }
+    },
+    "source": {
+      "enum": [
+        "engine",
+        "mock",
+        "replay"
+      ]
+    },
+    "policyMode": {
+      "enum": [
+        "online",
+        "pretrained",
+        "unavailable"
+      ]
+    },
+    "settlementMode": {
+      "const": "unavailable"
+    },
+    "feeBps": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 500
+    },
+    "energyWh": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stableMinor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "swapFee": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 5
+    },
+    "energyReserve": {
+      "type": "number",
+      "minimum": 0
+    },
+    "stableReserve": {
+      "type": "number",
+      "minimum": 0
+    },
+    "gridLoad": {
+      "type": "number",
+      "minimum": 0
+    },
+    "generation": {
+      "type": "number",
+      "minimum": 0
+    },
+    "gridImbalance": {
+      "type": "number"
+    },
+    "price": {
+      "type": "number",
+      "minimum": 0
+    },
+    "batterySoc": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "reward": {
+      "type": "number"
+    },
+    "ddpgActive": {
+      "type": "boolean"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 15,
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "properties": {
+          "nodeId": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 14
+          },
+          "id": {
+            "type": "string"
+          },
+          "generationKW": {
+            "type": "number",
+            "minimum": 0
+          },
+          "loadKW": {
+            "type": "number",
+            "minimum": 0
+          },
+          "socPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "current_gen": {
+            "type": "number",
+            "minimum": 0
+          },
+          "current_load": {
+            "type": "number",
+            "minimum": 0
+          },
+          "battery_soc": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "nodeId",
+          "id",
+          "generationKW",
+          "loadKW",
+          "socPct",
+          "current_gen",
+          "current_load",
+          "battery_soc"
+        ]
+      }
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string",
+            "pattern": "^0xNode_([0-9]|1[0-4])$"
+          },
+          "penalty_usdc": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "node",
+          "penalty_usdc"
+        ]
+      }
+    },
+    "slashEvents": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string",
+            "pattern": "^0xNode_([0-9]|1[0-4])$"
+          },
+          "penalty_usdc": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "node",
+          "penalty_usdc"
+        ]
+      }
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "runId",
+    "episode",
+    "episodeStep",
+    "step",
+    "eventId",
+    "timestamp",
+    "observedAt",
+    "simTime",
+    "hour",
+    "intervalHours",
+    "units",
+    "source",
+    "policyMode",
+    "settlementMode",
+    "feeBps",
+    "energyWh",
+    "stableMinor",
+    "swapFee",
+    "energyReserve",
+    "stableReserve",
+    "gridLoad",
+    "generation",
+    "gridImbalance",
+    "price",
+    "batterySoc",
+    "reward",
+    "ddpgActive",
+    "nodes",
+    "events",
+    "slashEvents"
+  ]
+}

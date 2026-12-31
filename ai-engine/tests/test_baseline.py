@@ -32,19 +32,16 @@ def test_engine_stream(client):
         assert np.isfinite([frame[key] for key in (
             "gridLoad", "generation", "swapFee", "gridImbalance", "reward", "price"
         )]).all()
-        # P1-01. Remove the characterization when telemetry is wired through.
-        assert frame["nodes"] == []
-    print("5 advancing WebSocket frames, REST nodes=15, stream nodes=0 (P1-01)")
+        assert len(frame["nodes"]) == 15
 
 
 def test_commands_and_missing_routes(client):
     response = client.post("/chaos", json={"type": "cloud_cover"})
     assert response.status_code == 200
-    assert response.json() == {"status": "injected", "event": "cloud_cover"}
-    reset = client.post("/chaos/reset")
-    assert reset.status_code == 400
-    assert "Unknown event 'reset'" in reset.json()["detail"]  # P1-02
-    assert client.post("/swap", json={}).status_code == 404  # P1-03
+    assert response.json()["status"] == "injected"
+    assert response.json()["event"] == "cloud_cover"
+    assert client.post("/chaos/reset").json()["status"] == "cleared"
+    assert client.post("/swap", json={}).status_code == 404
 
 
 def test_actor_weights_round_trip(tmp_path):

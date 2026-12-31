@@ -164,6 +164,8 @@ class AegisEnv(gym.Env):
         truncated  = False
 
         info = {
+            "hour": raw["hour"],
+            "nodes": [node.copy() for node in raw["nodes"]],
             "gridLoad":      raw["gridLoad"],
             "generation":    raw["generation"],
             "gridImbalance": raw["gridImbalance"],
@@ -224,9 +226,8 @@ class AegisEnv(gym.Env):
         price         = raw["price"]
 
         # Aggregate SoC across all 15 nodes
-        nodes = raw.get("nodes", [])
-        agg_soc = (sum(n.get("battery_soc", 50.0) for n in nodes) / len(nodes)
-                   if nodes else 50.0)
+        nodes = raw["nodes"]
+        agg_soc = sum(n["battery_soc"] for n in nodes) / len(nodes)
 
         obs = np.array([
             float(np.clip(total_load  / MAX_KW,         0.0, 1.0)),             # [0]
