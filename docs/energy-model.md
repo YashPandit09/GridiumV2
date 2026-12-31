@@ -1,4 +1,4 @@
-# Energy model and accounting convention (`physicsVersion = "3.0"`)
+# Energy model and accounting convention (`physicsVersion = "3.1"`)
 
 This document defines the physical energy balance implemented in [physics.py](../ai-engine/physics.py) and tested against [energy-cases.json](../fixtures/energy-cases.json).
 
@@ -6,7 +6,7 @@ This document defines the physical energy balance implemented in [physics.py](..
 
 - Power inputs (`gen_kw`, `load_kw`, `max_charge_kw`, `max_discharge_kw`) are in **kW**.
 - Each simulation interval spans `interval_hours = 0.5` hours (**30 minutes**), so `energy_kwh = power_kw * 0.5`.
-- Nighttime solar generation (outside `06:00–18:00`) is **strictly `0.0 kW`** with no stochastic noise added in darkness.
+- Nighttime solar generation (at or before `06:00` and at or after `18:00`) is **strictly `0.0 kW`** with no stochastic noise added in darkness.
 - Every interval's energy balance is checked **before rounding** with a numerical tolerance of **`1e-6 kWh` (`0.000001 kWh`)**. Integer token conservation is deferred to Phases 4 and 10.
 
 ## Bus-side conservation equations
@@ -46,5 +46,6 @@ discharge_loss_kwh = discharge_kwh * (1 / eta_discharge - 1)
 
 ## Version history and exclusions
 
-- **v3.0 (Phase 3):** Bus-side kWh accounting (`kW * 0.5`), explicit efficiencies and rate limits, internal neighbor matching, strict nighttime zero solar, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, and frozen `fixtures/day.json`.
+- **v3.1 (review)** checks daylight explicitly before adding noise. This removes spurious generation from the floating-point sine at sunset. The seed-42 fixture was regenerated. The [previous v3.0 fixture](https://github.com/YashPandit09/GridiumV2/blob/b018954/fixtures/day.json) remains available. Invalid readings and unsupported nonzero line losses raise errors. The replay verifier recomputes transfers, losses, bus balances, bounds and storage continuity from the unrounded ledger.
+- **v3.0 (Phase 3):** Bus-side kWh accounting (`kW * 0.5`), explicit efficiencies and rate limits, internal neighbor matching, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, and frozen `fixtures/day.json`.
 - **Deferred:** Battery aging/degradation is deferred until licensed cycling and capacity calibration data exist. Economic fee-responsive dispatch belongs to Phase 4.

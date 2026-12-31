@@ -2,7 +2,7 @@
 
 Gridium is an experimental local energy-market simulator. A Python FastAPI process runs a 15-household environment and a PyTorch DDPG actor. A Node gateway forwards snapshots over Socket.IO to a React, TypeScript and Three.js dashboard. Solidity and Circom experiments live in a separate directory.
 
-**Phase 3 covers bus-side energy accounting, seeded replay and data provenance (`physicsVersion = "3.0"`).** Use synthetic data, keep wallets disconnected and stay on a trusted machine. This lab has unauthenticated routes, simulated events and a mock proof verifier. Trade execution is explicitly unavailable (`501`) until Phase 4. Dashboard activity does not establish a trade, trained policy performance or verified settlement. See [known issues](docs/checks.md) (including a fee-insensitive simulation, legacy training shape mismatch and quarantined chain lock).
+**Phase 3 covers bus-side energy accounting, seeded replay and data provenance (`physicsVersion = "3.1"`).** Use synthetic data, keep wallets disconnected and stay on a trusted machine. This lab has unauthenticated routes, simulated events and a mock proof verifier. Trade execution is explicitly unavailable (`501`) until Phase 4. Dashboard activity does not establish a trade, trained policy performance or verified settlement. See [known issues](docs/checks.md) (including a fee-insensitive simulation, legacy training shape mismatch and quarantined chain lock).
 
 ## Install once in a clean checkout
 
@@ -54,6 +54,8 @@ Open the gateway URL in this mode. Vite stays off. The existing RENDER and IS_RE
 
 After the static build, stop the launcher and run `npm test` from the root in the activated Python environment. This exercises the engine, gateway and startup suite, including intentional failures and automatic cleanup. See [checks and results](docs/checks.md) for individual commands, static analysis and CI. Tests assume a clean lab without local proving artifacts.
 
+Run `python scripts/check_browser.py` after the build to check the dashboard, 48 consecutive live steps and a command retry across a reconnect. This starts and stops its own lab on ports 18100 and 18101 by default. Set `PORT` and `AI_PORT` to override. Install Chrome or Edge, or set `CHROME_PATH` to a local Chromium executable.
+
 For an already running, disposable development session, run `pwsh -NoProfile -File scripts/e2e-flight-check.ps1`. On Windows PowerShell 5.1, substitute `powershell.exe` for `pwsh`. This injects a simulated cloud event. Pass `-Gateway http://127.0.0.1:18000` if using the example override, and use `-Engine` for a custom engine URL. Only the explicit missing-artifact response skips optional proving. Use `-RequireProof` to make it mandatory.
 
 ## Manual recovery
@@ -73,7 +75,9 @@ Windows users may also run `ai-engine\start.bat` for the first command. Stop eac
 - [Source manifest](docs/baseline.md) and [integration decision](docs/decisions/001-baseline.md)
 - [Threat model and release blockers](docs/threat-model.md)
 - [Worksheet D and test record](docs/evidence/phase-1.md)
-- [Phase 1 verification and deferred work](docs/checks.md)
+- [Phase 2 telemetry and browser evidence](docs/evidence/phase-2.md)
+- [Phase 3 energy report](docs/evidence/phase-3.md), [energy model](docs/energy-model.md) and [data provenance](docs/data.md)
+- [Phase 2 and 3 review](docs/evidence/review-2-3.md) and [verification commands](docs/checks.md)
 - [Continuous integration](.github/workflows/ci.yml)
 
 Original Live-Ai team — Shaunak Rane, Yash Pandit and Sanket Deka. The imported code retains historical AegisGrid names.

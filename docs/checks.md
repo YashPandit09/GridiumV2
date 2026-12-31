@@ -4,7 +4,7 @@
 
 Use the [install instructions](../README.md) with the two npm locks and requirements-lab.txt. Stop any Gridium launcher first. Use a clean checkout without model weights or circuit artifacts. Reserve the development ports and ports 18080/18081 for the static test. If the default gateway is busy, export PORT=18000. Do not use a production or shared service for flight checks.
 
-Run from the root with the lab environment active. The build must precede the startup tests. `npm test` combines the last three test commands.
+Run from the root with the lab environment active. Build before testing. `npm test` runs the engine, gateway and startup suites. The final command separately checks the built UI with a local Chromium browser and its own short-lived lab. It uses ports 18100 and 18101 unless `PORT` or `AI_PORT` overrides them.
 
 ```sh
 python -m pip check
@@ -21,7 +21,7 @@ cd ..
 python -m pytest -qs ai-engine/tests
 node --test backend/test/gateway.test.cjs backend/tests/stream.test.js
 python -m pytest -qs tests
-node frontend/scripts/check-ui.mjs
+python scripts/check_browser.py
 ```
 
 The frontend lint script includes `--max-warnings=0`. In Windows PowerShell 5.1, use `npm.cmd --prefix frontend run lint` from the root to avoid npm argument forwarding. The integration tests prefer PowerShell 7 and use Windows PowerShell 5.1 if necessary. For a focused rerun, use `python -m pytest -qs tests -k "missing_engine_report or live_stack_and_shutdown"` with the lab environment active.
@@ -33,8 +33,8 @@ python -m pip install -r requirements-checks.txt
 git diff --cached --stat
 git diff --exit-code
 detect-secrets scan --no-verify
-ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py
-bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py
+ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
+bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
 pip-audit --strict --disable-pip --require-hashes -r requirements-lab.txt
 ```
 
@@ -44,16 +44,16 @@ The install uses binary wheels and SHA-256 checks for the 44 lab pins. Use a fre
 
 ## Results and interpretation
 
-See the [redacted transcript](evidence/phase-1.md) for the tested revision, runs, service addresses and exit behavior. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
+See the [Phase 2 and 3 review](evidence/review-2-3.md) for current evidence and the [redacted transcript](evidence/phase-1.md) for the tested revision, runs, service addresses and exit behavior. Passing characterization tests mean the observations below reproduced. Replace each assertion with the intended behavior when its owning phase ships.
 
-|Check|Phase 1 / Phase 2 result|
+|Check|Through Phase 3|
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit. Production build succeeds with a large bundle advisory.|
 |Frontend lint|Original five errors and one warning cleared. Zero warnings allowed.|
-|Gateway|Node syntax, ESLint (`backend/`, `shared/**/*.mjs`, `frontend/scripts/**/*.mjs`) and 8 Node tests pass (2 gateway + 6 stream/schema/sequence/command tests). A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability. `/execute-trade` returns HTTP `501` (`status: unavailable`).|
-|Python|21 engine tests pass including actor weight save/reload, step-by-step `/state`/`/tick`/`/nodes`/`/ws` identity across episode reset, snapshot immutability, all 4 chaos events + `/chaos/reset` idempotency/conflict checks, bus-side energy balance fixtures (`<= 1e-6 kWh`), seeded replay/variation, nighttime zero solar, truth/reported separation, non-consuming `reset()`, `preprocess_data.py` alignment/causal imputation/day-split leakage checks, legacy shape mismatch and 480 paired steps.|
+|Gateway|Node syntax, ESLint (`backend/`, `shared/**/*.mjs`, `frontend/scripts/**/*.mjs`) and 10 Node tests pass (2 gateway + 8 stream/schema/sequence/command tests). A local proxy fixture distinguishes loopback requests from a remote hostname. Health is independent of upstream availability. `/execute-trade` returns HTTP `501` (`status: unavailable`).|
+|Python|44 engine tests pass including actor weight save/reload, step-by-step `/state`/`/tick`/`/nodes`/`/ws` identity across episode reset, snapshot immutability, all 4 chaos events + `/chaos/reset` idempotency/conflict checks, bus-side energy balance fixtures (`<= 1e-6 kWh`), seeded replay/variation, nighttime zero solar, truth/reported separation, non-consuming `reset()`, `preprocess_data.py` alignment/causal imputation/day-split leakage checks, legacy shape mismatch and 480 paired steps.|
 |Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss (plus `/node/0` and `/execute-trade` 501 checks), second launch and static mode.|
-|Browser E2E (`frontend/scripts/check-ui.mjs`)|Local Playwright + Chrome suite passes 7 stubbed and live checks (0% SoC worked check, `19,20,20,22,21` gap/dedup, command ack/reject, corrupt frame retention, 3-interval staleness watchdog, `Mock`/`Replay` isolation, live advance/ack/reset/node `#0`).|
+|Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome covers 8 stubbed and live checks (0% SoC worked check, `19,20,20,22,21` gap/dedup, command ack/reject, corrupt frame retention, mixed-source recovery, 3-interval staleness watchdog, `Mock`/`Replay` isolation, live advance/ack/reset/node `#0`). The live Socket.IO probe validates 48 consecutive steps and retries a reset across a reconnect.|
 |Security|No tracked secret findings, selected Ruff or medium/high Bandit failures. Both active npm locks and pinned lab audit report zero known vulnerabilities at review time.|
 |Optional proving|Skipped on the explicit missing-artifacts response. Strict mode returns exit 1. No verification claim.|
 
@@ -70,7 +70,7 @@ The maintainer owns each entry through the subsystem shown. The navbar marks the
 |P1-03|**Partially resolved in Phase 2.** Random synthetic gateway events were removed and `/execute-trade` returns HTTP `501` (`status: unavailable`). Engine `POST /swap` remains absent (`404`) until Phase 4.|Market, P4. Implement and test actual simulation execution.|
 |P1-04|Legacy training produces three features. The actor expects seven and rejects this shape. Its action is scalar. No training success is claimed.|ML, P5. Align observation and action contracts.|
 |P1-05|No measured response to the fee outside the fee field in the paired experiment.|Market, P4. Add responsive demand and settlement before policy evaluation in P5.|
-|P1-06|**Resolved in Phase 3** (`da51351`, Phase 3.3 docs/tests). `physicsVersion = "3.0"` enforces bus-side `kW * 0.5h` accounting (`<= 1e-6 kWh`), explicit efficiencies/rate limits, strict nighttime zero solar, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, frozen `fixtures/day.json`, and provenance-tracked causal preprocessing (`docs/data.md`, `docs/energy-model.md`). See [phase-3.md](evidence/phase-3.md).|Simulation, P3.|
+|P1-06|**Resolved in Phase 3** (`da51351`, Phase 3.3 docs/tests). `physicsVersion = "3.1"` enforces bus-side `kW * 0.5h` accounting (`<= 1e-6 kWh`), explicit efficiencies/rate limits, strict nighttime zero solar, seeded independent RNG streams, non-consuming `reset()`, truth/reported separation, frozen `fixtures/day.json`, and provenance-tracked causal preprocessing (`docs/data.md`, `docs/energy-model.md`). See [phase-3.md](evidence/phase-3.md).|Simulation, P3.|
 |P1-07|Unauthenticated routes, cross-origin access, local mock events and a development verifier preclude trusted operation.|Access P7, chain P10 and proofs P11. Keep local and synthetic. See the [risk register](threat-model.md).|
 |P1-08|**Partially resolved in Phase 2.** FastAPI `@app.on_event("startup")` migrated to `lifespan`. Starlette `httpx` TestClient deprecation warning and large Vite chunk remain.|UI/Engine, P15. Update test client and profile bundle.|
 |P1-09|Inherited Hardhat lock reports 19 low, 15 moderate, 20 high and 1 critical (handlebars).|Chain maintainer. Quarantine until reviewed. No install, CI execution, deploy or wallet use. Review by 2027-01-30 or before any chain work, whichever comes first. No approval to enable it by expiry.|

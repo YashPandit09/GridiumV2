@@ -270,6 +270,7 @@ async function runStubChecks(browser) {
     await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
     assert.match(await page.getByTestId('node-reading').innerText(), /7\.82 kW solar · 1\.27 kW load · 100\.00% charge/i)
     assert.match(await page.locator('main').innerText(), /PROVER UNAVAILABLE/)
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, 'replay-node-zero.png'), animations: 'disabled' })
     console.log('PASS source isolation: mock/replay labeled, trading unavailable, replay node #0 exact')
 
     assert.deepEqual(errors, [], `Browser errors: ${errors.join('\n')}`)

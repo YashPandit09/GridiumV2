@@ -15,13 +15,13 @@ No raw private or third-party datasets are committed to Git (`.gitignore` exclud
 - The inherited preprocessor previously paired **2020** solar/weather rows with an earlier **2006+** load slice **by row position**, ignoring clock time and silently cycling shorter inputs.
 - [preprocess_data.py](../ai-engine/preprocess_data.py) now:
   1. Keeps solar and weather aligned to Plant 1's own timestamps.
-  2. Aligns load to solar/weather **by local half-hour slot (`0..47`)** when timelines differ (`alignmentMethod = "local_half_hour_slot"`), explicitly setting `syntheticCombination = true` in the provenance report.
+  2. Uses the same local date and half-hour when the date ranges overlap. When disjoint, assigns one distinct 48-slot load day per solar day in chronological order. It marks this mapping as `syntheticCombination = true`, with `alignmentMethod = "local_half_hour_slot"`. A complete clock grid can still contain missing readings. A wholly missing matched load day, too few distinct days, duplicate wall-clock slots or conflicting plant IDs cause an error.
   3. Assumes `UTC` by default (`--tz-solar`, `--tz-load` configurable); local timezone offsets must be passed explicitly when processing local-clock exports.
-  4. Never silently mixes dates without recording both `sourceDateRanges` and `missingLoadHalfHourSlots`.
+  4. Records `loadDayMapping`, `sourceDateRanges`, `missingTargetIntervals`, and `missingLoadHalfHourSlots`. Those slot numbers identify times of day. Per-column counts and the row-level `imputed` flag identify missing readings.
 
 ## Missingness, causal imputation, clipping and splits
 
-- **Missing data (causal mode):** Default `allow_future_fill=False` performs forward-fill (`ffill()`) only and fills any unresolved leading NaNs with `0.0`. No future values (`bfill()`) are used in causal replay. Counts are recorded in `imputation.missingBefore`, `forwardFilled`, and `fallbackZeroFilled`.
+- **Missing data (causal mode):** Default `allow_future_fill=False` performs forward-fill (`ffill()`) within each local day and fills any unresolved leading NaNs with `0.0`. No future values (`bfill()`) are used in causal replay. An imputed row must never serve as a fresh reading for settlement. This pipeline prepares simulation data only. Counts are recorded in `imputation.missingBefore`, `forwardFilled`, and `fallbackZeroFilled`.
 - **Physical clipping:** Negative `solar_kw`, `load_kw` and `irradiation` values are clipped to `0.0`; per-column counts are recorded in `physicalClipped`.
 - **Day-level split before normalization:** `split_by_day()` partitions full calendar days (`train_fraction=0.7` default) into `train` and `eval` sets before calling `fit_normalizers(train_df)`. Normalizer bounds are fitted solely on training days; any `eval` values outside `[0, 1]` are clipped and counted in `normClipped.eval`.
 - **Single-day sample:** When given a single calendar day (such as `fixtures/sample_day.csv`), `split_by_day()` flags `singleDayOnly: true` and returns an empty `eval` set rather than leaking hours from the same day.
