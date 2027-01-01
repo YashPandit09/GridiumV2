@@ -7,10 +7,10 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "deviceId": { "type": "string", "pattern": "^[A-Za-z0-9_:-]{1,80}$" },
-    "registrationVersion": { "type": "integer", "minimum": 1 },
+    "registrationVersion": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
     "nodeId": { "type": "integer", "minimum": 0, "maximum": 14 },
     "runId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,80}$" },
-    "sequence": { "type": "integer", "minimum": 1 },
+    "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
     "observedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
     "units": {
       "type": "object",

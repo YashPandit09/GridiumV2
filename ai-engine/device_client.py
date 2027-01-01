@@ -6,6 +6,8 @@ public key PEM is exported for registration with the gateway device registry.
 from __future__ import annotations
 
 import base64
+from decimal import Decimal
+import math
 from datetime import datetime, timezone
 import json
 
@@ -13,27 +15,37 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
-def _js_num(val: float):
+def _wire_number(val: float) -> str:
+    """Use the same shortest binary64 digits and notation thresholds as JSON.stringify."""
     f = float(val)
-    return int(f) if f.is_integer() else f
+    if not math.isfinite(f):
+        raise ValueError("Non-finite reading")
+    if not f:
+        return "0"
+    if 1e-6 <= abs(f) < 1e21:
+        return format(Decimal(repr(f)), "f").removesuffix(".0")
+    return repr(f).replace("e-0", "e-")
 
 
 def canonical_reading_bytes(reading: dict) -> bytes:
     """Serialize reading identically to backend/auth/devices.js for Ed25519 signing."""
     obj = {
         "deviceId": reading["deviceId"],
-        "generationKW": _js_num(reading["generationKW"]),
-        "loadKW": _js_num(reading["loadKW"]),
+        "generationKW": _wire_number(reading["generationKW"]),
+        "loadKW": _wire_number(reading["loadKW"]),
         "nodeId": int(reading["nodeId"]),
         "observedAt": reading["observedAt"],
         "registrationVersion": int(reading["registrationVersion"]),
         "runId": reading["runId"],
         "schemaVersion": 1,
         "sequence": int(reading["sequence"]),
-        "socPct": _js_num(reading["socPct"]),
+        "socPct": _wire_number(reading["socPct"]),
         "units": {"charge": "%", "power": "kW"},
     }
-    return json.dumps(obj, separators=(",", ":")).encode("utf-8")
+    keys = {"generationKW", "loadKW", "socPct"}
+    fields = (json.dumps(k) + ":" + (v if k in keys else json.dumps(v, separators=(",", ":")))
+              for k, v in obj.items())
+    return ("{" + ",".join(fields) + "}").encode("utf-8")
 
 
 class DeviceClient:
