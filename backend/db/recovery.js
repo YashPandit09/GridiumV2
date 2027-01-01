@@ -119,7 +119,8 @@ function recovery(store, engine) {
                     [runId, request.nodeId])
                 const existing = await intent(client, request, actor)
                 if (existing || !holds.rowCount) return existing
-                const receipt = { status: 'rejected', reason: 'Incident hold', commandId: request.commandId }
+                const receipt = { status: 'rejected', reason: 'Incident hold', commandId: request.commandId,
+                    runId, nodeId: request.nodeId }
                 await intent(client, request, actor, receipt)
                 for (const hold of holds.rows) await require('../security/cases').blocked(client,hold.id,request.commandId)
                 return { receipt }

@@ -73,18 +73,26 @@ async function reconcile(db,c) {
     return { reading:'reading:'+r.payload_sha256, tick, last, checks:'Fresh signed meter · no pending orders · '+
         (last ? 'reserves match latest fill' : 'initial reserves recorded, no fills') }
 }
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+async function hasRecoveryAlert(db,id) {
+    return (await db.query(`SELECT 1 FROM case_history WHERE incident=$1 AND action='alert'
+        AND at > (SELECT max(at) FROM case_history WHERE incident=$1 AND action='release')`,[id])).rowCount > 0
+}
 async function decide(db,id,actor,action,body) {
-    const {rows:[c]} = await db.query('SELECT * FROM incidents WHERE id=$1 FOR UPDATE',[id])
+    const {rows:[c]} = await db.query('SELECT * FROM incidents WHERE id::text=$1 FOR UPDATE',[id])
     if (!c) return false
     const {reason,note,evidence} = body || {}
     const target = transitions[action]
     const valid = reasons[action]?.includes(reason) && typeof note==='string' && note.trim() && note.length<=1200 &&
         typeof evidence==='string' && (await db.query('SELECT 1 FROM case_history WHERE incident=$1 AND evidence::text=$2',[id,evidence])).rowCount
+    const recoveryAlert = c.state==='recovering' && await hasRecoveryAlert(db,c.id)
     const allowed = action==='correct' || target?.[0]===c.state ||
-        (action==='close' && c.state==='investigating' && reason==='False alarm')
-    const recovery = valid && allowed && action==='release' ? await reconcile(db,c) : null
-    if (!valid || !allowed || (action==='release' && !recovery)) {
-        await append(db,id,actor,'denied',{reason:action+' denied',evidence:valid ? evidence : null})
+        (action==='close' && c.state==='investigating' && reason==='False alarm') ||
+        (action==='hold' && recoveryAlert)
+    const blockedClose = action==='close' && recoveryAlert
+    const recovery = valid && allowed && !blockedClose && action==='release' ? await reconcile(db,c) : null
+    if (!valid || !allowed || blockedClose || (action==='release' && !recovery)) {
+        await append(db,id,actor,'denied',{reason:blockedClose?'Active alert during recovery':action+' denied',evidence:valid ? evidence : null})
         return false
     }
     const details = {reason,note,evidence,recovery,orders:await orders(db,c)}
@@ -94,7 +102,7 @@ async function decide(db,id,actor,action,body) {
     return true
 }
 async function view(db,c,actor,purpose) {
-    const restricted = purpose==='review' && !actor.startsWith('auditor:')
+    const restricted = purpose==='review' && (actor.startsWith('analyst:') || actor.startsWith('operator:'))
     const history = (await db.query('SELECT * FROM case_history WHERE incident=$1 ORDER BY seq',[c.id])).rows
     const timeline = history.map(({details,...entry}) => restricted ? {...entry,...details} : {
         ...entry, reason:details.reason, reference:details.evidence, observedAt:details.observedAt,
@@ -111,6 +119,7 @@ async function view(db,c,actor,purpose) {
             holdActive:c.state==='contained'}}
     if (restricted) {
         result.orders = await orders(db,c)
+        result.recoveryAlert = c.state==='recovering' && await hasRecoveryAlert(db,c.id)
         result.readings = (await db.query(`SELECT observed_at,generation_kw,load_kw,soc_pct,device_id,
             CASE WHEN observed_at > now() THEN 'future' WHEN observed_at < now()-interval '20 seconds'
                  THEN 'stale' ELSE 'fresh' END AS freshness FROM readings
@@ -121,6 +130,7 @@ async function view(db,c,actor,purpose) {
     return {...result,access}
 }
 function mount(app,store,guard,healthy) {
+    const validId = (req,res,next) => uuidPattern.test(req.params.id) ? next() : res.sendStatus(400)
     const route = fn => async(req,res) => {
         try {
             const data = await store.withTx(async db => {
@@ -136,13 +146,13 @@ function mount(app,store,guard,healthy) {
         for (const c of rows) cases.push(await view(db,c,actor,'review'))
         return {cases,reasons,recommendations:process.env.SOC_RECOMMENDATIONS!=='0'}
     }))
-    app.post('/security/:id/export',guard('case:list'),route(async(db,req,actor)=>{
+    app.post('/security/:id/export',guard('case:list'),validId,route(async(db,req,actor)=>{
         const {rows:[c]} = await db.query('SELECT * FROM incidents WHERE id::text=$1',[req.params.id])
         return c && view(db,c,actor,'incident review')
     }))
     for (const action of Object.keys(reasons)) {
         const permission = ['hold','release'].includes(action) ? 'case:approve_'+action : 'case:investigate'
-        app.post('/security/:id/'+action,guard(permission),route(async(db,req,actor)=>{
+        app.post('/security/:id/'+action,guard(permission),validId,route(async(db,req,actor)=>{
             if (action==='release' && !healthy()) {
                 const {rows:[c]} = await db.query('SELECT id FROM incidents WHERE id::text=$1 FOR UPDATE',[req.params.id])
                 if (c) await append(db,c.id,actor,'denied',{reason:'Recovery feed unavailable'})

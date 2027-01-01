@@ -10,7 +10,7 @@ function canonical(value) {
 function evidenceManifest(copy) {
     if (copy?.classification !== 'redacted' || !copy.id || !copy.access?.id || !Array.isArray(copy.timeline))
         throw Error('Expected an authorized redacted case export')
-    const batch = {version:1,scope:'gridium-case-export',records:[copy]}
+    const batch = JSON.parse(JSON.stringify({version:1,scope:'gridium-case-export',records:[copy]}))
     const digest = '0x'+createHash('sha256').update(canonical(batch),'utf8').digest('hex')
     return {version:1,digest}
 }

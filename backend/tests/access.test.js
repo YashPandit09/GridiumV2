@@ -209,6 +209,17 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
             ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
         })
         assert.equal((await request(s0,'/security')).status,403)
+        assert.equal((await request(sAdm,'/security')).status,403)
+        assert.equal((await request(lab,'/security')).status,403)
+        assert.equal((await request(s0,'/security/'+crypto.randomUUID()+'/export',{})).status,403)
+        assert.equal((await request(sAdm,'/security/'+crypto.randomUUID()+'/investigate',{})).status,403)
+        assert.equal((await request(sAud,'/security/'+crypto.randomUUID()+'/investigate',{})).status,403)
+        assert.equal((await request(sAud,'/security/'+crypto.randomUUID()+'/hold',{})).status,403)
+        assert.equal((await request(sAud,'/security/not-a-uuid/export',{})).status,400)
+        assert.equal((await request(ops,'/security/'+crypto.randomUUID()+'/investigate',{})).status,403)
+        assert.equal((await request(ops,'/security/'+crypto.randomUUID()+'/close',{})).status,403)
+        assert.equal((await request(ops,'/security/'+crypto.randomUUID()+'/correct',{})).status,403)
+        assert.equal((await request(analyst,'/security/'+crypto.randomUUID()+'/hold',{})).status,403)
         assert.equal((await request(s0,'/terminal/node/1')).status,403)
         assert.equal((await request(s0,'/terminal')).status,403)
         assert.equal((await request(ops,'/terminal/node/0')).status,403)
@@ -299,6 +310,49 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         assert.equal((await (await request(s0, '/execute-trade', trade)).json()).deliveryId, fill.deliveryId)
         assert.equal((await request(s1, '/swap/own-trade')).status, 404)
         assert.equal((await request(s0, '/swap/own-trade')).status, 200)
+        // Phase 8 HTTP check: rejected hold trade stays retrievable before/after release and across retry.
+        const { publicKey: mPub, privateKey: mPriv } = crypto.generateKeyPairSync('ed25519')
+        assert.equal((await request(sAdm, '/devices/enroll', { deviceId: 'soc-m0', nodeId: 0,
+            publicKeyPem: mPub.export({ type: 'spki', format: 'pem' }) })).status, 201)
+        const meterReading = (sequence, generationKW) => {
+            const data = { schemaVersion: 1, deviceId: 'soc-m0', registrationVersion: 1, nodeId: 0, runId: run,
+                sequence, observedAt: new Date().toISOString(), generationKW, loadKW: 1, socPct: 50,
+                units: { power: 'kW', charge: '%' } }
+            data.signatureB64 = crypto.sign(null, canonicalReadingBytes(data), mPriv).toString('base64')
+            return fetch(gwUrl + '/readings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+        }
+        assert.equal((await meterReading(1, 28)).status, 201)
+        const casesRes = await (await request(analyst, '/security')).json()
+        const socCase = casesRes.cases.find(c => c.run_id === run && c.device === 'soc-m0')
+        assert.ok(socCase)
+        const evId = socCase.timeline[0].evidence
+        assert.equal((await request(analyst, '/security/' + socCase.id + '/investigate',
+            { reason: 'Check calibration', evidence: evId, note: 'Investigating spike' })).status, 200)
+        assert.equal((await request(ops, '/security/' + socCase.id + '/hold',
+            { reason: 'Pending verification', evidence: evId, note: 'Holding node 0' })).status, 200)
+        const qHold = await (await request(s0, '/quote', terms)).json()
+        const heldTrade = { ...terms, commandId: 'held-trade', quoteId: qHold.quoteId, nodeId: 0, expectedRunId: run, step: qHold.step }
+        const heldRes = await request(s0, '/execute-trade', heldTrade)
+        assert.equal(heldRes.status, 422)
+        assert.deepEqual((await heldRes.json()).detail,
+            { status: 'rejected', reason: 'Incident hold', commandId: 'held-trade', runId: run, nodeId: 0 })
+        const lookupHeld = await request(s0, '/swap/held-trade')
+        assert.equal(lookupHeld.status, 200)
+        assert.deepEqual(await lookupHeld.json(),
+            { status: 'rejected', reason: 'Incident hold', commandId: 'held-trade', runId: run, nodeId: 0 })
+        assert.equal((await request(s1, '/swap/held-trade')).status, 404)
+        await nextFrame(sock0)
+        await new Promise(resolve => setTimeout(resolve, 100))
+        assert.equal((await meterReading(2, 3)).status, 201)
+        const relRes = await request(ops, '/security/' + socCase.id + '/release',
+            { reason: 'Calibration verified', evidence: evId, note: 'Clean reading received' })
+        assert.equal(relRes.status, 200, JSON.stringify((await (await request(ops, '/security')).json()).cases.find(c => c.id === socCase.id)?.timeline.slice(-3)))
+        const lookupAfter = await request(s0, '/swap/held-trade')
+        assert.equal(lookupAfter.status, 200)
+        assert.equal((await lookupAfter.json()).reason, 'Incident hold')
+        const retryHeld = await request(s0, '/execute-trade', heldTrade)
+        assert.equal(retryHeld.status, 422)
+        assert.equal((await retryHeld.json()).detail.reason, 'Incident hold')
         const db = createStore(dbUrl)
         const stored = await db.replayRun(run)
         assert.ok(Number.isInteger(stored.run.seed))

@@ -397,10 +397,12 @@ app.get('/swap/:commandId', requireAccess('order:read'), async (req, res) => {
     try {
         if (AUTH_REQUIRED) {
             const result = await store.pool.query(
-                'SELECT receipt FROM trade_intents JOIN engine_cursor USING(run_id) WHERE actor=$1 AND command_id=$2',
+                'SELECT request, receipt FROM trade_intents JOIN engine_cursor USING(run_id) WHERE actor=$1 AND command_id=$2',
                 [actorOf(req.session), req.params.commandId])
-            if (!result.rows[0]?.receipt || result.rows[0].receipt.nodeId !== req.session.nodeId) return res.sendStatus(404)
-            return res.json(result.rows[0].receipt)
+            const row = result.rows[0]
+            const ownerNode = row?.receipt?.nodeId ?? row?.request?.nodeId
+            if (!row?.receipt || ownerNode !== req.session.nodeId) return res.sendStatus(404)
+            return res.json(row.receipt)
         }
         const { data } = await engine.get('/swap/' + req.params.commandId, { timeout: 1000 })
         res.json(data)

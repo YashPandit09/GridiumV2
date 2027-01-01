@@ -4,6 +4,7 @@ type Entry = { evidence:string, at:string, action:string, actor:string, reason?:
     observedAt?:string, reviewAt?:string, checks?:string, recovery?:{checks:string},
     alerts?:{rule:string,severity:string,expected?:unknown,observed?:unknown}[] }
 export type Incident = { id:string, state:string, run_id:string, device:string|null, node_id:number, last_seen:string,
+    recoveryAlert?:boolean,
     timeline:Entry[], readings?:{observed_at:string,freshness:string,device_id:string,generation_kw:number,load_kw:number,soc_pct:number}[],
     orders?:{command_id:string,status:string,reason:string}[] }
 export type RequestCase = <T>(path:string,data?:object)=>Promise<T>
@@ -15,8 +16,8 @@ export default function IncidentPage({item,role,request,reasons,refresh,recommen
     const [busy,setBusy] = useState(false)
     const [message,setMessage] = useState('')
     const actions = role==='analyst' ? [...(item.state==='opened'?['investigate']:[]),
-        ...(['investigating','recovering'].includes(item.state)?['close']:[]),'correct'] :
-        role==='operator' ? (item.state==='investigating'?['hold']:item.state==='contained'?['release']:[]) : []
+        ...(['investigating','recovering'].includes(item.state)&&!item.recoveryAlert?['close']:[]),'correct'] :
+        role==='operator' ? (item.state==='investigating'||(item.state==='recovering'&&item.recoveryAlert)?['hold']:item.state==='contained'?['release']:[]) : []
     const [action,setAction] = useState(actions[0])
     async function submit(name:string,data:object) {
         setBusy(true)
