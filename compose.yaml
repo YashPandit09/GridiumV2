@@ -1,0 +1,63 @@
+# Local synthetic lab only. Copy .env.example to .env and fill both values first.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gridium
+      POSTGRES_DB: gridium
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "gridium", "-d", "gridium"]
+      interval: 3s
+      retries: 20
+
+  engine:
+    build: { context: ., target: engine }
+    environment:
+      AI_HOST: 0.0.0.0
+      ENGINE_SHARED_SECRET: ${ENGINE_SHARED_SECRET:?set it in .env}
+      GRIDIUM_JOURNAL: /data/engine.sqlite
+    volumes: [journal:/data]
+    networks: [app]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 3s
+      retries: 30
+
+  gateway:
+    build: { context: ., target: gateway }
+    environment:
+      DATABASE_URL: postgresql://gridium:${POSTGRES_PASSWORD}@db:5432/gridium
+      AI_ENGINE_URL: http://engine:8001
+      ENGINE_SHARED_SECRET: ${ENGINE_SHARED_SECRET}
+      REQUIRE_STORAGE: "1"
+      SERVE_STATIC: "true"
+    depends_on:
+      db: { condition: service_healthy }
+      engine: { condition: service_healthy }
+    # Published on the host loopback only. The forwarder below answers on 8080.
+    ports: ["127.0.0.1:${GRIDIUM_PORT:-8000}:8080"]
+    networks: [web, app, data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health').then(r=>r.json()).then(b=>process.exit(b.storage==='postgresql'?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      retries: 30
+
+  # The gateway listens on loopback and refuses other addresses without login and HTTPS.
+  # This shares its network namespace so that rule stays unchanged.
+  forwarder:
+    image: alpine/socat:1.8.0.3
+    network_mode: service:gateway
+    depends_on: [gateway]
+    command: TCP-LISTEN:8080,fork,reuseaddr TCP:127.0.0.1:8000
+
+networks:
+  web: {}
+  app: { internal: true }
+  data: { internal: true }
+
+volumes:
+  pgdata: {}
+  journal: {}

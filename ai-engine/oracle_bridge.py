@@ -27,7 +27,8 @@ if __name__ == "__main__":
     while True:
         req = Request("http://127.0.0.1:8001/market-state",
                       headers={"X-Gridium-Service-Key": os.environ.get("ENGINE_SHARED_SECRET","")})
-        with urlopen(req, timeout=3) as response:
+        # The URL is a fixed loopback http address.
+        with urlopen(req, timeout=3) as response:  # nosec B310
             state = json.load(response)
         if not state["paused"]:
             bridge.push_telemetry(state)
