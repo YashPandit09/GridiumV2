@@ -1,15 +1,16 @@
 {
-  "version": 1,
-  "revision": "940e59dde931b582eeaf6098b3894a8c3536494c",
-  "workingTree": "Uncommitted changes present; file digests identify what ran",
+  "version": 2,
+  "revision": "820067365bd367a35c7ff471f4bc7b8643df72d0",
+  "workingTree": "clean",
+  "enforceDeadline": false,
   "sourceSha256": {
-    "experiments/protocol.md": "8222aba6017809e09e3fd1f08183a55d5be0071401ccc0447fba87169550be96",
-    "experiments/run.py": "9bfb2725e74a317f0a593c77b5419059adb355849bf557db8e391640f56df5f0",
+    "experiments/protocol.md": "6c6e92dede1c0c78b6213d920486af88d81dbfaa7cebb2997126f4320b39b8e3",
+    "experiments/run.py": "19e171d576b59e953c76765bab45d28e82007bc524b0ed4ddbea2e9cd4f88f45",
     "experiments/admission.cjs": "e0f9a665e4f7b3a1728b49ef259af89355717b10496df8ff4545be0f90125b73",
     "fixtures/scenarios.json": "095a5beec4835188b7975b67057c87e624772ab521c41ece1b012708c6322434",
-    "ai-engine/evaluate.py": "b4a5c9fdd6377adbacabecdd5011f9e0f4d133deb20d3cc6beae839831a851ca",
-    "ai-engine/evaluate_security.py": "7ce8064ca590b87ed6e8069757be7c2a6a5f601a83f5a4a4defebb72fdf48415",
-    "ai-engine/market.py": "ba09d81be96281113e03febb0e5e02eb26bac2ea02f023b0c68e5c8670ec9e40",
+    "ai-engine/evaluate.py": "ed5713238860d7a2d4dafab606fe1a5b3f137f027d49d8820c395b64a2663277",
+    "ai-engine/evaluate_security.py": "dd335832cbd454aff48c8742fcf053a997ddaf3965e75242bc22055e3dc6b539",
+    "ai-engine/market.py": "4d752a59d7bd7d457a756b5ca2385658ddf238ad8e0c37fe3420f07adca5c842",
     "ai-engine/aegis_env.py": "93b5b00052cf80df99f2fb45d5b9c73abd1c3fd45ab7a619822ccc5a781e1344",
     "backend/security/response.js": "8029063500c82097d8f1ec0df045da1673c5440d52a93467ccf46dae21fc6bcd"
   },
@@ -75,7 +76,7 @@
     144
   ],
   "modelVersion": "ddpg-v2-synthetic-v3.1-s42-e6",
-  "weightsSha256": "720accb760c9fd2a59128e1546bb8f129a07d28d92a4555ba7c5c4341fc2453e",
+  "weightsSha256": "62ed233f1e8826f3ebfad1fe8ee53f9330df0030af345931284e34ee0ed2b19d",
   "primaryOutcomes": [
     "unmetAfterMarketKwh per simulated day",
     "incorrectly settled Wh per disputed case"
@@ -95,8 +96,11 @@
   },
   "host": {
     "platform": "Windows-11-10.0.26300-SP0",
-    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
-    "python": "3.12.15",
-    "numpy": "2.6.0"
+    "processor": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+    "python": "3.12.5",
+    "numpy": "2.6.0",
+    "torch": "2.16.0+cpu",
+    "device": "cpu",
+    "cuda": false
   }
 }

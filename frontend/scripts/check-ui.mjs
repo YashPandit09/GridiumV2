@@ -321,7 +321,8 @@ async function runStubChecks(browser) {
   } catch (error) {
     // The stub has only synthetic state. Keep diagnostic output limited to
     // the feed status, sequence and clock warning on slow browser runners.
-    console.error('Stub header:', await page.getByTestId('feed').evaluate(el => el.parentElement?.innerText))
+    console.error('Stub error:', error.message)
+    console.error('Stub header:', await page.getByTestId('feed').evaluate(el => el.parentElement?.innerText).catch(() => 'unavailable'))
     throw error
   } finally {
     clearInterval(heartbeat)

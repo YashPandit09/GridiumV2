@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import summary from '../../../experiments/results/v1/summary.json'
+import summary from '../../../experiments/results/v2/summary.json'
 import manifest from '../../../experiments/manifest.json'
-import unmet from '../../../experiments/results/v1/plots/unmet.svg'
-import imbalance from '../../../experiments/results/v1/plots/imbalance.svg'
-import fee from '../../../experiments/results/v1/plots/fee.svg'
-import convergence from '../../../experiments/results/v1/plots/convergence.svg'
-import reserve from '../../../experiments/results/v1/plots/reserve.svg'
-import proof from '../../../experiments/results/v1/plots/proof.svg'
+import unmet from '../../../experiments/results/v2/plots/unmet.svg'
+import imbalance from '../../../experiments/results/v2/plots/imbalance.svg'
+import fee from '../../../experiments/results/v2/plots/fee.svg'
+import convergence from '../../../experiments/results/v2/plots/convergence.svg'
+import reserve from '../../../experiments/results/v2/plots/reserve.svg'
+import proof from '../../../experiments/results/v2/plots/proof.svg'
 
 const charts = [unmet, fee, imbalance, reserve, convergence, proof]
 const policies = [['fixed_134bps', 'Fixed 134 bps'], ['rule_based', 'Rule'], ['ddpg', 'DDPG']] as const

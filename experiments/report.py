@@ -171,9 +171,10 @@ def replay_trace(rows):
 
 
 def markdown(summary):
-    lines = ["# Phase 14 results (synthetic pilot v1)", "",
-             "Rebuilt by `python experiments/report.py`. Differences are candidate minus baseline;",
-             "negative favors the candidate. A 95% interval that spans zero is inconclusive.",
+    lines = ["# Phase 14 results (synthetic pilot v2)", "",
+             "Rebuilt by `python experiments/report.py` with `enforce_deadline=False` for deterministic CPU/GPU replay.",
+             "Differences are candidate minus baseline; negative favors the candidate.",
+             "A 95% interval that spans zero is inconclusive. Load and chain timing logs carry over from `v1`.",
              "", "## Controllers: unmet kWh per simulated day against fixed 134 bps", "",
              "| Environment | Sample | Candidate | n | Mean | Median | 95% interval | Verdict |",
              "|---|---|---|---|---|---|---|---|"]

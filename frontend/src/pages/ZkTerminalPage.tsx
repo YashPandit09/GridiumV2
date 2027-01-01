@@ -57,7 +57,8 @@ export function EvidenceCheck({token}:{token?:string}) {
 }
 
 export default function ZkTerminalPage() {
-    const penalties = useGridStore(s => s.events.filter(e => e.type === 'SLASH'))
+    const events = useGridStore(s => s.events)
+    const penalties = events.filter(e => e.type === 'SLASH')
     const [result,setResult] = useState('')
     const [busy,setBusy] = useState(false)
     async function submit(event:FormEvent<HTMLFormElement>) {

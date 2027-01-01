@@ -1,0 +1,33 @@
+{
+  "releaseManifestVersion": 1,
+  "baseRevision": "820067365bd367a35c7ff471f4bc7b8643df72d0",
+  "schemaMigrations": [
+    "001_core",
+    "002_recovery",
+    "003_security"
+  ],
+  "experimentRelease": "experiments/results/v2",
+  "previousCompatibleRevision": "9302740",
+  "ciWorkflows": {
+    "gridiumChecks": "https://github.com/YashPandit09/GridiumV2/actions/runs/53155872971",
+    "localContractChecks": "https://github.com/YashPandit09/GridiumV2/actions/runs/53155873074"
+  },
+  "containerImageDigests": "pending_docker_host_build (run `docker compose images --format json` on a Docker host)",
+  "fileSha256": {
+    "requirements-lab.txt": "025d5f530b6c4b471607dead0d02d67375b8f771f412dcf87ff771b4e02705be",
+    "backend/package-lock.json": "be5bb6bbcd145bf83b70a7bd379c56122085f297fe912b190fe684147bbfd525",
+    "frontend/package-lock.json": "2d259a23a35b598a2ccdabf07a98a2bb4f81fd7363478cf465ef10209ce265fc",
+    "blockchain/package-lock.json": "3a6c87c4eb8314b36012798c68ca75b6b8d87e70002145e0f7048167b7d93dcc",
+    "Dockerfile": "844413b08149956d594d5620c02adfc24281d5b29b62c60378483c41b667252b",
+    "compose.yaml": "71107625f9a9ec478dc603b433c52bbdf325b567b8dc2f1924a6ab9f3e82b3e1",
+    "backend/db/001_core.sql": "89779b1f7eff83fd350f8bc8191c58fb3ae2cdb0a8a6647c8f7a2c113e7145d6",
+    "backend/db/002_recovery.sql": "c51d19638a801e1155cef6df2ebbc067472eb9486756748d112ba55698286f3b",
+    "backend/db/003_security.sql": "849026b36a6d87b79c5f2572edc2ed66b14af76e07dcdec5a7d067664c496640"
+  },
+  "ownerPending": [
+    "License selection by repository owners",
+    "60-90 second recorded demo video (script in docs/demo.md)",
+    "External independent reviewer walkthrough",
+    "Per-author signed contribution statements linked to commits"
+  ]
+}
