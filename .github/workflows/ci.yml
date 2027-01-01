@@ -59,6 +59,8 @@ jobs:
           echo "$bindir" >> "$GITHUB_PATH"
       - run: node --check backend/index.js
       - run: npm run build --prefix frontend && node frontend/scripts/check-access.mjs
+      - name: Check live depth, stale recovery, reload and exports
+        run: CHROME_PATH="$(command -v google-chrome)" node frontend/scripts/check-terminal.mjs
       - run: mkdir -p reports && node --test --test-reporter=junit --test-reporter-destination=reports/gateway.xml backend/test/gateway.test.cjs backend/tests/*.test.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -151,6 +153,17 @@ jobs:
           curl --fail --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health
           curl --fail http://127.0.0.1:8000/nodes > /dev/null
           curl --fail http://127.0.0.1:8000/ | grep -q '<div id="root"'
+      - name: Record tested container images
+        run: |
+          docker compose images --format json > images.json
+          docker image inspect $(docker compose images -q | sort -u) --format '{{json .Id}} {{json .RepoDigests}}' > image-digests.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compose-images
+          path: |
+            images.json
+            image-digests.txt
+          if-no-files-found: error
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 100

@@ -17,3 +17,16 @@ jobs:
       - run: npm run proof:build
       - run: npm run analyze
       - run: npm test
+      - name: Verify browser proof, receipt and evidence integrity
+        working-directory: .
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          (cd blockchain && exec ./node_modules/.bin/hardhat node --hostname 127.0.0.1) > "$RUNNER_TEMP/chain.log" 2>&1 &
+          chain_pid=$!
+          trap 'kill "$chain_pid" || true' EXIT
+          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused -H 'Content-Type: application/json' \
+            --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' http://127.0.0.1:8545
+          npm run proof:local --prefix blockchain
+          CHROME_PATH="$(command -v google-chrome)" node frontend/scripts/check-proof.mjs
