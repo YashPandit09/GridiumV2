@@ -146,23 +146,51 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Start the packaged lab and read a stored tick
         run: |
           printf 'ENGINE_SHARED_SECRET=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
-          docker compose up --detach --build --wait --wait-timeout 300
+          docker compose build
+          started=$(date +%s%3N)
+          docker compose up --detach --wait --wait-timeout 300
           curl --fail --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health
-          curl --fail http://127.0.0.1:8000/nodes > /dev/null
+          curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/node/0 | jq -e '.nodeId == 0 and .step > 0 and .runId != null'
+          echo "First valid household response after $(( $(date +%s%3N) - started )) ms" | tee rehearsal.txt
+          node scripts/compose-receipt.mjs seed "$RUNNER_TEMP/order.json" | tee -a rehearsal.txt
           curl --fail http://127.0.0.1:8000/ | grep -q '<div id="root"'
       - name: Record tested container images
         run: |
           docker compose images --format json > images.json
           docker image inspect $(docker compose images -q | sort -u) --format '{{json .Id}} {{json .RepoDigests}}' > image-digests.txt
+      - name: Restore the database and engine journal on the previous release
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose stop forwarder gateway engine
+          docker compose exec -T db pg_dump -Fc -U gridium gridium > "$RUNNER_TEMP/lab.dump"
+          docker compose run --rm --no-deps -T --entrypoint tar engine -C /data -cf - . > "$RUNNER_TEMP/journal.tar"
+          prior="$RUNNER_TEMP/previous"
+          mkdir "$prior"
+          git archive 179b15d0d6716c367608e29bd48d84d79d650875 | tar -x -C "$prior"
+          previous() { docker compose --env-file "$PWD/.env" -f "$prior/compose.yaml" -p gridium_previous "$@"; }
+          previous build
+          previous up -d --wait db
+          previous exec -T db pg_restore --exit-on-error --no-owner -U gridium -d gridium < "$RUNNER_TEMP/lab.dump"
+          previous run --rm --no-deps -T --entrypoint tar engine -C /data -xf - < "$RUNNER_TEMP/journal.tar"
+          previous up -d --wait --wait-timeout 300
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health
+          node scripts/compose-receipt.mjs restore "$RUNNER_TEMP/order.json" | tee -a rehearsal.txt
+          count=$(previous exec -T db psql -U gridium -Atc "SELECT count(*) FROM fills WHERE command_id LIKE 'rollback-%'")
+          test "$count" = 1
+          echo "One stored fill after rollback and replay" | tee -a rehearsal.txt
+          previous down
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: compose-images
           path: |
             images.json
             image-digests.txt
+            rehearsal.txt
           if-no-files-found: error
       - name: Logs on failure
         if: failure()
