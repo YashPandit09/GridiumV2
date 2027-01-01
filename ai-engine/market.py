@@ -192,13 +192,13 @@ class SimulatedMarket:
         self.postings: list[dict] = []
         self._ledger_seq = 0
         self.accounts: dict[int, dict[str, int]] = (
-            {int(k): {"energyWh": int(v["energyWh"]), "stableMinor": int(v["stableMinor"]),
-                      "collateralMinor": int(v.get("collateralMinor", 0)),
-                      "shares": int(v.get("shares", 0))}
+            {int(k): {"energyWh": int(v["energyWh"]), "stableMinor": int(v["stableMinor"])}
              for k, v in initial_accounts.items()}
             if initial_accounts is not None
             else {}
         )
+        self.collateral: dict[int, int] = {int(k): int(v.get("collateralMinor", 0)) for k, v in (initial_accounts or {}).items()}
+        self.lp_shares: dict[int, int] = {int(k): int(v.get("shares", 0)) for k, v in (initial_accounts or {}).items()}
         self.external_energy_wh = 0
         self.external_stable_minor = 0
         self.initial_totals = self.asset_totals()
@@ -211,7 +211,8 @@ class SimulatedMarket:
 
     def asset_totals(self):
         return (self.energy_wh + sum(a["energyWh"] for a in self.accounts.values()) - getattr(self, "external_energy_wh", 0),
-                self.stable_minor + sum(a["stableMinor"] + a.get("collateralMinor", 0) for a in self.accounts.values()) - getattr(self, "external_stable_minor", 0))
+                self.stable_minor + sum(a["stableMinor"] for a in self.accounts.values())
+                + sum(getattr(self, "collateral", {}).values()) - getattr(self, "external_stable_minor", 0))
 
     def post_movement(self, *, node_id: int, kind: str, amount: int, step: int,
                       posting_id: str | None = None, cost_minor: int | None = None,
@@ -231,8 +232,6 @@ class SimulatedMarket:
                 raise MarketError("Posting ID conflict", 409)
             return prior
         acct = self.accounts[node_id]
-        acct.setdefault("collateralMinor", 0)
-        acct.setdefault("shares", 0)
         if kind == "deposit":
             acct["stableMinor"] += amt
             self.external_stable_minor += amt
@@ -245,18 +244,18 @@ class SimulatedMarket:
             if acct["stableMinor"] < amt:
                 raise MarketError("Insufficient stable balance", 422)
             acct["stableMinor"] -= amt
-            acct["collateralMinor"] += amt
+            self.collateral[node_id] = self.collateral.get(node_id, 0) + amt
         elif kind == "release":
-            if acct["collateralMinor"] < amt:
+            if self.collateral.get(node_id, 0) < amt:
                 raise MarketError("Insufficient collateral", 422)
-            acct["collateralMinor"] -= amt
+            self.collateral[node_id] -= amt
             acct["stableMinor"] += amt
         elif kind == "sharesIn":
-            acct["shares"] += amt
+            self.lp_shares[node_id] = self.lp_shares.get(node_id, 0) + amt
         elif kind == "sharesOut":
-            if acct["shares"] < amt:
+            if self.lp_shares.get(node_id, 0) < amt:
                 raise MarketError("Insufficient LP shares", 422)
-            acct["shares"] -= amt
+            self.lp_shares[node_id] -= amt
         elif kind == "transferIn":
             if cost_minor is not None:
                 _require_int(cost_minor, "costMinor", minimum=0)

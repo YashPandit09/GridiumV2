@@ -9,6 +9,8 @@ def _findings(report: dict) -> Counter:
     counts: Counter = Counter()
     for path, items in report.get("results", {}).items():
         posix = path.replace("\\", "/")
+        if posix == ".secrets.baseline":
+            continue
         for item in items:
             counts[(posix, item["type"], item["hashed_secret"])] += 1
     return counts

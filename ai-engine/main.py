@@ -451,9 +451,13 @@ async def terminal_snapshot():
         raise HTTPException(503, "Ledger unavailable")
     fields = ("commandId", "deliveryId", "runId", "step", "nodeId", "status", "side",
               "amountIn", "amountOut", "feeBps", "feeAmount", "priceImpactBps", "sequence")
+    accounts = {
+        k: dict(v, collateralMinor=market.collateral.get(k, 0), shares=market.lp_shares.get(k, 0))
+        for k, v in market.accounts.items()
+    }
     return dict(runId=sim.run, clock=tick["simTime"], feeBps=sim.last_fee_bps,
                 energyReserveWh=market.energy_wh, stableReserveMinor=market.stable_minor,
-                paused=sim.env.market_paused, accounts=market.accounts,
+                paused=sim.env.market_paused, accounts=accounts,
                 postings=market.postings,
                 fills=[dict({key: fill.get(key) for key in fields}, quotedOut=fill.get("quotedOut")) for fill in market.fills])
 

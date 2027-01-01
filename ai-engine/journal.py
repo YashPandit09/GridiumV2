@@ -51,7 +51,7 @@ def restore(sim, data):
             if key.endswith("_rng"):
                 getattr(target, key).bit_generator.state = value
                 continue
-            if key in ("reported_override", "accounts"):
+            if key in ("reported_override", "accounts", "collateral", "lp_shares"):
                 value = {int(k): v for k, v in value.items()}
             elif key in ("pending", "_slashed_nodes"):
                 value = set(value)

@@ -101,7 +101,7 @@ jobs:
       - run: python -m pip install -r requirements-checks.txt
       - name: Scan tracked content without printing secret values
         run: |
-          detect-secrets scan --no-verify > "$RUNNER_TEMP/scan.json"
+          detect-secrets scan --no-verify --exclude-files '^\.secrets\.baseline$' > "$RUNNER_TEMP/scan.json"
           python scripts/check_secrets.py "$RUNNER_TEMP/scan.json" .secrets.baseline
       - run: ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py scripts/check_secrets.py
       - run: bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py scripts/check_secrets.py

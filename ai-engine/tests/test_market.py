@@ -255,7 +255,7 @@ def test_live_postings_and_unified_sequence():
     assert market.post_movement(node_id=0, kind="deposit", amount=2_000_000, step=1, posting_id="dep-1") == dep
     acct = market.accounts[0]
     assert acct["stableMinor"] == 100_000_000 + 2_000_000 - 500_000 + 200_000 - 1_000_000
-    assert acct["collateralMinor"] == 300_000
-    assert acct["shares"] == 30
+    assert market.collateral[0] == 300_000
+    assert market.lp_shares[0] == 30
     assert acct["energyWh"] == 100_000 + 500 - 300
     assert market.available()
