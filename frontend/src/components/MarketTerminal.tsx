@@ -8,7 +8,7 @@ type Fill={nodeId:number,commandId:string,deliveryId:string,step:number,side:str
     stableMinor:number,feeAmount:number,feeUnit:string,priceImpactBps?:number}
 type Account={nodeId:number,mark:number|null,markAgeMs:number|null,stableMinor:number,energyWh:number,feeWh:number,feeMinor:number,realizedMinor:number|null,
     unrealizedMinor:number|null,average:number|null,collateralMinor:number,shares:number,stale:boolean,cashFlowMinor:number,fills:Fill[]}
-type Snapshot={runId:string,clock:number,slot:string,last?:{time:number,price:number},candles:Candle[],
+type Snapshot={runId:string,step?:number,clock:number,slot:string,last?:{time:number,price:number},candles:Candle[],
     depth?:Depth,account?:Account,fills:Fill[]}
 const panel='rounded-xl bg-slate-900 border border-slate-700 p-5'
 const stable=(v:number|null)=>v===null?'Unknown':(v/1e6).toFixed(6)
@@ -157,7 +157,7 @@ export default function MarketTerminal({runId,nodeId,token,step,worked=false}:{r
             </dl>
             <p className="text-xs text-slate-400 mb-2">Last mark {a.mark?.toFixed(6)??'unavailable'} USDC / kWh · {a.markAgeMs===null?'No fills':Math.floor(a.markAgeMs/60000)+' min ago'}</p>
             <History fills={a.fills} token={token} worked={worked}/>
-            {!worked && !token && nodeId!==undefined && step===undefined && <PostingForm runId={runId} nodeId={nodeId} step={Math.max(1,data.candles.length)} onDone={()=>setReload(r=>r+1)}/>}
+            {!worked && !token && nodeId!==undefined && step===undefined && <PostingForm runId={runId} nodeId={nodeId} step={Math.max(1,data.step??data.candles.length)} onDone={()=>setReload(r=>r+1)}/>}
         </section>}
     </section>
 }

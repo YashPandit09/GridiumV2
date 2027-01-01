@@ -216,7 +216,8 @@ class SimulatedMarket:
 
     def post_movement(self, *, node_id: int, kind: str, amount: int, step: int,
                       posting_id: str | None = None, cost_minor: int | None = None,
-                      slot: str = "energy-1", time_ms: int | None = None) -> dict:
+                      slot: str = "energy-1", time_ms: int | None = None,
+                      current_step: int | None = None) -> dict:
         """Apply a non-swap ledger movement with a unified monotonic ledger sequence."""
         if not self.available():
             raise MarketError("Read-only ledger", 503)
@@ -224,6 +225,8 @@ class SimulatedMarket:
             raise MarketError("Funded account required", 422)
         amt = _require_int(amount, "amount", minimum=1)
         req_step = _require_int(step, "step", minimum=1)
+        if current_step is not None and req_step > current_step:
+            raise MarketError("Future step", 422)
         pid = posting_id or f"pst-{self.run_id[:8]}-{len(self.postings) + 1}"
         prior = next((p for p in self.postings if p["postingId"] == pid), None)
         if prior is not None:
@@ -231,7 +234,11 @@ class SimulatedMarket:
                     or prior["step"] != req_step or prior.get("costMinor") != cost_minor):
                 raise MarketError("Posting ID conflict", 409)
             return prior
+        # Match breaker policy across all ledger mutations. Completed collateral release stays available.
+        if kind != "release" and breaker.blocked(self.policy, node_id):
+            raise MarketError("Trading restricted", 422)
         acct = self.accounts[node_id]
+        extra = {}
         if kind == "deposit":
             acct["stableMinor"] += amt
             self.external_stable_minor += amt
@@ -251,11 +258,15 @@ class SimulatedMarket:
             self.collateral[node_id] -= amt
             acct["stableMinor"] += amt
         elif kind == "sharesIn":
+            before = sum(self.lp_shares.values())
             self.lp_shares[node_id] = self.lp_shares.get(node_id, 0) + amt
+            extra = {"beforeShares": before, "afterShares": before + amt}
         elif kind == "sharesOut":
             if self.lp_shares.get(node_id, 0) < amt:
                 raise MarketError("Insufficient LP shares", 422)
+            before = sum(self.lp_shares.values())
             self.lp_shares[node_id] -= amt
+            extra = {"beforeShares": before, "afterShares": before - amt}
         elif kind == "transferIn":
             if cost_minor is not None:
                 _require_int(cost_minor, "costMinor", minimum=0)
@@ -277,6 +288,7 @@ class SimulatedMarket:
             "amount": amt,
             "step": req_step,
             "sequence": self._next_seq(),
+            **extra,
             **({"costMinor": cost_minor} if cost_minor is not None else {}),
             **({"time": time_ms} if time_ms is not None else {}),
         }

@@ -11,12 +11,14 @@ function project(snapshot,nodeId,privateView) {
     const {runId,accounts,postings=[]}=snapshot
     const clock = Date.parse(snapshot.clock)
     const fills = normalize(snapshot.fills,runId)
-    if (!Number.isFinite(clock) || fills.at(-1)?.time>clock) throw Error('Invalid market clock')
+    const normalizedPostings=postings.map(p=>({...p,time:p.time??START+((p.step??1)-1)*HALF_HOUR}))
+    if (!Number.isFinite(clock) || fills.at(-1)?.time>clock || normalizedPostings.some(p=>p.time>clock))
+        throw Error('Invalid market clock')
     const result = summary(runId,fills,clock,privateView)
+    result.step = snapshot.step ?? Math.max(1,result.candles.length)
     result.depth = snapshot.paused ? null : depth(snapshot)
     if (nodeId!==undefined) {
         const opening={energyWh:100000,stableMinor:100000000}
-        const normalizedPostings=postings.map(p=>({...p,time:p.time??START+((p.step??1)-1)*HALF_HOUR}))
         const account=portfolio({nodeId,runId,clock,fills,opening,postings:normalizedPostings})
         const expected=accounts[nodeId]
         if (account.energyWh!==expected.energyWh || account.stableMinor!==expected.stableMinor ||

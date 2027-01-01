@@ -433,7 +433,7 @@ async def post_posting(req: PostingRequest, request: Request):
     try:
         record = sim.env.market.post_movement(
             node_id=req.nodeId, kind=req.kind, amount=req.amount, step=req.step,
-            posting_id=req.postingId, cost_minor=req.costMinor,
+            posting_id=req.postingId, cost_minor=req.costMinor, current_step=sim.step,
         )
     except MarketError as exc:
         raise HTTPException(exc.status_code, str(exc)) from exc
@@ -455,7 +455,7 @@ async def terminal_snapshot():
         k: dict(v, collateralMinor=market.collateral.get(k, 0), shares=market.lp_shares.get(k, 0))
         for k, v in market.accounts.items()
     }
-    return dict(runId=sim.run, clock=tick["simTime"], feeBps=sim.last_fee_bps,
+    return dict(runId=sim.run, step=sim.step, clock=tick["simTime"], feeBps=sim.last_fee_bps,
                 energyReserveWh=market.energy_wh, stableReserveMinor=market.stable_minor,
                 paused=sim.env.market_paused, accounts=accounts,
                 postings=market.postings,
@@ -468,7 +468,20 @@ async def risk_snapshot():
     market = sim.env.market
     tick = json.loads(completed())
     snapshot = await terminal_snapshot()
+    liquidity = [
+        {
+            "id": p["postingId"],
+            "runId": p["runId"],
+            "step": p["step"],
+            "before": p["beforeShares"],
+            "after": p["afterShares"],
+            "planned": False,
+        }
+        for p in market.postings
+        if p["kind"] in ("sharesIn", "sharesOut") and "beforeShares" in p and "afterShares" in p
+    ]
     return dict(snapshot, step=sim.step, policy=market.policy, pending=list(market.pending),
+                liquidity=liquidity,
                 rejected=[row["commandId"] for row in market.orders.values() if row.get("reason") == "Trading restricted"],
                 deliveries=[d for d in market.deliveries if d["step"] == sim.step],
                 physical=[{k: node[k] for k in ("nodeId", "loadKW", "generationKW", "socPct")} for node in tick["nodes"]],

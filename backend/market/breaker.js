@@ -12,7 +12,7 @@ function mount(app,guard,engine,store,journal,healthy,actorOf,protectedMode) {
             const fresh=healthy() && s.fresh
             const metrics=risk({...s,paused:s.paused||!fresh})
             res.set('Cache-Control','no-store').json({metrics,fresh,outstanding,policy:s.policy,
-                rejected:s.rejected,alerts:surveillance(s,devices),unmet:s.unmetKwh,
+                rejected:s.rejected,alerts:surveillance(s,devices,s.liquidity||[]),unmet:s.unmetKwh,
                 served:s.servedKwh})
         } catch {res.sendStatus(503)}
     })

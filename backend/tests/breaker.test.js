@@ -54,3 +54,13 @@ test('peak demand, a discharge burst and planned exit are review evidence only',
     input.deliveries[0].nodeId=3
     assert.equal(surveillance(input)[0].rule,'Ownership or delivery mismatch')
 })
+test('external deposits do not distort drawdown',()=>{
+    // Mark drops from 10 to 9 USDC/kWh across steps 1->2 while a second wallet (nodeId 1) trades.
+    // Wallet 0 holds 1 kWh + 10 USDC (equity 20 -> 19, 5.00% drawdown) with or without a 100 USDC deposit.
+    const rows=[{...fills[0],nodeId:1,amountIn:10e6,deliveryId:'p1',step:1},{...fills[0],nodeId:1,amountIn:9e6,deliveryId:'p2',step:2}]
+    const withoutDeposit=risk({...base,step:2,fills:rows,accounts:[{energyWh:1000,stableMinor:10e6},{energyWh:2000,stableMinor:0}]})
+    const withDeposit=risk({...base,step:2,fills:rows,accounts:[{energyWh:1000,stableMinor:110e6},{energyWh:2000,stableMinor:0}],
+        postings:[{runId,step:2,kind:'deposit',amount:100e6}]})
+    assert.ok(Math.abs(withoutDeposit.drawdown-withDeposit.drawdown)<1e-12)
+    assert.ok(withoutDeposit.drawdown>0)
+})

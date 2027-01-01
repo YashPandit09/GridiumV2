@@ -19,25 +19,44 @@ function risk(snapshot) {
     }
     const wallets=Object.values(accounts)
     let energy=wallets.reduce((n,a)=>n+a.energyWh,0)
-    let cash=wallets.reduce((n,a)=>n+a.stableMinor,0)
+    let cash=wallets.reduce((n,a)=>n+a.stableMinor+(a.collateralMinor||0),0)
     const mark=closes.get(step)
     const gross=mark ? wallets.reduce((n,a)=>n+Math.abs(a.energyWh)*mark/1000,0) : null
-    const values=[], returns=[]
+    const postings=(snapshot.postings||[]).filter(p=>p.runId===runId && p.step<=step && p.step>step-48)
+    const extByStep=new Map()
+    for(const p of postings){
+        const entry=extByStep.get(p.step)||{cash:0,energy:0}
+        if(p.kind==='deposit') entry.cash+=p.amount
+        else if(p.kind==='withdrawal') entry.cash-=p.amount
+        else if(p.kind==='transferIn') entry.energy+=p.amount
+        else if(p.kind==='transferOut'||p.kind==='expiry'||p.kind==='delivery') entry.energy-=p.amount
+        extByStep.set(p.step,entry)
+    }
+    const snapshots=[], returns=[]
     let index=rows.length-1
     for(let i=step;i>Math.max(0,step-48);i--){
         const price=closes.get(i)
-        if(price) values.unshift(cash/1e6+energy*price/1000)
+        const ext=extByStep.get(i)||{cash:0,energy:0}
+        if(price) snapshots.unshift({equity:cash/1e6+energy*price/1000,flow:ext.cash/1e6+ext.energy*price/1000})
         if(price && closes.has(i-1)) returns.push(Math.log(price/closes.get(i-1)))
+        // Unwind external flows and fills to reconstruct prior-step balances.
+        cash-=ext.cash
+        energy-=ext.energy
         while(index>=0 && rows[index].step===i){
             const f=rows[index--], sign=f.side==='stable_to_energy'?1:-1
             cash+=sign*f.stableMinor
             energy-=sign*f.energyWh
         }
     }
-    let peak=0, drawdown=0
-    for(const value of values){
-        peak=Math.max(peak,value)
-        if(peak) drawdown=Math.max(drawdown,1-value/peak)
+    // Time-weighted wealth index removes external deposit/withdrawal distortion from drawdown.
+    let wealth=1, peak=1, drawdown=0
+    for(let i=1;i<snapshots.length;i++){
+        const prev=snapshots[i-1].equity
+        if(prev>0){
+            wealth*=(snapshots[i].equity-snapshots[i].flow)/prev
+            peak=Math.max(peak,wealth)
+            if(peak>0) drawdown=Math.max(drawdown,1-wealth/peak)
+        }
     }
     const average=a=>a.reduce((s,v)=>s+v,0)/a.length
     const mean=returns.length?average(returns):0
@@ -50,7 +69,7 @@ function risk(snapshot) {
     return {runId,step,clock:START+(step-1)*HALF_HOUR,intervals:Math.min(step,48),
         gaps:Math.min(step,48)-closes.size,returns:returns.length,fills:rows.length,volumeWh,
         volatility:returns.length<2?null:Math.sqrt(returns.reduce((s,r)=>s+(r-mean)**2,0)/(returns.length-1)),
-        drawdown:values.length<2?null:drawdown,gross,participants:volumes.size,
+        drawdown:snapshots.length<2?null:drawdown,gross,participants:volumes.size,
         concentration:volumeWh?Math.max(...volumes.values())/volumeWh:null,
         slippage:slips.length?average(slips):null,matched:slips.length,feeWh,feeMinor,
         sellKwh:band('energy_to_stable',1000),buyStable:band('stable_to_energy',1e6)}

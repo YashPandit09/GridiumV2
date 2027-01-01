@@ -53,6 +53,9 @@ test('fees are included once, live wallets reconcile and divergence fails closed
     assert.equal(project(args,undefined,true).fills.length,0)
     args.accounts[0].energyWh++
     assert.throws(()=>project(args,0,true),/mismatch/)
+    const futureArgs={...args,accounts:[{energyWh:101000,stableMinor:96000000}],
+        postings:[{runId,slot:'energy-1',nodeId:0,kind:'deposit',amount:1,step:3}]}
+    assert.throws(()=>project(futureArgs,0,true),/Invalid market clock/)
     const buy=depth(args).rows.find(q=>q.side==='stable_to_energy' && q.amountIn==='10000000')
     assert.equal(buy.amountOut,'114490')
     assert.equal(buy.feeAmount,'134000')

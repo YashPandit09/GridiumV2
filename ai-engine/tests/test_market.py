@@ -259,3 +259,44 @@ def test_live_postings_and_unified_sequence():
     assert market.lp_shares[0] == 30
     assert acct["energyWh"] == 100_000 + 500 - 300
     assert market.available()
+    # Future-dated postings must be rejected without changing current balances.
+    import pytest
+    with pytest.raises(MarketError, match="Future step"):
+        market.post_movement(node_id=0, kind="deposit", amount=1, step=2, current_step=0)
+    assert acct["stableMinor"] == 100_000_000 + 2_000_000 - 500_000 + 200_000 - 1_000_000
+    # Breaker restrictions apply across ledger mutations; completed collateral release stays available.
+    import breaker
+    for state, node in (("restricted", 0), ("paused", None), ("recovering", None)):
+        market.policy = breaker.initial()
+        breaker.transition(market.policy, state, 1, "operator:o", "drill", node=node)
+        for kind in ("sharesIn", "sharesOut", "deposit", "withdrawal", "lock", "transferIn", "transferOut", "expiry", "delivery"):
+            with pytest.raises(MarketError, match="Trading restricted"):
+                market.post_movement(node_id=0, kind=kind, amount=1, step=1, current_step=1)
+    # Unaffected node still operates during scoped restriction, and release stays available while paused.
+    market.policy = breaker.initial()
+    breaker.transition(market.policy, "restricted", 1, "operator:o", "drill", node=0)
+    assert market.post_movement(node_id=1, kind="deposit", amount=100, step=1, current_step=1)["amount"] == 100
+    breaker.transition(market.policy, "paused", 1, "operator:o", "drill")
+    assert market.post_movement(node_id=0, kind="release", amount=1, step=1, current_step=1)["kind"] == "release"
+    assert market.available()
+
+
+def test_risk_snapshot_exposes_live_liquidity_events():
+    main.app.state.paused = True
+    try:
+        with TestClient(main.app) as client:
+            tick = client.post("/step").json()
+            assert client.post("/posting", json={
+                "postingId": "future-1", "expectedRunId": tick["runId"],
+                "nodeId": 15, "kind": "deposit", "amount": 1, "step": tick["step"] + 2,
+            }).status_code == 422
+            assert client.post("/posting", json={
+                "postingId": "sh-add-1", "expectedRunId": tick["runId"],
+                "nodeId": 15, "kind": "sharesIn", "amount": 100, "step": tick["step"],
+            }).status_code == 200
+            snap = client.get("/internal/risk").json()
+            assert snap["liquidity"][0]["id"] == "sh-add-1"
+            assert snap["liquidity"][0]["before"] == 0
+            assert snap["liquidity"][0]["after"] == 100
+    finally:
+        main.app.state.paused = False
