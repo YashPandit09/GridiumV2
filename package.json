@@ -4,7 +4,7 @@
   "private": true,
   "description": "Gridium local microgrid simulation lab",
   "scripts": {
-    "test": "python -m pytest -q ai-engine/tests && node --test backend/test/gateway.test.cjs backend/tests/stream.test.js && python -m pytest -q tests"
+    "test": "python -m pytest -q ai-engine/tests && node --test backend/test/gateway.test.cjs backend/tests/*.test.js && python -m pytest -q tests"
   },
   "repository": {
     "type": "git",

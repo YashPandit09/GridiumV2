@@ -11,6 +11,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.14.0'
+          package-manager-cache: false
+      - run: npm ci --prefix backend
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -30,19 +35,6 @@ jobs:
   gateway:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: gridium_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,8 +44,21 @@ jobs:
           node-version: '22.14.0'
           package-manager-cache: false
       - run: npm ci --prefix backend && npm audit --prefix backend --audit-level=high
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the CPU lab
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-lab.txt
+          python -m pip check
+      - run: npm ci --prefix frontend
+      - name: Enable independent PostgreSQL clusters and restore drills
+        run: |
+          bindir="$(pg_config --bindir)"
+          test -x "$bindir/initdb"
+          echo "$bindir" >> "$GITHUB_PATH"
       - run: node --check backend/index.js
-      - run: mkdir -p reports && TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/gridium_test node --test --test-reporter=junit --test-reporter-destination=reports/gateway.xml backend/test/gateway.test.cjs backend/tests/stream.test.js backend/tests/recovery.test.js backend/tests/restore.test.js backend/tests/roles.test.js backend/tests/access.test.js
+      - run: mkdir -p reports && node --test --test-reporter=junit --test-reporter-destination=reports/gateway.xml backend/test/gateway.test.cjs backend/tests/*.test.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
