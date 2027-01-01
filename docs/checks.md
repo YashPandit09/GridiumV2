@@ -33,13 +33,14 @@ Create the separate scanner environment once with `python -m venv .venv-checks`.
 python -m pip install -r requirements-checks.txt
 git diff --cached --stat
 git diff --exit-code
-detect-secrets scan --no-verify
-ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
-bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
+detect-secrets scan --no-verify > "$RUNNER_TEMP/scan.json"
+python scripts/check_secrets.py "$RUNNER_TEMP/scan.json" .secrets.baseline
+ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py scripts/check_secrets.py
+bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py scripts/check_secrets.py
 pip-audit --strict --disable-pip --require-hashes -r requirements-lab.txt
 ```
 
-The scanner's results object must be empty. Four reviewed annotations in the baseline verifier identify public Git revisions and aggregate file checksums. Ruff checks E9 and all Pyflakes rules. Bandit gates medium and high findings. The hosted gateway wildcard bind has one documented B104 exception. Keep hosting flags unset locally.
+Reviewed public SHA-256 digests, Git revisions, and proof artifact hashes in committed evidence and manifest JSON files are recorded in `.secrets.baseline` by hashed fingerprint (never plaintext). `scripts/check_secrets.py` fails on any new or changed finding anywhere in the tree. Four reviewed annotations in the baseline verifier identify public Git revisions and aggregate file checksums. Ruff checks E9 and all Pyflakes rules. Bandit gates medium and high findings. The hosted gateway wildcard bind has one documented B104 exception. Keep hosting flags unset locally.
 
 The install uses binary wheels and SHA-256 checks for the 44 lab pins. Use a fresh environment because pip can reuse previously installed packages. The wheel list covers CPython 3.12 on Windows x64 and Linux x86-64, including the two approved PyTorch CPU wheels. CI resolves dependencies during installation and runs pip check. The separate strict advisory scan checks the enumerated pins, using torch 2.16.0 for the CPU build because the local +cpu version lacks its own PyPI entry. It does not inspect arbitrary extras, the scanner environment or the broad legacy requirements. A hash match confirms the selected artifact, without certifying the publisher. Repo actions are pinned to full upstream commits with read-only contents access. No deployment keys or write tokens enter the test jobs. Engine, gateway and startup JUnit reports expire after seven days. See [GitHub secure use](https://docs.github.com/en/actions/reference/security/secure-use) and [NIST SSDF](https://csrc.nist.gov/projects/ssdf).
 

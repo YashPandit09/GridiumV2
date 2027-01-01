@@ -1,10 +1,10 @@
 """Opt-in local fee publisher. Run alongside the protected simulation and Hardhat node."""
+import http.client
 import json
 import os
 from pathlib import Path
 import subprocess
 import time
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,13 +22,23 @@ class OracleBridge:
         return confirmed
 
 
+def read_market_state():
+    conn = http.client.HTTPConnection("127.0.0.1", 8001, timeout=3)
+    try:
+        conn.request("GET", "/market-state",
+                     headers={"X-Gridium-Service-Key": os.environ.get("ENGINE_SHARED_SECRET", "")})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"Engine returned HTTP {response.status}")
+        return json.load(response)
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     bridge = OracleBridge()
     while True:
-        req = Request("http://127.0.0.1:8001/market-state",
-                      headers={"X-Gridium-Service-Key": os.environ.get("ENGINE_SHARED_SECRET","")})
-        with urlopen(req, timeout=3) as response:
-            state = json.load(response)
+        state = read_market_state()
         if not state["paused"]:
             bridge.push_telemetry(state)
         time.sleep(30)

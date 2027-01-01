@@ -102,9 +102,9 @@ jobs:
       - name: Scan tracked content without printing secret values
         run: |
           detect-secrets scan --no-verify > "$RUNNER_TEMP/scan.json"
-          python -c 'import json, sys; sys.exit(bool(json.load(open(sys.argv[1]))["results"]))' "$RUNNER_TEMP/scan.json"
-      - run: ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
-      - run: bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py
+          python scripts/check_secrets.py "$RUNNER_TEMP/scan.json" .secrets.baseline
+      - run: ruff check --select E9,F app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py scripts/check_secrets.py
+      - run: bandit -r -ll -q app.py ai-engine tests scripts/verify_baseline.py scripts/check_browser.py scripts/check_secrets.py
       - run: pip-audit --strict --disable-pip --require-hashes -r requirements-lab.txt
 
   startup:
