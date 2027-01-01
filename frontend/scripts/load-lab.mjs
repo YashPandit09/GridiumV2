@@ -162,10 +162,10 @@ try{
                 renew=Date.now()+(smoke?100000:840000)
             }
         }
-        const {rows:[stats]}=await store.pool.query(`SELECT count(*) AS fills,
-            count(distinct (run_id,command_id)) AS commands,count(distinct delivery_id) AS deliveries FROM fills`)
-        // Read stored rows first. The engine keeps appending, so its later snapshot must contain them all.
-        const {rows}=await store.pool.query('SELECT command_id,delivery_id,amount_in,amount_out FROM fills')
+        // Count and compare the same rows even when a tick commits between reads.
+        const {rows}=await store.pool.query('SELECT run_id,command_id,delivery_id,amount_in,amount_out FROM fills')
+        const stats={fills:rows.length,commands:new Set(rows.map(r=>JSON.stringify([r.run_id,r.command_id]))).size,
+            deliveries:new Set(rows.map(r=>r.delivery_id)).size}
         const state=await fetch('http://127.0.0.1:'+ai+'/internal/terminal',{headers:{'x-gridium-service-key':common.ENGINE_SHARED_SECRET}}).then(r=>r.json())
         const fills=market.normalize(state.fills,state.runId)
         const candles=market.candles(fills,Date.parse(state.clock))
@@ -177,6 +177,8 @@ try{
         }).length
         log({tier,end:Date.now(),stats,inconsistent,missing,compared:rows.length,engineFills:fills.length,run:state.runId,
             candles:candles.length,latest:candles.at(-1).time,clock:Date.parse(state.clock)})
+        if(inconsistent || missing || stats.commands!==rows.length || stats.deliveries!==rows.length)
+            throw Error('Receipt reconciliation failed in '+tier)
     }
 }finally{
     await chrome?.kill()

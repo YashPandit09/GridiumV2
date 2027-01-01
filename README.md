@@ -23,7 +23,7 @@ Training creates a candidate checkpoint rather than pushing directly to live ser
 - The zero-knowledge proof covers one subtraction, not whether a reading is true.
 - No professional security audit, public deployment or license yet.
 
-See the [72-second walkthrough](docs/evidence/incident.mp4), [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
+See the [15-phase verification report](docs/evidence/verification-v2.md), [72-second walkthrough](docs/evidence/incident.mp4), [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
 
 ## Run with Docker
 

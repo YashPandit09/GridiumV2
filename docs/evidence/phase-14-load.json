@@ -1,0 +1,241 @@
+{
+  "warmup": {
+    "complete": true,
+    "viewers": 1,
+    "seconds": 10,
+    "ticks": 20,
+    "latencyMs": {
+      "p50": 134.0,
+      "p95": 253.0,
+      "max": 272
+    },
+    "renderMsP95": 1.2500000000000036,
+    "droppedSteps": 0,
+    "stepsMissedAcrossReconnect": 0,
+    "duplicateTicks": 0,
+    "connects": 1,
+    "connectErrors": 0,
+    "maxClientWriteBuffer": 0,
+    "maxPendingIntents": 0,
+    "missingFromEngine": 0,
+    "comparedFills": 126,
+    "duplicateFills": 0,
+    "inconsistentFills": 0,
+    "fills": 126,
+    "candles": 18,
+    "candleClockLagMs": 0,
+    "maxServerQueuedPackets": 0,
+    "maxServerQueuePerViewer": 0,
+    "minAvailableMiB": 3471,
+    "services": {
+      "engine": {
+        "peakRssMiB": 316,
+        "meanCpuPercentOfOneCore": 2.0
+      },
+      "gateway": {
+        "peakRssMiB": 85,
+        "meanCpuPercentOfOneCore": 5.6
+      },
+      "browser": {
+        "peakRssMiB": 447,
+        "meanCpuPercentOfOneCore": 2.0
+      },
+      "postgres": {
+        "peakRssMiB": 150,
+        "meanCpuPercentOfOneCore": 3.6
+      }
+    }
+  },
+  "one": {
+    "complete": true,
+    "viewers": 1,
+    "seconds": 120,
+    "ticks": 236,
+    "latencyMs": {
+      "p50": 146.0,
+      "p95": 262.25,
+      "max": 301
+    },
+    "renderMsP95": 1.0,
+    "droppedSteps": 0,
+    "stepsMissedAcrossReconnect": 0,
+    "duplicateTicks": 0,
+    "connects": 1,
+    "connectErrors": 0,
+    "maxClientWriteBuffer": 0,
+    "maxPendingIntents": 0,
+    "missingFromEngine": 0,
+    "comparedFills": 1453,
+    "duplicateFills": 0,
+    "inconsistentFills": 0,
+    "fills": 1453,
+    "candles": 254,
+    "candleClockLagMs": 0,
+    "maxServerQueuedPackets": 0,
+    "maxServerQueuePerViewer": 0,
+    "minAvailableMiB": 2111,
+    "services": {
+      "engine": {
+        "peakRssMiB": 320,
+        "meanCpuPercentOfOneCore": 1.5
+      },
+      "gateway": {
+        "peakRssMiB": 105,
+        "meanCpuPercentOfOneCore": 3.1
+      },
+      "browser": {
+        "peakRssMiB": 453,
+        "meanCpuPercentOfOneCore": 1.0
+      },
+      "postgres": {
+        "peakRssMiB": 158,
+        "meanCpuPercentOfOneCore": 4.5
+      }
+    }
+  },
+  "five": {
+    "complete": true,
+    "viewers": 5,
+    "seconds": 300,
+    "ticks": 2951,
+    "latencyMs": {
+      "p50": 139.0,
+      "p95": 264.0,
+      "max": 321
+    },
+    "renderMsP95": 7.0,
+    "droppedSteps": 0,
+    "stepsMissedAcrossReconnect": 0,
+    "duplicateTicks": 0,
+    "connects": 5,
+    "connectErrors": 0,
+    "maxClientWriteBuffer": 0,
+    "maxPendingIntents": 0,
+    "missingFromEngine": 0,
+    "comparedFills": 5019,
+    "duplicateFills": 0,
+    "inconsistentFills": 0,
+    "fills": 5019,
+    "candles": 500,
+    "candleClockLagMs": 0,
+    "maxServerQueuedPackets": 0,
+    "maxServerQueuePerViewer": 0,
+    "minAvailableMiB": 2840,
+    "services": {
+      "engine": {
+        "peakRssMiB": 323,
+        "meanCpuPercentOfOneCore": 1.7
+      },
+      "gateway": {
+        "peakRssMiB": 107,
+        "meanCpuPercentOfOneCore": 3.0
+      },
+      "browser": {
+        "peakRssMiB": 462,
+        "meanCpuPercentOfOneCore": 1.4
+      },
+      "postgres": {
+        "peakRssMiB": 175,
+        "meanCpuPercentOfOneCore": 4.5
+      }
+    }
+  },
+  "fifteen": {
+    "complete": true,
+    "viewers": 15,
+    "seconds": 300,
+    "ticks": 8864,
+    "latencyMs": {
+      "p50": 147.0,
+      "p95": 264.0,
+      "max": 323
+    },
+    "renderMsP95": 8.0,
+    "droppedSteps": 0,
+    "stepsMissedAcrossReconnect": 0,
+    "duplicateTicks": 0,
+    "connects": 15,
+    "connectErrors": 0,
+    "maxClientWriteBuffer": 0,
+    "maxPendingIntents": 0,
+    "missingFromEngine": 0,
+    "comparedFills": 8414,
+    "duplicateFills": 0,
+    "inconsistentFills": 0,
+    "fills": 8414,
+    "candles": 500,
+    "candleClockLagMs": 0,
+    "maxServerQueuedPackets": 0,
+    "maxServerQueuePerViewer": 0,
+    "minAvailableMiB": 2536,
+    "services": {
+      "engine": {
+        "peakRssMiB": 330,
+        "meanCpuPercentOfOneCore": 1.5
+      },
+      "gateway": {
+        "peakRssMiB": 106,
+        "meanCpuPercentOfOneCore": 2.6
+      },
+      "browser": {
+        "peakRssMiB": 467,
+        "meanCpuPercentOfOneCore": 2.0
+      },
+      "postgres": {
+        "peakRssMiB": 199,
+        "meanCpuPercentOfOneCore": 5.0
+      }
+    }
+  },
+  "endurance": {
+    "complete": true,
+    "viewers": 1,
+    "seconds": 1801,
+    "ticks": 3538,
+    "latencyMs": {
+      "p50": 164.0,
+      "p95": 289.0,
+      "max": 486
+    },
+    "renderMsP95": 1.0,
+    "droppedSteps": 1,
+    "stepsMissedAcrossReconnect": 1,
+    "duplicateTicks": 0,
+    "connects": 3,
+    "connectErrors": 0,
+    "maxClientWriteBuffer": 0,
+    "maxPendingIntents": 0,
+    "missingFromEngine": 0,
+    "comparedFills": 29254,
+    "duplicateFills": 0,
+    "inconsistentFills": 0,
+    "fills": 29245,
+    "candles": 500,
+    "candleClockLagMs": 0,
+    "maxServerQueuedPackets": 0,
+    "maxServerQueuePerViewer": 0,
+    "chartSamples": 357,
+    "lastRenderedStep": 4982,
+    "fullWindows": 357,
+    "windowMismatches": 0,
+    "minAvailableMiB": 2338,
+    "services": {
+      "engine": {
+        "peakRssMiB": 334,
+        "meanCpuPercentOfOneCore": 1.8
+      },
+      "gateway": {
+        "peakRssMiB": 107,
+        "meanCpuPercentOfOneCore": 3.1
+      },
+      "browser": {
+        "peakRssMiB": 473,
+        "meanCpuPercentOfOneCore": 1.1
+      },
+      "postgres": {
+        "peakRssMiB": 417,
+        "meanCpuPercentOfOneCore": 6.7
+      }
+    }
+  }
+}
