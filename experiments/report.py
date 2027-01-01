@@ -101,6 +101,9 @@ def load_summary(path):
                 tier["samples"].append(record["sample"])
             elif "rows" in record:
                 tier["pending"].append(record["pending"])
+                if "queues" in record:
+                    tier["queued"].append(record["queues"]["queuedPackets"])
+                    tier["perViewer"].append(record["queues"]["maxPerViewer"])
                 if record.get("replay"):
                     tier["replay"].append(record["replay"])
                 for row in record["rows"]:
@@ -148,6 +151,16 @@ def load_summary(path):
             "inconsistentFills": end["inconsistent"], "fills": int(stats["fills"]),
             "candles": end["candles"], "candleClockLagMs": end["clock"] - end["latest"],
         }
+        if tier["queued"]:
+            entry["maxServerQueuedPackets"] = max(tier["queued"])
+            entry["maxServerQueuePerViewer"] = max(tier["perViewer"])
+        rendered = [r for r in tier["replay"] if "rendered" in r]
+        if rendered:
+            entry["chartSamples"] = len(rendered)
+            entry["lastRenderedStep"] = rendered[-1]["step"]
+            entry["fullWindows"] = sum(r["rendered"]["count"] == 500 for r in rendered)
+            entry["windowMismatches"] = sum(r["rendered"]["last"] != r["last"] or
+                                            r["rendered"]["count"] != r["buckets"] for r in rendered)
         if samples:
             entry["minAvailableMiB"] = round(min(s["available"] for s in samples) / 1024 ** 2)
             entry["services"] = {

@@ -74,6 +74,14 @@ const io = new Server(server, {
 })
 
 
+// Load diagnostics are available only to a local parent with an IPC channel.
+if (process.send) process.on('message', message => {
+    if (message !== 'sampleQueues' || !process.connected) return
+    const depths = Array.from(io.sockets.sockets.values(), socket => socket.conn.writeBuffer.length)
+    process.send({ viewers: depths.length, queuedPackets: depths.reduce((a,b) => a+b, 0),
+        maxPerViewer: Math.max(0, ...depths) })
+})
+
 let store = DATABASE_URL ? createStore(DATABASE_URL, { revision: GIT_REVISION }) : null
 const { recovery, validTrade } = require('./db/recovery')
 const journal = store && recovery(store, engine)

@@ -1,0 +1,170 @@
+{
+  "proofFailures": 0,
+  "distribution": {
+    "proveMs": {
+      "n": 3,
+      "median": 250.5,
+      "p95": 297.8
+    },
+    "verifyMs": {
+      "n": 3,
+      "median": 9.1,
+      "p95": 1211.2
+    },
+    "receiptMs": {
+      "n": 3,
+      "median": 4.2,
+      "p95": 7.3
+    },
+    "gasUsed": {
+      "n": 3,
+      "median": 327271,
+      "p95": 327283
+    }
+  },
+  "sequential": {
+    "swaps": [
+      {
+        "hash": "0x96b44a198f16da009150c1f735abdbec6eb7d6e1f7b75691fc1c50971b690328",
+        "ms": 2.2,
+        "confirmed": true
+      },
+      {
+        "hash": "0xf34a9bdadea633402f2b0702b3ee470ca72f7f954923b323c4cd2936bd614af5",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0xaa7b825d4e72c510776ddff353ef95bef4fad7ac9b08827997cd014614f9ad1f",
+        "ms": 1.2,
+        "confirmed": true
+      },
+      {
+        "hash": "0x7c795634690061829f770228b62bb1530cfcd4a292e439933c04f7a7d415ee24",
+        "ms": 1.2,
+        "confirmed": true
+      },
+      {
+        "hash": "0x9c14401596e7013feac8879f115946862502b4016e046634b46679b8660e72e3",
+        "ms": 1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x059189d18020eac975ad2727385ed67319a25926517ddbb888b5f13ca368b21c",
+        "ms": 1.3,
+        "confirmed": true
+      },
+      {
+        "hash": "0x5d6391a21192f42a94b695641ff82e5188e12d2104130913f3f9ffe76f650e49",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x9e8f034b62d2ab729c22781314836df14720ed0f13b88d32c1585a54585f5ce0",
+        "ms": 1.2,
+        "confirmed": true
+      },
+      {
+        "hash": "0x6a5665d85d9e77354f6665524b892a5df3b0e3ee5b1cfa54bbf440ba35eec3b9",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x6a683b542609e3a35eb2f60019f3bbe95ebe401e5c17004808eb28f3635f019c",
+        "ms": 1.3,
+        "confirmed": true
+      },
+      {
+        "hash": "0xbede6acb259f7520d42a4e54da819017e6b0864dea147ea789e3fad7d3c73606",
+        "ms": 1.3,
+        "confirmed": true
+      },
+      {
+        "hash": "0x9e00fbf8fa300cafc3281d204e46ac2903d9e1645be9a5b4341b58ccaafd0ead",
+        "ms": 2.8,
+        "confirmed": true
+      },
+      {
+        "hash": "0xcaf0b55fa4bc422d37967d39c5796cda1dc21faea786cc89750a0a69650ab431",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0xdbc6b238b90bb3087b56f94ddac50915ae1d2274c2b778d968c480e5b9549738",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0xdc2be676c23a3ffd52ea14b114bf2e390f00626dbdb6313c9b4cfe06facd6960",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x60ac9b0a687978d493adf17b6e3435cdcf95f557680c6db3eca1a2cb4740a80d",
+        "ms": 1.1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x077523cc6aaa5d308c08158ffd5a6cdaa540f83624b178d9f4509dd5bcea2770",
+        "ms": 1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x3f19bceeb7f4688886f37e8bee025c92781e9a31eae7a4df64ef69b78d9973ca",
+        "ms": 1,
+        "confirmed": true
+      },
+      {
+        "hash": "0x9cbc19e3ed2290648b34cd7a45dfb72e3d686d5fc4099f3d5d1550f80c636eb9",
+        "ms": 1.3,
+        "confirmed": true
+      },
+      {
+        "hash": "0x505e3e13d460cabbdf5d39fc659849d9407c3b91bdc7e2e9cc3c0b30136a4963",
+        "ms": 1.4,
+        "confirmed": true
+      }
+    ],
+    "elapsedMs": 40.30679999999984,
+    "confirmed": 20,
+    "failures": 0,
+    "fillsPerSecond": 496.19419055841894,
+    "receiptMs": {
+      "n": 20,
+      "median": 1.15,
+      "p95": 2.2
+    }
+  },
+  "chain": "Hardhat in-process, instant mining; not a public network measurement",
+  "host": {
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
+    "cores": 12,
+    "node": "v22.14.0"
+  },
+  "repetitions": [
+    {
+      "repetition": 1,
+      "proveMs": 297.8,
+      "verifyMs": 1211.2,
+      "receiptMs": 7.3,
+      "gasUsed": 327271,
+      "failed": false
+    },
+    {
+      "repetition": 2,
+      "proveMs": 250.5,
+      "verifyMs": 7.5,
+      "receiptMs": 4.2,
+      "gasUsed": 327283,
+      "failed": false
+    },
+    {
+      "repetition": 3,
+      "proveMs": 245.3,
+      "verifyMs": 9.1,
+      "receiptMs": 4.2,
+      "gasUsed": 327271,
+      "failed": false
+    }
+  ]
+}

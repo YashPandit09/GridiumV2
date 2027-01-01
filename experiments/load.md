@@ -1,7 +1,7 @@
 # Phase 14 bounded load test
 
 Script: `frontend/scripts/load-lab.mjs` with `PYTHON` and `CHROME_PATH` set, run from the repository root.
-It writes `experiments/results/v1/load.ndjson` and refuses to overwrite it. `--smoke` runs a short version into `reports/smoke`.
+Install `psutil` for resource sampling (tested with 7.2.2). Each full run writes a new `reports/load-<timestamp>/load.ndjson`. `--smoke` runs a short version into `reports/smoke`.
 
 ## Setup
 
@@ -14,7 +14,8 @@ It writes `experiments/results/v1/load.ndjson` and refuses to overwrite it. `--s
 
 - Latency is browser receipt time minus the engine tick timestamp, on one host clock.
 - Dropped steps are gaps within one connection. Steps missed while reconnecting are counted separately.
-- Write buffer is the client's outgoing buffer. It is not a server queue depth; server queue depth was not measured.
+- The original v1 archive measures only client write buffers. The new harness also samples the gateway's Engine.IO outgoing packet queues over a private parent process channel every five seconds. Counts exclude kernel buffers and can miss brief spikes.
+- During endurance, Chromium renders the last 500 half-hour intervals with Lightweight Charts. Each refresh checks the time axis including empty buckets and all traded closing prices against the PostgreSQL replay.
 - Pending intents are trade intents without a stored receipt.
 - CPU and resident memory are sampled every 5 s per process family. Shared memory may be counted more than once.
 

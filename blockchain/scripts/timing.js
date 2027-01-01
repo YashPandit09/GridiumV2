@@ -17,6 +17,14 @@ async function timed(work) {
     return [value, Math.round((performance.now() - start) * 10) / 10]
 }
 
+function distribution(values) {
+    const sorted = [...values].sort((a,b) => a-b)
+    const n = sorted.length
+    if (!n) return null
+    return { n, median: (sorted[Math.floor((n-1)/2)] + sorted[Math.floor(n/2)]) / 2,
+        p95: sorted[Math.ceil(0.95*n)-1] }
+}
+
 async function main() {
     const key = JSON.parse(fs.readFileSync(path.join(dir, 'key.json')))
     const repetitions = []
@@ -38,18 +46,39 @@ async function main() {
         }
         repetitions.push(row)
     }
+    // Separate sequential swap workload. Count only unique successful receipts with a pool event.
+    const {amm, trader} = await setup()
+    const swaps = []
+    const start = performance.now()
+    for (let i=0; i<20; i++) {
+        const [receipt, ms] = await timed(async () =>
+            (await amm.connect(trader).swapStableForEnergy(100000, 1)).wait())
+        const confirmed = receipt.status === 1 && receipt.logs.some(log =>
+            log.address === amm.target && log.fragment?.name === 'SwapStableForEnergy')
+        swaps.push({hash: receipt.hash, ms, confirmed})
+    }
+    const elapsedMs = performance.now()-start
+    const count = new Set(swaps.filter(r=>r.confirmed).map(r=>r.hash)).size
+    const successes = repetitions.filter(r=>!r.failed)
     const report = {
+        proofFailures: repetitions.length-successes.length,
+        distribution: Object.fromEntries(['proveMs','verifyMs','receiptMs','gasUsed'].map(field =>
+            [field, distribution(successes.map(r=>r[field]))])),
+        sequential: {swaps, elapsedMs, confirmed: count, failures: swaps.length-count,
+            fillsPerSecond: count*1000/elapsedMs, receiptMs: distribution(swaps.filter(r=>r.confirmed).map(r=>r.ms))},
         chain: 'Hardhat in-process, instant mining; not a public network measurement',
         host: { cpu: os.cpus()[0].model, cores: os.cpus().length, node: process.version },
         repetitions,
     }
-    fs.writeFileSync(path.join(root, 'experiments/results/v1/chain.json'), JSON.stringify(report, null, 2) + '\n',
+    fs.mkdirSync(path.join(root,'reports'),{recursive:true})
+    fs.writeFileSync(path.join(root, 'reports', 'chain-'+Date.now()+'.json'), JSON.stringify(report, null, 2) + '\n',
         { flag: 'wx' })
     console.log(JSON.stringify(report.repetitions))
-    if (repetitions.some(row => row.failed)) process.exitCode = 1
+    if (count !== swaps.length || repetitions.some(row => row.failed)) process.exitCode = 1
 }
 
-main().catch(error => {
+// Release the verifier worker pool so the CLI can exit after reporting.
+main().finally(() => globalThis.curve_bn128?.terminate()).catch(error => {
     console.error(error)
     process.exitCode = 1
 })

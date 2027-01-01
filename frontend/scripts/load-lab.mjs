@@ -19,16 +19,18 @@ async function port(){
     await once(server,'close')
     return String(value)
 }
-const pg=await postgres.startTempPostgres()
+
 const python=process.env.PYTHON||'python', children=[]
-const store=database.createStore(pg.connectionString)
+
 const smoke=process.argv.includes('--smoke')
-const folder=smoke?'reports/smoke':'experiments/results/v1'
+const folder=smoke?'reports/smoke':'reports/load-'+Date.now()
 mkdirSync(folder,{recursive:true})
 // --recheck repeats only warmup and endurance, into a separate file.
 const recheck=process.argv.includes('--recheck')
 const file=folder+(recheck?'/load-recheck.ndjson':'/load.ndjson')
 writeFileSync(file,'',{flag:smoke?'w':'wx'})
+const pg=await postgres.startTempPostgres()
+const store=database.createStore(pg.connectionString)
 const log=row=>appendFileSync(file,JSON.stringify(row)+'\n')
 let chrome, stopped=false, tier='warmup'
 function start(exe,args,env=process.env,stdio='ignore'){
@@ -44,7 +46,7 @@ try{
     const engine=start(python,['ai-engine/main.py'],common)
     const server=start(process.execPath,['backend/index.js'],{...common,DATABASE_URL:pg.connectionString,
         PORT:gateway,GATEWAY_HOST:'127.0.0.1',AI_ENGINE_URL:'http://127.0.0.1:'+ai,
-        ALLOWED_ORIGINS:base,SERVE_STATIC:'true',LAB_USERS_JSON:JSON.stringify([user])})
+        ALLOWED_ORIGINS:base,SERVE_STATIC:'true',LAB_USERS_JSON:JSON.stringify([user])},['ignore','ignore','ignore','ipc'])
     for(let i=0;i<150;i++){
         if(await fetch(base+'/health').then(r=>r.json()).then(r=>r.storage==='postgresql').catch(()=>false))break
         await delay(250)
@@ -57,6 +59,13 @@ try{
     await page.goto(base+'/health')
     await page.setContent('<main></main>')
     await page.addScriptTag({path:'frontend/node_modules/socket.io-client/dist/socket.io.min.js'})
+    await page.addScriptTag({path:'frontend/node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js'})
+    await page.evaluate(()=>{
+        const chart=window.LightweightCharts.createChart(document.body.appendChild(document.createElement('div')),
+            {width:1100,height:420})
+        window.axis=chart.timeScale()
+        window.candles=chart.addSeries(window.LightweightCharts.CandlestickSeries)
+    })
     const roots={engine:engine.pid,gateway:server.pid,browser:chrome.process().pid,
         postgres:Number(readFileSync(pg.dataDir+'/postmaster.pid','utf8').split('\n')[0])}
     const sampler=start(python,['experiments/resources.py',JSON.stringify(roots)],process.env,['ignore','pipe','inherit'])
@@ -99,6 +108,9 @@ try{
     async function flush(){
         const rows=await page.evaluate(()=>window.rows.splice(0))
         const {rows:[q]}=await store.pool.query('SELECT count(*) AS n FROM trade_intents WHERE receipt IS NULL')
+        const reply=once(server,'message',{signal:AbortSignal.timeout(5000)})
+        server.send('sampleQueues')
+        const [queues]=await reply
         let replay
         if(tier==='endurance'){
             const {rows:[head]}=await store.pool.query('SELECT run_id,step FROM ticks ORDER BY step DESC LIMIT 1')
@@ -114,11 +126,25 @@ try{
             const clock=market.START+(head.step-1)*market.HALF_HOUR
             const series=market.candles(tape,clock)
             replay={step:head.step,buckets:series.length,last:series.at(-1).time,receipts:tape.length}
-            await page.evaluate(data=>{document.title='Replay '+data.step+' · '+data.buckets+' buckets'},replay)
+            replay.rendered=await page.evaluate(async bars=>{
+                window.candles.setData(bars.map(bar=>({...bar,time:bar.time/1000})))
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+                // The series omits whitespace. Its time axis includes every interval.
+                const last=bars.at(-1).time
+                const index=window.axis.timeToIndex(last/1000)
+                const data=window.candles.data()
+                const trades=bars.filter(bar=>bar.close!==undefined)
+                if(data.length!==trades.length || data.some((bar,i)=>bar.close!==trades[i].close ||
+                    bar.time!==trades[i].time/1000)) throw Error('Candle values diverged')
+                return {count:index===null?0:index+1,last}
+            },series)
+            if(replay.rendered.count!==series.length || replay.rendered.last!==clock)
+                throw Error('Rendered candle window diverged '+JSON.stringify(replay))
         }
-        log({tier,rows,pending:Number(q.n),at:Date.now(),replay})
+        log({tier,rows,queues,pending:Number(q.n),at:Date.now(),replay})
     }
-    log({version:1,browser:browser.version(),node:process.version,started:Date.now()})
+    console.log(file)
+    log({version:2,browser:browser.version(),node:process.version,started:Date.now()})
     for(const [label,count,seconds] of [['warmup',1,10],['one',1,120],['five',5,300],['fifteen',15,300],['endurance',1,1800]]){
         if(recheck && label!=='warmup' && label!=='endurance')continue
         tier=label
