@@ -89,6 +89,7 @@ jobs:
           node node_modules/typescript/bin/tsc --noEmit --incremental false -p tsconfig.node.json
           npm run lint
           npm run build
+          node scripts/check-bundles.mjs
 
   security:
     runs-on: ubuntu-latest

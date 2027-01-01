@@ -123,8 +123,14 @@ async function checkFallback(browser) {
         return type.startsWith('webgl') ? null : original.call(this, type, ...options)
       }
     })
+    const scripts = []
+    page.on('request', request => {
+      if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname)
+    })
     await page.goto(stub.url + '/comparison')
     await page.getByText('Controlled experiments').waitFor({timeout:10000})
+    assert.equal(scripts.some(path => /\/(three-core|three-renderer|ethers|recharts|market-chart)-/.test(path)), false,
+      'Comparison must not fetch 3D, chain or trading bundles')
     stub.io.on('connection', socket => socket.emit('simulation_tick', makeTick(1, { soc: 0 })))
     await page.goto(stub.url + '/overview')
     const list = page.getByRole('region', { name: 'Household list' })

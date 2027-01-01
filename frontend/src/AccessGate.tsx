@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState, type ReactNode, type FormEvent } from 'react'
-import SecurityPage from './pages/SecurityPage'
-import LabPage from './pages/LabPage'
-import ComparisonPage from './pages/ComparisonPage'
-import RiskPage from './pages/RiskPage'
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode, type FormEvent } from 'react'
 import { io, type Socket } from 'socket.io-client'
-import MarketTerminal from './components/MarketTerminal'
-import ChainExplorer from './pages/ChainExplorer'
-import { EvidenceCheck } from './pages/ZkTerminalPage'
-import ReplayPage from './pages/ReplayPage'
 import fixture from '../../fixtures/tick-v1.json'
+
+const SecurityPage = lazy(() => import('./pages/SecurityPage'))
+const LabPage = lazy(() => import('./pages/LabPage'))
+const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
+const RiskPage = lazy(() => import('./pages/RiskPage'))
+const MarketTerminal = lazy(() => import('./components/MarketTerminal'))
+const ChainExplorer = lazy(() => import('./pages/ChainExplorer'))
+const EvidenceCheck = lazy(() => import('./pages/ZkTerminalPage').then(m=>({default:m.EvidenceCheck})))
+const ReplayPage = lazy(() => import('./pages/ReplayPage'))
 
 const base = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : window.location.origin)
 const panel = 'rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-5'
@@ -206,7 +207,9 @@ export default function AccessGate({ children }: { children: ReactNode }) {
     }
     if (mode === 'local') return children
     return <main className="h-full overflow-auto bg-slate-950 text-slate-100">
-        {session ? <Workspace session={session} close={() => setSession(undefined)} /> :
+        {session ? <Suspense fallback={<p role="status">Loading workspace…</p>}>
+            <Workspace session={session} close={() => setSession(undefined)} />
+        </Suspense> :
             <div className="mx-auto max-w-md py-16 px-5 space-y-6">
                 <h1 className="text-4xl font-semibold tracking-tight">Gridium</h1>
                 {mode === 'loading' ? <p>Checking gateway…</p> : mode === 'offline' ?

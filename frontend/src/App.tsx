@@ -1,20 +1,21 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import WebSocketProvider from './providers/WebSocketProvider'
 import DashboardLayout from './components/layout/DashboardLayout'
-import OverviewPage from './pages/OverviewPage'
-import AmmPage from './pages/AmmPage'
-import NodePage from './pages/NodePage'
-import ZkTerminalPage from './pages/ZkTerminalPage'
-import IntelligencePage from './pages/IntelligencePage'
-import ReplayPage from './pages/ReplayPage'
-import ComparisonPage from './pages/ComparisonPage'
-import AboutPage from './pages/AboutPage'
 import MobileGuard from './components/ui/MobileGuard'
 import BootSplash from './components/ui/BootSplash'
 import AccessGate from './AccessGate'
 import './index.css'
+
+const OverviewPage = lazy(() => import('./pages/OverviewPage'))
+const AmmPage = lazy(() => import('./pages/AmmPage'))
+const NodePage = lazy(() => import('./pages/NodePage'))
+const ZkTerminalPage = lazy(() => import('./pages/ZkTerminalPage'))
+const IntelligencePage = lazy(() => import('./pages/IntelligencePage'))
+const ReplayPage = lazy(() => import('./pages/ReplayPage'))
+const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
+const AboutPage = lazy(() => import('./pages/AboutPage'))
 
 // Full-screen intro component
 function IntroScreen({ onComplete }: { onComplete: () => void }) {
@@ -86,17 +87,19 @@ function App() {
             className="h-full"
           >
             <DashboardLayout>
-              <Routes>
-                <Route path="/" element={<Navigate to="/overview" replace />} />
-                <Route path="/overview" element={<OverviewPage />} />
-                <Route path="/amm" element={<AmmPage />} />
-                <Route path="/node/:id" element={<NodePage />} />
-                <Route path="/zk-terminal" element={<ZkTerminalPage />} />
-                <Route path="/intelligence" element={<IntelligencePage />} />
-                <Route path="/replay" element={<ReplayPage />} />
-                <Route path="/comparison" element={<ComparisonPage />} />
-                <Route path="/about" element={<AboutPage />} />
-              </Routes>
+              <Suspense fallback={<p role="status">Loading page…</p>}>
+                <Routes>
+                  <Route path="/" element={<Navigate to="/overview" replace />} />
+                  <Route path="/overview" element={<OverviewPage />} />
+                  <Route path="/amm" element={<AmmPage />} />
+                  <Route path="/node/:id" element={<NodePage />} />
+                  <Route path="/zk-terminal" element={<ZkTerminalPage />} />
+                  <Route path="/intelligence" element={<IntelligencePage />} />
+                  <Route path="/replay" element={<ReplayPage />} />
+                  <Route path="/comparison" element={<ComparisonPage />} />
+                  <Route path="/about" element={<AboutPage />} />
+                </Routes>
+              </Suspense>
             </DashboardLayout>
           </motion.div>
         </WebSocketProvider>
