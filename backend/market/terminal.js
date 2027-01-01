@@ -8,7 +8,7 @@ function summary(runId,fills,clock,privateView=false) {
         last:last && {price:last.price,time:last.time},fills:privateView?[]:fills}
 }
 function project(snapshot,nodeId,privateView) {
-    const {runId,accounts}=snapshot
+    const {runId,accounts,postings=[]}=snapshot
     const clock = Date.parse(snapshot.clock)
     const fills = normalize(snapshot.fills,runId)
     if (!Number.isFinite(clock) || fills.at(-1)?.time>clock) throw Error('Invalid market clock')
@@ -16,8 +16,12 @@ function project(snapshot,nodeId,privateView) {
     result.depth = snapshot.paused ? null : depth(snapshot)
     if (nodeId!==undefined) {
         const opening={energyWh:100000,stableMinor:100000000}
-        const account=portfolio({nodeId,runId,clock,fills,opening})
-        if (account.energyWh!==accounts[nodeId].energyWh || account.stableMinor!==accounts[nodeId].stableMinor)
+        const normalizedPostings=postings.map(p=>({...p,time:p.time??START+((p.step??1)-1)*HALF_HOUR}))
+        const account=portfolio({nodeId,runId,clock,fills,opening,postings:normalizedPostings})
+        const expected=accounts[nodeId]
+        if (account.energyWh!==expected.energyWh || account.stableMinor!==expected.stableMinor ||
+            (expected.collateralMinor!==undefined && account.collateralMinor!==expected.collateralMinor) ||
+            (expected.shares!==undefined && account.shares!==expected.shares))
             throw Error('Household ledger mismatch')
         result.account=account
         result.fills=account.fills
@@ -43,6 +47,24 @@ function mount(app,guard,engine,store,healthy) {
     app.get('/terminal/node/:node',guard('node:read:own',req=>({nodeId:Number(req.params.node)})),
         (req,res,next)=>req.session && req.session.nodeId!==Number(req.params.node)?res.sendStatus(403):next(),live)
     app.get('/terminal/worked',guard('market:read'),(_req,res)=>res.json(worked()))
+    app.post('/terminal/posting',guard('trade:execute',req=>({nodeId:req.body?.nodeId})),async(req,res)=>{
+        const nodeId=req.body?.nodeId
+        if (!Number.isInteger(nodeId)||nodeId<0||nodeId>15 || (req.session && req.session.nodeId!==nodeId))
+            return res.sendStatus(403)
+        try {
+            if (!healthy()) return res.sendStatus(503)
+            const headers={}
+            if (req.session) {
+                headers['X-Gridium-Actor']=req.session.role+':'+req.session.userId
+                headers['X-Gridium-Node']=String(nodeId)
+            }
+            const {data}=await engine.post('/posting',req.body,{timeout:3500,headers})
+            res.status(201).json(data)
+        } catch (error) {
+            if (error.response) return res.status(error.response.status).json(error.response.data)
+            res.status(503).json({error:'Ledger unavailable'})
+        }
+    })
     app.get('/terminal/replay/:run/:step',guard('history:read'),async(req,res)=>{
         try {
             const {run}=req.params
@@ -57,7 +79,15 @@ function mount(app,guard,engine,store,healthy) {
                 JOIN orders o ON o.run_id=f.run_id AND o.command_id=f.command_id
                 WHERE e.run_id=$1 AND e.type='SWAP' AND e.outcome='filled' AND o.step<=$2
                 ORDER BY e.sequence`,[run,step])
-            res.json(summary(run,normalize(rows,run),START+(step-1)*HALF_HOUR,Boolean(req.session)))
+            const {rows:postingRows} = await store.pool.query(`
+                SELECT sequence::bigint AS sequence,step,payload
+                FROM events WHERE run_id=$1 AND type='POSTING' AND step<=$2
+                ORDER BY sequence`,[run,step])
+            const postings=postingRows.map(r=>({...r.payload,runId:run,step:r.step,sequence:Number(r.sequence),
+                time:r.payload.time??START+(r.step-1)*HALF_HOUR}))
+            const result=summary(run,normalize(rows.map(r=>({...r,sequence:Number(r.sequence)})),run),START+(step-1)*HALF_HOUR,Boolean(req.session))
+            if(!req.session) result.postings=postings
+            res.json(result)
         } catch {res.sendStatus(503)}
     })
 }

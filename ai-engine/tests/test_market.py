@@ -236,3 +236,26 @@ def test_episode_rollover_preserves_market_without_dispatch_id_conflict():
             assert max(o["step"] for o in orders) > 48
     finally:
         main.app.state.paused = False
+
+
+def test_live_postings_and_unified_sequence():
+    market = SimulatedMarket(run_id="postings-test", initial_accounts=default_household_accounts(2))
+    dep = market.post_movement(node_id=0, kind="deposit", amount=2_000_000, step=1, posting_id="dep-1")
+    lock = market.post_movement(node_id=0, kind="lock", amount=500_000, step=1, posting_id="lock-1")
+    rel = market.post_movement(node_id=0, kind="release", amount=200_000, step=1, posting_id="rel-1")
+    sin = market.post_movement(node_id=0, kind="sharesIn", amount=50, step=1, posting_id="sh-1")
+    sout = market.post_movement(node_id=0, kind="sharesOut", amount=20, step=1, posting_id="sh-2")
+    tin = market.post_movement(node_id=0, kind="transferIn", amount=500, step=1, posting_id="tr-1", cost_minor=200_000)
+    tout = market.post_movement(node_id=0, kind="transferOut", amount=100, step=1, posting_id="tr-2")
+    exp = market.post_movement(node_id=0, kind="expiry", amount=100, step=1, posting_id="ex-1")
+    dlv = market.post_movement(node_id=0, kind="delivery", amount=100, step=1, posting_id="dl-1")
+    wd = market.post_movement(node_id=0, kind="withdrawal", amount=1_000_000, step=1, posting_id="wd-1")
+    seqs = [p["sequence"] for p in (dep, lock, rel, sin, sout, tin, tout, exp, dlv, wd)]
+    assert seqs == list(range(1, 11))
+    assert market.post_movement(node_id=0, kind="deposit", amount=2_000_000, step=1, posting_id="dep-1") == dep
+    acct = market.accounts[0]
+    assert acct["stableMinor"] == 100_000_000 + 2_000_000 - 500_000 + 200_000 - 1_000_000
+    assert acct["collateralMinor"] == 300_000
+    assert acct["shares"] == 30
+    assert acct["energyWh"] == 100_000 + 500 - 300
+    assert market.available()

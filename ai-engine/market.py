@@ -189,19 +189,100 @@ class SimulatedMarket:
         self.quotes: OrderedDict[str, dict] = OrderedDict()
         self.fills: list[dict] = []
         self.deliveries: list[dict] = []
+        self.postings: list[dict] = []
+        self._ledger_seq = 0
         self.accounts: dict[int, dict[str, int]] = (
-            {int(k): {"energyWh": int(v["energyWh"]), "stableMinor": int(v["stableMinor"])}
+            {int(k): {"energyWh": int(v["energyWh"]), "stableMinor": int(v["stableMinor"]),
+                      "collateralMinor": int(v.get("collateralMinor", 0)),
+                      "shares": int(v.get("shares", 0))}
              for k, v in initial_accounts.items()}
             if initial_accounts is not None
             else {}
         )
+        self.external_energy_wh = 0
+        self.external_stable_minor = 0
         self.initial_totals = self.asset_totals()
         self.fee_revenue_energy_wh = 0
         self.fee_revenue_stable_minor = 0
 
+    def _next_seq(self) -> int:
+        self._ledger_seq += 1
+        return self._ledger_seq
+
     def asset_totals(self):
-        return (self.energy_wh + sum(a["energyWh"] for a in self.accounts.values()),
-                self.stable_minor + sum(a["stableMinor"] for a in self.accounts.values()))
+        return (self.energy_wh + sum(a["energyWh"] for a in self.accounts.values()) - getattr(self, "external_energy_wh", 0),
+                self.stable_minor + sum(a["stableMinor"] + a.get("collateralMinor", 0) for a in self.accounts.values()) - getattr(self, "external_stable_minor", 0))
+
+    def post_movement(self, *, node_id: int, kind: str, amount: int, step: int,
+                      posting_id: str | None = None, cost_minor: int | None = None,
+                      slot: str = "energy-1", time_ms: int | None = None) -> dict:
+        """Apply a non-swap ledger movement with a unified monotonic ledger sequence."""
+        if not self.available():
+            raise MarketError("Read-only ledger", 503)
+        if type(node_id) is not int or node_id not in self.accounts:
+            raise MarketError("Funded account required", 422)
+        amt = _require_int(amount, "amount", minimum=1)
+        req_step = _require_int(step, "step", minimum=1)
+        pid = posting_id or f"pst-{self.run_id[:8]}-{len(self.postings) + 1}"
+        prior = next((p for p in self.postings if p["postingId"] == pid), None)
+        if prior is not None:
+            if (prior["nodeId"] != node_id or prior["kind"] != kind or prior["amount"] != amt
+                    or prior["step"] != req_step or prior.get("costMinor") != cost_minor):
+                raise MarketError("Posting ID conflict", 409)
+            return prior
+        acct = self.accounts[node_id]
+        acct.setdefault("collateralMinor", 0)
+        acct.setdefault("shares", 0)
+        if kind == "deposit":
+            acct["stableMinor"] += amt
+            self.external_stable_minor += amt
+        elif kind == "withdrawal":
+            if acct["stableMinor"] < amt:
+                raise MarketError("Insufficient stable balance", 422)
+            acct["stableMinor"] -= amt
+            self.external_stable_minor -= amt
+        elif kind == "lock":
+            if acct["stableMinor"] < amt:
+                raise MarketError("Insufficient stable balance", 422)
+            acct["stableMinor"] -= amt
+            acct["collateralMinor"] += amt
+        elif kind == "release":
+            if acct["collateralMinor"] < amt:
+                raise MarketError("Insufficient collateral", 422)
+            acct["collateralMinor"] -= amt
+            acct["stableMinor"] += amt
+        elif kind == "sharesIn":
+            acct["shares"] += amt
+        elif kind == "sharesOut":
+            if acct["shares"] < amt:
+                raise MarketError("Insufficient LP shares", 422)
+            acct["shares"] -= amt
+        elif kind == "transferIn":
+            if cost_minor is not None:
+                _require_int(cost_minor, "costMinor", minimum=0)
+            acct["energyWh"] += amt
+            self.external_energy_wh += amt
+        elif kind in ("transferOut", "expiry", "delivery"):
+            if acct["energyWh"] < amt:
+                raise MarketError("Insufficient energy inventory", 422)
+            acct["energyWh"] -= amt
+            self.external_energy_wh -= amt
+        else:
+            raise MarketError(f"Unknown posting kind: {kind}", 400)
+        record = {
+            "postingId": pid,
+            "runId": self.run_id,
+            "nodeId": node_id,
+            "slot": slot,
+            "kind": kind,
+            "amount": amt,
+            "step": req_step,
+            "sequence": self._next_seq(),
+            **({"costMinor": cost_minor} if cost_minor is not None else {}),
+            **({"time": time_ms} if time_ms is not None else {}),
+        }
+        self.postings.append(record)
+        return record
 
     def available(self):
         if (self.halted or type(self.energy_wh) is not int or type(self.stable_minor) is not int
@@ -418,6 +499,7 @@ class SimulatedMarket:
             "deliveryId": delivery_id,
             "kAfter": self.k,
             "step": current_step,
+            "sequence": self._next_seq(),
         }
         if quote_id is not None:
             fill["quotedOut"] = q_ref["amountOut"]

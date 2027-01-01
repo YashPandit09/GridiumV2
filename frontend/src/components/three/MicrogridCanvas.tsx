@@ -1,5 +1,5 @@
 import { memo, Suspense, useMemo, useRef, useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Stars, Html } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
@@ -50,7 +50,10 @@ function GridFloor() {
 // (ProsumerNode already has its own minimal useFrame)
 
 // ── Scene — React.memo prevents re-render from unrelated store ticks
-const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<OrbitControlsImpl | null> }) {
+const Scene = memo(function Scene({ orbitRef, selectedTrade }: {
+    orbitRef: React.RefObject<OrbitControlsImpl | null>
+    selectedTrade: { deliveryId: string, nodeId: number, side: string } | null
+}) {
     const { energyReserve, stableReserve, events, nodes: storeNodes } = useGridStore()
 
     const nodes: ProsumerNodeData[] = useMemo(() => {
@@ -64,17 +67,34 @@ const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<Orbi
         })
     }, [storeNodes])
 
-    const activeFlows = useMemo(() =>
-        events
-            .filter(e => e.type === 'SWAP' || e.type === 'LIQUIDITY')
+    const activeFlows = useMemo(() => {
+        const origin: [number, number, number] = [0, 0, 0]
+        if (selectedTrade) {
+            const buy = selectedTrade.side === 'stable_to_energy'
+            return [{
+                from: buy ? origin : NODE_POSITIONS[selectedTrade.nodeId],
+                to: buy ? NODE_POSITIONS[selectedTrade.nodeId] : origin,
+                color: buy ? '#2563EB' : '#16A34A',
+                count: 6,
+                speed: 0.9,
+            }]
+        }
+        return events
+            .filter(e => (e.type === 'SWAP' || e.type === 'LIQUIDITY') &&
+                Number.isInteger(e.nodeId) && (e.nodeId as number) >= 0 && (e.nodeId as number) < NODE_COUNT)
             .slice(0, 3)
-            .map((e, i) => ({
-                from: NODE_POSITIONS[(i * 4) % NODE_COUNT],
-                to: [0, 0, 0] as [number, number, number],
-                color: e.type === 'LIQUIDITY' ? '#16A34A' : '#2563EB',
-            })),
-        [events]
-    )
+            .map(e => {
+                const pos = NODE_POSITIONS[e.nodeId as number]
+                const buy = e.side === 'stable_to_energy'
+                return {
+                    from: buy ? origin : pos,
+                    to: buy ? pos : origin,
+                    color: buy ? '#2563EB' : '#16A34A',
+                    count: 3,
+                    speed: 0.5,
+                }
+            })
+    }, [events, selectedTrade])
 
     return (
         <>
@@ -118,7 +138,7 @@ const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<Orbi
             ))}
 
             {activeFlows.map((flow, i) => (
-                <ParticleFlow key={i} from={flow.from} to={flow.to} color={flow.color} speed={0.5} count={3} />
+                <ParticleFlow key={i} from={flow.from} to={flow.to} color={flow.color} speed={flow.speed} count={flow.count} />
             ))}
 
             <OrbitControls
@@ -140,8 +160,18 @@ const Scene = memo(function Scene({ orbitRef }: { orbitRef: React.RefObject<Orbi
 // ── Canvas wrapper ─────────────────────────────────────────────────
 export default function MicrogridCanvas() {
     const navigate = useNavigate()
+    const [searchParams] = useSearchParams()
     const orbitRef = useRef<OrbitControlsImpl>(null)
     const [visible, setVisible] = useState(true)
+    const selectedTrade = useMemo(() => {
+        const deliveryId = searchParams.get('fill')
+        const rawNode = searchParams.get('node')
+        const side = searchParams.get('side')
+        if (!deliveryId || rawNode === null || !side || !['stable_to_energy', 'energy_to_stable'].includes(side)) return null
+        const nodeId = Number(rawNode)
+        if (!Number.isInteger(nodeId) || nodeId < 0 || nodeId >= NODE_COUNT) return null
+        return { deliveryId, nodeId, side }
+    }, [searchParams])
 
     // Get store data for stats overlay
     const { nodes, generation, gridLoad, price } = useGridStore()
@@ -191,6 +221,13 @@ export default function MicrogridCanvas() {
                 Drag · Scroll to zoom · Click node to inspect
             </div>
 
+            {selectedTrade && (
+                <div data-testid="selected-trade-flow"
+                    className="absolute bottom-5 right-5 z-10 rounded-xl border border-sky-500/60 bg-slate-900/95 px-4 py-3 text-xs text-sky-200">
+                    Fill <span className="font-mono">{selectedTrade.deliveryId}</span> · Node #{selectedTrade.nodeId} ·{' '}
+                    {selectedTrade.side === 'stable_to_energy' ? 'Pool → household' : 'Household → pool'}
+                </div>
+            )}
             <Canvas
                 camera={{ position: [0, 4.5, 11], fov: 55, near: 0.1, far: 100 }}
                 gl={{
@@ -207,7 +244,7 @@ export default function MicrogridCanvas() {
                 frameloop={visible ? "demand" : "never"}
             >
                 <Suspense fallback={null}>
-                    <Scene orbitRef={orbitRef} />
+                    <Scene orbitRef={orbitRef} selectedTrade={selectedTrade} />
                 </Suspense>
             </Canvas>
         </div>

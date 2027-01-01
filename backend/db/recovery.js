@@ -39,6 +39,14 @@ async function applyReceipt(store, client, item, runId) {
         await store.recordOrderAndFill({ ...order, actor, observedAt: item.observedAt,
             fill: order.status === 'filled' ? order : null }, client)
     }
+    for (const posting of item.postings || []) {
+        if (posting.runId !== runId) throw new Error('Unrelated posting')
+        await store.recordEvent({
+            eventId: runId + ':posting:' + posting.postingId, runId, step: posting.step,
+            observedAt: item.observedAt, actor, source: 'market', correlationId: posting.postingId,
+            type: 'POSTING', outcome: 'recorded', payload: posting,
+        }, client)
+    }
     if (tick) await store.recordTick(tick, {}, client)
     if (command) {
         await store.recordEvent({

@@ -15,6 +15,9 @@ export interface GridEvent {
     type: EventType
     message: string
     timestamp: number
+    nodeId?: number
+    side?: string
+    deliveryId?: string
 }
 
 const empty = {

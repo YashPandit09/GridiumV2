@@ -53,15 +53,48 @@ function History({fills,token,worked}:{fills:Fill[],token?:string,worked:boolean
                 <summary className="cursor-pointer">Step {f.step} · Node {f.nodeId} · {buy?'Pool → household':'Household → pool'} · {f.energyWh/1000} kWh @ {f.price.toFixed(6)}</summary>
                 <p className="my-2 break-all">Order {f.commandId} · Delivery {f.deliveryId} · {stable(f.stableMinor)} USDC · Paid fee {f.feeAmount} {f.feeUnit}
                     {f.priceImpactBps!==undefined && ' · Impact '+f.priceImpactBps+' bps'}</p>
-                {!worked && !token && f.nodeId<15 && <a className="underline text-sky-300" href={'/node/'+f.nodeId+'?fill='+encodeURIComponent(f.deliveryId)}>Inspect node {f.nodeId}</a>}
+                {!worked && !token && f.nodeId<15 && <div className="flex gap-4">
+                    <a className="underline text-sky-300" href={'/node/'+f.nodeId+'?fill='+encodeURIComponent(f.deliveryId)}>Inspect node {f.nodeId}</a>
+                    <a className="underline text-emerald-300" href={'/overview?fill='+encodeURIComponent(f.deliveryId)+'&node='+f.nodeId+'&side='+encodeURIComponent(f.side)}>Show on grid</a>
+                </div>}
             </details>
         })}
     </div>
 }
 
+function PostingForm({runId,nodeId,step,onDone}:{runId:string,nodeId:number,step:number,onDone:()=>void}) {
+    const [kind,setKind]=useState('deposit')
+    const [amount,setAmount]=useState('1000000')
+    const [status,setStatus]=useState('')
+    async function submit(e:React.FormEvent){
+        e.preventDefault()
+        setStatus('Posting…')
+        try {
+            const response=await fetch(base+'/terminal/posting',{method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({postingId:crypto.randomUUID(),expectedRunId:runId,nodeId,kind,amount:Number(amount),step})})
+            if(!response.ok) throw Error()
+            setStatus('Recorded '+kind)
+            onDone()
+        } catch { setStatus('Posting rejected or unavailable') }
+    }
+    return <details className="mt-4 text-xs">
+        <summary className="cursor-pointer text-sky-300 underline">Record simulated ledger movement</summary>
+        <form onSubmit={submit} className="mt-3 flex flex-wrap items-center gap-2">
+            <select aria-label="Movement kind" className="rounded bg-slate-800 px-2 py-1" value={kind} onChange={e=>setKind(e.target.value)}>
+                {['deposit','withdrawal','lock','release','sharesIn','sharesOut','transferIn','transferOut','expiry','delivery'].map(k=>
+                    <option key={k} value={k}>{k}</option>)}
+            </select>
+            <input aria-label="Movement amount" className="w-32 rounded bg-slate-800 px-2 py-1 tabular-nums" type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)}/>
+            <button className="rounded bg-sky-300 px-3 py-1 font-semibold text-slate-950" type="submit">Post</button>
+            <span role="status" className="text-slate-300">{status}</span>
+        </form>
+    </details>
+}
+
 export default function MarketTerminal({runId,nodeId,token,step,worked=false}:{runId:string,nodeId?:number,token?:string,step?:number,worked?:boolean}) {
     const [snapshot,setSnapshot]=useState<Snapshot>()
     const [error,setError]=useState(false)
+    const [reload,setReload]=useState(0)
     const path=worked?'/terminal/worked':step!==undefined?'/terminal/replay/'+encodeURIComponent(runId)+'/'+step:
         nodeId===undefined?'/terminal':'/terminal/node/'+nodeId
     useEffect(()=>{
@@ -81,7 +114,7 @@ export default function MarketTerminal({runId,nodeId,token,step,worked=false}:{r
         }
         void refresh()
         return ()=>{active=false;controller.abort();clearTimeout(timer)}
-    },[path,runId,step,token,worked])
+    },[path,runId,step,token,worked,reload])
     const data=snapshot?.runId===runId?snapshot:undefined
     if(!data) return <p className="text-sm text-slate-400">{error?'Confirmed ledger unavailable':'Reading confirmed ledger…'}</p>
     const c=data.candles.at(-1)
@@ -124,6 +157,7 @@ export default function MarketTerminal({runId,nodeId,token,step,worked=false}:{r
             </dl>
             <p className="text-xs text-slate-400 mb-2">Last mark {a.mark?.toFixed(6)??'unavailable'} USDC / kWh · {a.markAgeMs===null?'No fills':Math.floor(a.markAgeMs/60000)+' min ago'}</p>
             <History fills={a.fills} token={token} worked={worked}/>
+            {!worked && !token && nodeId!==undefined && step===undefined && <PostingForm runId={runId} nodeId={nodeId} step={Math.max(1,data.candles.length)} onDone={()=>setReload(r=>r+1)}/>}
         </section>}
     </section>
 }

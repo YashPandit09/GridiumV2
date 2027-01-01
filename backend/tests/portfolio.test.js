@@ -57,3 +57,76 @@ test('fees are included once, live wallets reconcile and divergence fails closed
     assert.equal(buy.amountOut,'114490')
     assert.equal(buy.feeAmount,'134000')
 })
+
+test('same-timestamp ordering preserves exact sequence across fills and movements',()=>{
+    // Exact repro: sell 1 kWh for 6 stable units and withdraw 1 stable unit at the SAME timestamp.
+    const sale={runId:'seq',slot:'energy-1',step:1,nodeId:0,commandId:'s1',deliveryId:'d1',
+        status:'filled',side:'energy_to_stable',amountIn:1000,amountOut:6000000,feeAmount:0,feeBps:0,time:START,sequence:2}
+    const withdraw={runId:'seq',slot:'energy-1',nodeId:0,kind:'withdrawal',amount:1000000,time:START,sequence:3}
+    const opening={energyWh:1000,stableMinor:0,costMinor:4000000}
+    const ok=portfolio({nodeId:0,runId:'seq',clock:START,opening,fills:normalize([sale],'seq'),postings:[withdraw]})
+    assert.deepEqual([ok.stableMinor,ok.energyWh,ok.realizedMinor,ok.cashFlowMinor],[5000000,0,2000000,-1000000])
+    // Reversing the sequence (withdrawal before sale) must fail with Unreconciled position.
+    const earlyWithdraw={...withdraw,sequence:1}
+    assert.throws(()=>portfolio({nodeId:0,runId:'seq',clock:START,opening,fills:normalize([sale],'seq'),postings:[earlyWithdraw]}),
+        /Unreconciled position/)
+    // Full movement set: deposit, lock, release, sharesIn, sharesOut, transferIn, transferOut, expiry, delivery.
+    const full=[
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'deposit',amount:10000000,time:START,sequence:1},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'lock',amount:3000000,time:START,sequence:4},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'release',amount:1000000,time:START,sequence:5},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'sharesIn',amount:50,time:START,sequence:6},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'sharesOut',amount:20,time:START,sequence:7},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'transferIn',amount:500,costMinor:2000000,time:START,sequence:8},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'transferOut',amount:100,time:START,sequence:9},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'expiry',amount:100,time:START,sequence:10},
+        {runId:'seq',slot:'energy-1',nodeId:0,kind:'delivery',amount:100,time:START,sequence:11},
+    ]
+    const fullAcc=portfolio({nodeId:0,runId:'seq',clock:START,opening,fills:normalize([sale],'seq'),postings:[withdraw,...full]})
+    assert.deepEqual([fullAcc.stableMinor,fullAcc.collateralMinor,fullAcc.shares,fullAcc.energyWh],
+        [13000000,2000000,30,200])
+})
+
+test('complete statement reconstructs identically after PostgreSQL dump and restore',async t=>{
+    const path=require('node:path')
+    const {startTempPostgres}=require('../db/pg_local')
+    const {createStore}=require('../db/store')
+    const pg=await startTempPostgres()
+    const src=createStore(pg.connectionString)
+    let dst
+    t.after(async()=>{await dst?.close();await src.close();pg.stop()})
+    await src.migrate()
+    const run='stmt-recover'
+    const deposit={postingId:'p-dep',runId:run,nodeId:0,slot:'energy-1',kind:'deposit',amount:2000000,step:1,time:START}
+    await src.recordEvent({eventId:run+':posting:p-dep',runId:run,step:1,source:'market',type:'POSTING',outcome:'recorded',payload:deposit})
+    await src.recordOrderAndFill({runId:run,commandId:'s-rec',side:'energy_to_stable',amountIn:1000,minAmountOut:1,
+        feeBps:100,step:1,nodeId:0,actor:'prosumer:0',status:'filled',
+        fill:{deliveryId:'d-rec',amountIn:1000,amountOut:6000000,feeAmount:10,newEnergyReserveWh:5001000,newStableReserveMinor:415000000}})
+    const withdraw={postingId:'p-wd',runId:run,nodeId:0,slot:'energy-1',kind:'withdrawal',amount:1000000,step:1,time:START}
+    await src.recordEvent({eventId:run+':posting:p-wd',runId:run,step:1,source:'market',type:'POSTING',outcome:'recorded',payload:withdraw})
+    async function rebuild(store){
+        const {rows:fillRows}=await store.pool.query(`
+            SELECT e.sequence::bigint AS sequence,o.step,o.side,o.status,o.node_id AS "nodeId",
+                o.run_id AS "runId",o.command_id AS "commandId",f.delivery_id AS "deliveryId",
+                f.amount_in::float8 AS "amountIn",f.amount_out::float8 AS "amountOut",
+                f.fee_amount::float8 AS "feeAmount",o.fee_bps AS "feeBps"
+            FROM events e JOIN fills f ON f.run_id=e.run_id AND f.command_id=e.payload->>'commandId'
+            JOIN orders o ON o.run_id=f.run_id AND o.command_id=f.command_id
+            WHERE e.run_id=$1 AND e.type='SWAP' AND e.outcome='filled' ORDER BY e.sequence`,[run])
+        const {rows:postingRows}=await store.pool.query(`
+            SELECT sequence::bigint AS sequence,step,payload FROM events
+            WHERE run_id=$1 AND type='POSTING' ORDER BY sequence`,[run])
+        return portfolio({nodeId:0,runId:run,clock:START,opening:{energyWh:100000,stableMinor:0},
+            fills:normalize(fillRows.map(r=>({...r,sequence:Number(r.sequence)})),run),
+            postings:postingRows.map(r=>({...r.payload,sequence:Number(r.sequence)}))})
+    }
+    const before=await rebuild(src)
+    assert.equal(before.stableMinor,7000000)
+    assert.equal(before.energyWh,99000)
+    assert.equal(before.cashFlowMinor,1000000)
+    const dump=path.join(pg.tmpRoot,'stmt.dump')
+    pg.dumpCustom(pg.dbName,dump)
+    dst=createStore(pg.createDatabase('stmt_restore'))
+    pg.restoreCustom('stmt_restore',dump)
+    assert.deepEqual(await rebuild(dst),before)
+})

@@ -413,6 +413,35 @@ async def get_swap(command_id: str):
     return order
 
 
+class PostingRequest(BaseModel, strict=True, extra='forbid'):
+    postingId: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    expectedRunId: str
+    nodeId: int = Field(ge=0, le=15)
+    kind: str
+    amount: int = Field(ge=1)
+    step: int = Field(ge=1)
+    costMinor: int | None = Field(default=None, ge=0)
+
+
+@app.post("/posting")
+async def post_posting(req: PostingRequest, request: Request):
+    sim = app.state.simulation
+    if req.expectedRunId != sim.run:
+        raise HTTPException(409, "Run changed, refresh the feed")
+    if req.nodeId != 15 and (not ENGINE_SHARED_SECRET or request.headers.get("x-gridium-node") != str(req.nodeId)):
+        raise HTTPException(403, "Household binding required")
+    try:
+        record = sim.env.market.post_movement(
+            node_id=req.nodeId, kind=req.kind, amount=req.amount, step=req.step,
+            posting_id=req.postingId, cost_minor=req.costMinor,
+        )
+    except MarketError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+    if sim.journal:
+        sim.journal.save(sim, actor=request.headers.get("x-gridium-actor", "gateway"))
+    return record
+
+
 @app.get("/internal/terminal")
 async def terminal_snapshot():
     sim = app.state.simulation
@@ -421,11 +450,12 @@ async def terminal_snapshot():
     if not market.available() or (sim.journal and sim.journal.failed):
         raise HTTPException(503, "Ledger unavailable")
     fields = ("commandId", "deliveryId", "runId", "step", "nodeId", "status", "side",
-              "amountIn", "amountOut", "feeBps", "feeAmount", "priceImpactBps")
+              "amountIn", "amountOut", "feeBps", "feeAmount", "priceImpactBps", "sequence")
     return dict(runId=sim.run, clock=tick["simTime"], feeBps=sim.last_fee_bps,
                 energyReserveWh=market.energy_wh, stableReserveMinor=market.stable_minor,
                 paused=sim.env.market_paused, accounts=market.accounts,
-                fills=[dict({key: fill[key] for key in fields}, quotedOut=fill.get("quotedOut")) for fill in market.fills])
+                postings=market.postings,
+                fills=[dict({key: fill.get(key) for key in fields}, quotedOut=fill.get("quotedOut")) for fill in market.fills])
 
 
 @app.get("/internal/risk")

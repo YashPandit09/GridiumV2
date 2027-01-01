@@ -16,7 +16,8 @@ function normalize(rows,runId,slot=SLOT) {
         const time = row.time ?? START+(step-1)*HALF_HOUR
         if (!Number.isSafeInteger(time)) throw Error('Invalid event time')
         const fill = {runId,slot,time,step,commandId,deliveryId,nodeId,side,energyWh,stableMinor,priceImpactBps:row.priceImpactBps,
-            feeAmount,feeBps,feeUnit:buy?'micro-USDC':'Wh',price:stableMinor/energyWh/1000}
+            feeAmount,feeBps,feeUnit:buy?'micro-USDC':'Wh',price:stableMinor/energyWh/1000,
+            ...(Number.isSafeInteger(row.sequence)?{sequence:row.sequence}:{})}
         const prior = seen.get(deliveryId)
         if (prior && JSON.stringify(prior.fill)!==JSON.stringify(fill)) throw Error('Conflicting delivery')
         if (!prior) seen.set(deliveryId,{fill,sequence:row.sequence??index})
@@ -68,7 +69,11 @@ function portfolio({nodeId,runId,clock,fills,opening,postings=[],slot=SLOT}) {
         if (basis!==null) cost-=basis
         if (!energyWh) cost=0
     }
-    for(const row of [...movements,...own].sort((a,b)=>a.time-b.time)) {
+    const ordered = [
+        ...own.map((row,idx)=>({row,time:row.time,hasSeq:Number.isSafeInteger(row.sequence),seq:row.sequence,fallback:idx})),
+        ...movements.map((row,idx)=>({row,time:row.time,hasSeq:Number.isSafeInteger(row.sequence),seq:row.sequence,fallback:own.length+idx})),
+    ].sort((a,b)=>a.time-b.time || (a.hasSeq&&b.hasSeq?a.seq-b.seq:0) || a.fallback-b.fallback)
+    for(const {row} of ordered) {
         if (row.side==='stable_to_energy') {
             acquire(row.energyWh,row.stableMinor)
             stableMinor-=row.stableMinor
