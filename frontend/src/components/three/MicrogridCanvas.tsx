@@ -1,5 +1,5 @@
 import { memo, Suspense, useMemo, useRef, useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Stars, Html } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
@@ -162,6 +162,13 @@ export default function MicrogridCanvas() {
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
     const orbitRef = useRef<OrbitControlsImpl>(null)
+    const [canRender] = useState(() => {
+        try {
+            const context = document.createElement('canvas').getContext('webgl2')
+            context?.getExtension('WEBGL_lose_context')?.loseContext()
+            return !!context
+        } catch { return false }
+    })
     const [visible, setVisible] = useState(true)
     const selectedTrade = useMemo(() => {
         const deliveryId = searchParams.get('fill')
@@ -218,7 +225,7 @@ export default function MicrogridCanvas() {
             </div>
 
             <div className="absolute bottom-2 right-3 z-10 text-[9px] text-[#8B93A4] opacity-50 pointer-events-none">
-                Drag · Scroll to zoom · Click node to inspect
+                {canRender && 'Drag · Scroll to zoom · Click node to inspect'}
             </div>
 
             {selectedTrade && (
@@ -228,7 +235,19 @@ export default function MicrogridCanvas() {
                     {selectedTrade.side === 'stable_to_energy' ? 'Pool → household' : 'Household → pool'}
                 </div>
             )}
-            <Canvas
+            {!canRender ? (
+                <section aria-label="Household list" className="absolute inset-y-24 left-4 right-64 overflow-y-auto pr-3">
+                    <p className="mb-3 text-sm text-slate-300">3D view unavailable. Select a household to inspect its readings.</p>
+                    <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-3">
+                        {nodes.map(node => <Link key={node.nodeId} to={'/node/' + node.nodeId}
+                            className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400">
+                            <strong className="text-sky-300">Household {node.nodeId}</strong>
+                            <p>Solar {node.generationKW.toFixed(2)} kW · Load {node.loadKW.toFixed(2)} kW</p>
+                            <p>Charge {node.socPct.toFixed(2)}%</p>
+                        </Link>)}
+                    </div>
+                </section>
+            ) : <Canvas
                 camera={{ position: [0, 4.5, 11], fov: 55, near: 0.1, far: 100 }}
                 gl={{
                     antialias: false,
@@ -246,7 +265,7 @@ export default function MicrogridCanvas() {
                 <Suspense fallback={null}>
                     <Scene orbitRef={orbitRef} selectedTrade={selectedTrade} />
                 </Suspense>
-            </Canvas>
+            </Canvas>}
         </div>
     )
 }

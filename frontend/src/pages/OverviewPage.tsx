@@ -1,8 +1,8 @@
-import { Suspense, useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { useGridStore } from '../store/useGridStore'
-import MicrogridCanvas from '../components/three/MicrogridCanvas'
+const MicrogridCanvas = lazy(() => import('../components/three/MicrogridCanvas'))
 
 // Telemetry Panel Component
 function TelemetryPanel() {

@@ -83,7 +83,7 @@ export default function MobileGuard({ children }: { children: React.ReactNode })
             </AnimatePresence>
 
             {/* Always render children so state is maintained */}
-            <div className="h-full" aria-hidden={isMobile}>{children}</div>
+            <div className="h-full" aria-hidden={isMobile} inert={isMobile}>{children}</div>
         </>
     )
 }

@@ -4,7 +4,7 @@ import { useGridStore } from '../../store/useGridStore'
 import TopNavbar from './TopNavbar'
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
-    const independent = ['/replay','/zk-terminal'].includes(useLocation().pathname)
+    const independent = ['/replay','/zk-terminal','/about','/comparison'].includes(useLocation().pathname)
     const ready = useGridStore(s => !!s.tick)
     return (
         <div className="h-full w-full bg-slate-950 text-slate-100 flex flex-col overflow-hidden">

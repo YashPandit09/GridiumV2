@@ -110,6 +110,43 @@ async function startStubServer() {
   }
 }
 
+async function checkFallback(browser) {
+  const stub = await startStubServer()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  try {
+    await page.route('https://fonts.googleapis.com/**', route => route.abort())
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+        return type.startsWith('webgl') ? null : original.call(this, type, ...options)
+      }
+    })
+    await page.goto(stub.url + '/comparison')
+    await page.getByText('Controlled experiments').waitFor({timeout:10000})
+    stub.io.on('connection', socket => socket.emit('simulation_tick', makeTick(1, { soc: 0 })))
+    await page.goto(stub.url + '/overview')
+    const list = page.getByRole('region', { name: 'Household list' })
+    await list.waitFor({timeout:10000})
+    assert.equal(await list.getByRole('link').count(), 15)
+    await page.setViewportSize({width:390,height:844})
+    await page.getByRole('dialog', {name:'Desktop required'}).waitFor()
+    assert.equal(await list.count(), 0)
+    await page.setViewportSize({width:1280,height:800})
+    const link = list.getByRole('link').last()
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/node/14')
+    await page.getByTestId('node-reading').waitFor()
+    assert.deepEqual(errors, [])
+    console.log('PASS offline comparison, unavailable WebGL, mobile guard and keyboard household navigation')
+  } finally {
+    await page.close()
+    await stub.close()
+  }
+}
+
 async function runStubChecks(browser) {
   const stub = await startStubServer()
   let socketRef = null
@@ -458,6 +495,7 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 try {
+  await checkFallback(browser)
   await runStubChecks(browser)
   if (liveUrl) await runLiveChecks(browser, liveUrl)
 } finally {
