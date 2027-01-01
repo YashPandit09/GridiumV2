@@ -1,5 +1,6 @@
 import {useState, type FormEvent} from 'react'
 import {Contract, JsonRpcProvider, keccak256, type InterfaceAbi, type Log} from 'ethers'
+import {useGridStore} from '../store/useGridStore'
 
 const base = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : location.origin)
 const button = 'rounded-lg bg-sky-300 px-4 py-2 text-slate-950 font-semibold disabled:opacity-50'
@@ -56,6 +57,7 @@ export function EvidenceCheck({token}:{token?:string}) {
 }
 
 export default function ZkTerminalPage() {
+    const penalties = useGridStore(s => s.events.filter(e => e.type === 'SLASH'))
     const [result,setResult] = useState('')
     const [busy,setBusy] = useState(false)
     async function submit(event:FormEvent<HTMLFormElement>) {
@@ -111,5 +113,12 @@ export default function ZkTerminalPage() {
             <p className="break-all" role="status">{result}</p>
         </form>
         <EvidenceCheck/>
+        <section data-testid="penalty-events" className="p-5 rounded-xl bg-slate-900 space-y-2">
+            <h2 className="text-xl font-semibold">Recent simulated penalty events</h2>
+            {penalties.length===0 ? <p className="text-slate-400">No penalty events recorded in this run.</p> :
+                <ul className="space-y-1 text-sm font-mono text-amber-300">
+                    {penalties.map(e=><li key={e.id}>{e.message}</li>)}
+                </ul>}
+        </section>
     </div>
 }

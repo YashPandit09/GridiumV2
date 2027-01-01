@@ -54,10 +54,23 @@ Test-GridiumEndpoint "gateway to engine" {
     if ($r.spotPrice -le 0) { throw "Missing market snapshot" }
     $zero = Invoke-RestMethod "$Gateway/node/0" -TimeoutSec 4
     if ($zero.nodeId -ne 0 -or $zero.id -ne "0xNode_0") { throw "Gateway node 0 mismatch" }
-    $quote = Invoke-RestMethod "$Gateway/quote" -Method Post -ContentType "application/json" -Body '{"side":"stable_to_energy","amountIn":10000000}' -TimeoutSec 4
-    if ($quote.status -ne "quoted" -or $quote.amountOut -le 0) { throw "Invalid quote response" }
-    $swapBody = @{ commandId = [guid]::NewGuid().ToString(); expectedRunId = $quote.runId; side = "stable_to_energy"; amountIn = 10000000; minAmountOut = $quote.amountOut; nodeId = 15; step = $quote.step; quoteId = $quote.quoteId } | ConvertTo-Json
-    $fill = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4
+    # Retry once with a fresh quote if the 500 ms engine tick advanced between /quote and /execute-trade.
+    $fill = $null
+    $swapBody = $null
+    for ($attempt = 0; $attempt -lt 4; $attempt++) {
+        $quote = Invoke-RestMethod "$Gateway/quote" -Method Post -ContentType "application/json" -Body '{"side":"stable_to_energy","amountIn":10000000}' -TimeoutSec 4
+        if ($quote.status -ne "quoted" -or $quote.amountOut -le 0) { throw "Invalid quote response" }
+        $swapBody = @{ commandId = [guid]::NewGuid().ToString(); expectedRunId = $quote.runId; side = "stable_to_energy"; amountIn = 10000000; minAmountOut = $quote.amountOut; nodeId = 15; step = $quote.step; quoteId = $quote.quoteId } | ConvertTo-Json
+        try {
+            $fill = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4
+            break
+        } catch {
+            if ($attempt -lt 3 -and $_.Exception.Response.StatusCode -eq 422 -and $_.ErrorDetails.Message -match 'Quote terms changed|Quote expired') {
+                continue
+            }
+            throw
+        }
+    }
     if ($fill.status -ne "filled" -or $fill.settlementMode -ne "simulated") { throw "Expected simulated fill" }
     $retry = Invoke-RestMethod "$Gateway/execute-trade" -Method Post -ContentType "application/json" -Body $swapBody -TimeoutSec 4
     if ($retry.deliveryId -ne $fill.deliveryId) { throw "Duplicate swap did not return original fill" }

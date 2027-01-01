@@ -197,8 +197,8 @@ async function runStubChecks(browser) {
     assert.equal(idText, 'Episode 1 · Step 22')
     const headerText = await page.locator('body').innerText()
     assert.match(headerText, /Missing steps 21–21/)
-    // Penalty events are stored but no page has listed them since the ZK Terminal rebuild,
-    // so duplicate entries are not asserted here.
+    const penaltyText = await page.getByTestId('penalty-events').innerText()
+    assert.equal((penaltyText.match(/Simulated penalty · 0xNode_0/g) || []).length, 1)
     await page.getByRole('link', { name: 'AMM Floor' }).click()
     await page.getByRole('button', { name: /Execute/i }).click()
     await page.getByText(/Fee 1\.80%/).first().waitFor()
