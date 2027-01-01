@@ -4,6 +4,7 @@ const crypto = require('node:crypto')
 const {execFileSync} = require('node:child_process')
 process.chdir(path.join(__dirname,'..'))
 const dir = 'artifacts/proof'
+fs.rmSync(dir,{recursive:true,force:true})
 fs.mkdirSync(dir,{recursive:true})
 function snark(...args) {
     execFileSync(process.execPath,['node_modules/snarkjs/build/cli.cjs',...args],{stdio:'inherit'})

@@ -77,7 +77,7 @@ describe('local settlement',function(){
             ()=>amm.connect(oracle).updateSwapFee(135),
             ()=>amm.connect(trader).commitEnergyDelivery(1),
             ()=>amm.connect(oracle).slashBadActor(trader.address),
-            ()=>amm.connect(oracle).authorizeSurplus(1,trader.address,5,(Math.floor(Date.now()/1000)+3600)),
+            ()=>amm.connect(oracle).authorizeSurplus(1,trader.address,5,(Math.floor(Date.now()/1000)+3600),ethers.id('mismatch-interval')),
             ()=>amm.connect(trader).addLiquidityWithProof(1,5,421,[0,0],[[0,0],[0,0]],[0,0]),
         ]) await expect(tx()).to.be.revertedWith('Custody mismatch')
         const rpc=(method,params)=>network.provider.send(method,params)

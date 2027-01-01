@@ -1,9 +1,17 @@
 {
-  "tx": "0x97749e58a39ef525e11a61f1e85d0afb102061966e83322dd58a4d9aed9368bb",
+  "tx": "0xfcaa8ae3210ea4e2d6d97a687c4e231fbd73fcce09c45c353f4f2c91ab4fd73f",
   "missingArtifact": "unavailable",
   "repeat": "blocked",
   "original": "match",
   "edited": "inconsistent",
+  "privacy": {
+    "browserNetwork": "pass (no private witness or meter fields; /api/generate-proof unused)",
+    "browserConsole": "pass (0 messages inspected, 0 leaks)",
+    "gatewayResponses": "pass (/health, /chain/proof, /chain/local inspected, 0 leaks)",
+    "gatewayLogs": "pass (stdout/stderr inspected, 0 leaks)",
+    "exportsAndChain": "pass (redacted case.json clean; public chain fields limited to allocation, intervalKey, owner, surplus, stableIn, proof, LP shares, anchor digest)"
+  },
+  "consoleEntries": [],
   "requests": [
     {
       "path": "/chain/proof",

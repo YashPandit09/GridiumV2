@@ -254,15 +254,20 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         bool used;
     }
     mapping(uint64 => Allocation) public allocations;
+    mapping(bytes32 => uint64) public intervalAllocations;
+    event SurplusAuthorized(uint64 indexed record, address indexed owner, bytes32 indexed intervalKey, uint16 amountWh, uint64 expires);
     event SurplusDeposited(uint64 indexed record, address indexed owner, uint256 amountWh, uint256 shares);
 
     /// One opaque record per accepted meter interval. The oracle checks outstanding sales.
-    function authorizeSurplus(uint64 record, address owner, uint16 amountWh, uint64 expires)
+    function authorizeSurplus(uint64 record, address owner, uint16 amountWh, uint64 expires, bytes32 intervalKey)
         external onlyRole(ORACLE_ROLE) trading
     {
         require(record != 0 && allocations[record].owner == address(0), "Record already assigned");
+        require(intervalKey != bytes32(0) && intervalAllocations[intervalKey] == 0, "Interval already allocated");
         require(owner != address(0) && amountWh > 0 && expires > block.timestamp, "Invalid allocation");
         allocations[record] = Allocation(owner, expires, amountWh, false);
+        intervalAllocations[intervalKey] = record;
+        emit SurplusAuthorized(record, owner, intervalKey, amountWh, expires);
     }
 
     function addLiquidityWithProof(

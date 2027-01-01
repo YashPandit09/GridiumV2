@@ -5,10 +5,20 @@ const {ethers} = require('hardhat')
 const {deploy} = require('./deploy')
 const {evidenceManifest,compareEvidence} = require('../../backend/security/evidence')
 const root = path.resolve(__dirname,'../..')
-function eligible(record) {
+function intervalKey(record) {
+    return ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(
+        ['string','uint256','string','uint256'],
+        [record.runId ?? 'fixture', record.nodeId ?? 0, record.deviceId ?? 'meter', record.interval ?? 0]))
+}
+function eligible(record, usedIntervals = null) {
     if (record.accepted!==true || record.batteryDelta!==0 || record.losses!==0 || record.priorSale!==0 ||
         !Number.isSafeInteger(record.solar) || !Number.isSafeInteger(record.load) ||
         record.load < 0 || record.solar > 65535 || record.solar <= record.load) throw Error('Ineligible interval')
+    const key = intervalKey(record)
+    if (usedIntervals) {
+        if (usedIntervals.has(key)) throw Error('Interval already allocated')
+        usedIntervals.add(key)
+    }
     return record.solar-record.load
 }
 async function setup() {
@@ -22,9 +32,10 @@ async function setup() {
     await verifier.waitForDeployment()
     const pool = await deploy(verifier.target)
     const {manifest,amm,oracle,trader} = pool
-    const record = {accepted:true,solar:8,load:3,batteryDelta:0,losses:0,priorSale:0}
+    const record = {accepted:true,solar:8,load:3,batteryDelta:0,losses:0,priorSale:0,runId:'fixture',nodeId:0,deviceId:'meter',interval:24}
+    const key = intervalKey(record)
     const expires = (await ethers.provider.getBlock('latest')).timestamp+3600
-    await (await amm.connect(oracle).authorizeSurplus(1,trader.address,eligible(record),expires)).wait()
+    await (await amm.connect(oracle).authorizeSurplus(1,trader.address,eligible(record,new Set()),expires,key)).wait()
     const registry = await ethers.deployContract('EvidenceRegistry')
     await registry.waitForDeployment()
     const copy = JSON.parse(fs.readFileSync(process.env.REDACTED_CASE || path.join(root,'docs/evidence/case.json')))
@@ -37,11 +48,11 @@ async function setup() {
         missing:await compareEvidence(copy,null,reference)}
     if (comparison.original!=='match'||comparison.edited!=='inconsistent'||comparison.missing!=='unavailable')
         throw Error('Evidence check failed')
-    manifest.proof = {build,registry:registry.target,reference,record:1,expires,
+    manifest.proof = {build,registry:registry.target,reference,record:1,intervalKey:key,expires,
         verifierHash:ethers.keccak256(await ethers.provider.getCode(verifier.target))}
     return {...pool,registry,comparison}
 }
-module.exports = {setup,eligible}
+module.exports = {setup,eligible,intervalKey}
 if(require.main===module) setup().then(({manifest,comparison})=>{
     fs.writeFileSync(path.join(root,'ai-engine/deployment.json'),JSON.stringify(manifest,null,2))
     console.log(JSON.stringify({comparison,registry:manifest.proof.registry,reference:manifest.proof.reference}))

@@ -4,7 +4,7 @@
 
 One half-hour fixture uses integer Wh. The circuit constrains solar, load and surplus to 0 through 65,535 and proves solar minus load equals surplus. Its two public signals are surplus Wh and a 64-bit allocation identifier. The AMM accepts positive amounts only. A fixture with 8 Wh generated, 3 Wh consumed, zero battery change, losses and prior sales yields 5 Wh. The trader pairs it with 421 micro-USDC, matching the seeded pool ratio.
 
-The development oracle preauthorizes the synthetic interval as allocation 1 for one trader for an hour. The eligibility check rejects prior sales, battery changes and losses. The AMM enforces owner, amount, expiry and one use of the record. The oracle must assign one unique ID per eligible interval. A matching difference can come from other private numbers. This proves arithmetic consistency only. The fixture has no cryptographic binding to an enrolled meter's accepted reading. Ordinary liquidity deposits, swaps and simulation trades use separate paths.
+The development oracle preauthorizes the synthetic interval as allocation 1 for one trader for an hour with a non-zero `intervalKey` digest (`keccak256(abi.encode(runId, nodeId, deviceId, interval))`). The eligibility check rejects prior sales, battery changes, losses and duplicate interval keys. The AMM enforces owner, amount, expiry, one use of the record, and one allocation ID per `intervalKey` (`intervalAllocations[intervalKey] == 0`), emitting `SurplusAuthorized`. A second `authorizeSurplus` call reusing the same `intervalKey` under a different allocation ID reverts with `Interval already allocated`. The oracle remains trusted to map each physical meter interval to one consistent `intervalKey`. A matching difference can come from other private numbers. This proves arithmetic consistency only. The fixture has no cryptographic binding to an enrolled meter's accepted reading. Ordinary liquidity deposits, swaps and simulation trades use separate paths.
 
 ## Run the demonstration
 
@@ -22,7 +22,18 @@ The registry accepts only the custodian's digest. The browser checks the deploym
 
 ## Disclosure and evidence
 
-The device worker uses private inputs in memory. The transaction exposes the allocation, sender, surplus, paired stable amount, proof and LP shares. The gateway serves the manifest. Server proving is disabled. The Phase 7 signed telemetry path separately receives raw measurements and retains them in restricted PostgreSQL storage under the [recovery procedure](recovery.md). Case copies stay off-chain. The batch digest, custodian address, transaction and timestamp are public on the local chain. The browser test records paths and RPC method names and omits request bodies. Use synthetic data only.
+The device worker uses private inputs in memory. The transaction exposes the allocation, `intervalKey` digest, sender, surplus, paired stable amount, proof and LP shares. The gateway serves the manifest. Server proving is disabled. The Phase 7 signed telemetry path separately receives raw measurements and retains them in restricted PostgreSQL storage under the [recovery procedure](recovery.md). Case copies stay off-chain. The batch digest, custodian address, transaction and timestamp are public on the local chain. Archived redacted exports in `case_access` are verified to reconstruct and match their original SHA-256 digest after PostgreSQL `pg_dump`/`pg_restore` in `backend/tests/cases.test.js` (normalizing `Date` serialization inside `backend/security/evidence.js`).
+
+| Surface | Private inputs (`total_solar`, `total_load`, raw meter readings, private notes) | Public / emitted fields |
+| --- | --- | --- |
+| Browser worker memory | Held transiently during Groth16 proving | Never persisted to storage |
+| Browser network / RPC | Absent (verified in `check-proof.mjs`) | Proof `(a, b, c)`, `[surplus, allocation]`, `stableIn`, wallet address |
+| Browser console | Absent (verified in `check-proof.mjs`) | Status UI text only |
+| Gateway responses & logs | Absent (verified across `/health`, `/chain/proof`, `/chain/local`, stdout/stderr) | Deployment manifest, contract addresses, event metadata |
+| Redacted exports (`case.json`) | Absent (`observed`, `note`, `generation_kw`, `signatureB64` stripped) | Rule names, decisions, digests, access metadata |
+| Local chain events | Absent | `SurplusAuthorized`, `SurplusDeposited`, `Anchored` digest & timestamp |
+
+Use synthetic data only.
 
 - [Build manifest](evidence/phase-11-build.json) records the compiler, proving tools and artifact digests.
 - [Contract receipts](evidence/phase-11-receipt.json) include successful and rejected transactions, the authorization checks and comparison outcomes. The pool reached 5,000,005 Wh and 421,000,421 micro-USDC. The trader received 45 LP shares.
