@@ -127,6 +127,24 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
     event PauseChanged(bool paused);
     event MarketDecision(State state, address account, address actor, string reason, uint256 price, uint256 volumeWh);
     event LiquidityReview(address provider, uint256 previousShares, uint256 currentShares);
+    event CustodyRestored(address indexed actor, uint256 energyIn, uint256 stableIn);
+
+    /// @notice Restore an audited custody shortfall while paused without minting shares or lowering reserves.
+    function restoreCustody(uint256 energyIn, uint256 stableIn)
+        external onlyRole(DEFAULT_ADMIN_ROLE) nonReentrant
+    {
+        require(marketState == State.Paused, "Pool must be paused");
+        uint256 actualEnergy = token.balanceOf(address(this), ENERGY_TOKEN_ID);
+        uint256 actualStable = token.balanceOf(address(this), STABLE_TOKEN_ID);
+        require(actualEnergy < energyReserve || actualStable < stableReserve, "No shortfall");
+        require(energyIn == energyReserve - actualEnergy && stableIn == stableReserve - actualStable, "Exact shortfall required");
+        uint256[] memory ids = new uint256[](2);
+        uint256[] memory amounts = new uint256[](2);
+        ids[0] = ENERGY_TOKEN_ID; amounts[0] = energyIn;
+        ids[1] = STABLE_TOKEN_ID; amounts[1] = stableIn;
+        token.safeBatchTransferFrom(msg.sender, address(this), ids, amounts, "");
+        emit CustodyRestored(msg.sender, energyIn, stableIn);
+    }
 
     function _transition(State next, address account, string memory reason) private {
         require(next != marketState && bytes(reason).length >= 3 && bytes(reason).length <= 200, "Invalid decision");

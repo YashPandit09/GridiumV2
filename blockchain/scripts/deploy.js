@@ -33,11 +33,16 @@ async function deploy(verifier=ethers.ZeroAddress) {
     for (const [method,value] of [["ENERGY_TOKEN_ID",1],["STABLE_TOKEN_ID",0],["zkVerifier",verifier],["token",token.target]]) {
         manifest.checks.push({to:amm.target,data:amm.interface.encodeFunctionData(method),expected:BigInt(value).toString()})
     }
-    const sources = ["contracts/AegisAMM.sol","contracts/EnergyToken.sol","contracts/EnergyProofVerifier.sol",
+    // Exclude generated EnergyProofVerifier.sol so rebuilding the ceremony artifact
+    // does not invalidate revision matching for plain settlement reports.
+    const sources = ["contracts/AegisAMM.sol","contracts/EnergyToken.sol",
         "contracts/EvidenceRegistry.sol","contracts/IEnergyProofVerifier.sol","hardhat.config.js","package-lock.json"]
     const hash = require("node:crypto").createHash("sha256")
     for (const source of sources) hash.update(fs.readFileSync(path.join(__dirname,"..",source),"utf8").replaceAll("\r\n","\n"))
     manifest.revision = hash.digest("hex")
+    manifest.verifierSourceHash = require("node:crypto").createHash("sha256")
+        .update(fs.readFileSync(path.join(__dirname,"..","contracts/EnergyProofVerifier.sol"),"utf8").replaceAll("\r\n","\n"))
+        .digest("hex")
     if (await token.balanceOf(amm.target,1)!==5000000n || await token.balanceOf(amm.target,0)!==421000000n)
         throw Error("Seed custody mismatch")
     for (const check of manifest.checks) {

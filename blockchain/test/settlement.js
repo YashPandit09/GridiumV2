@@ -61,6 +61,45 @@ describe('local settlement',function(){
         for(const fee of [9,501]) await expect(amm.connect(oracle).updateSwapFee(fee)).to.be.reverted
         await expect(amm.connect(trader).updateSwapFee(134)).to.be.reverted
     })
+    it('suspends all trading writes and recovery until custody mismatch is reconciled',async()=>{
+        const {amm,token,admin,trader,oracle,lp,manifest}=pool
+        await token.connect(trader).lockCollateral(100)
+        await amm.connect(trader).commitEnergyDelivery(10)
+        await token.connect(oracle).flagDeliveryFailure(trader.address)
+        // Direct mint is rejected by onERC1155Received; burn creates a real custody shortfall.
+        await expect(token.mint(amm.target,1,1,'0x')).to.be.revertedWith('Unbooked deposit')
+        await token.burn(amm.target,1,1)
+        for(const tx of [
+            ()=>amm.connect(trader).swapStableForEnergy(10000,1),
+            ()=>amm.connect(trader).swapEnergyForStable(1000,1),
+            ()=>amm.connect(lp).addLiquidity(100,100),
+            ()=>amm.connect(lp).removeLiquidity(1),
+            ()=>amm.connect(oracle).updateSwapFee(135),
+            ()=>amm.connect(trader).commitEnergyDelivery(1),
+            ()=>amm.connect(oracle).slashBadActor(trader.address),
+            ()=>amm.connect(oracle).authorizeSurplus(1,trader.address,5,(Math.floor(Date.now()/1000)+3600)),
+            ()=>amm.connect(trader).addLiquidityWithProof(1,5,421,[0,0],[[0,0],[0,0]],[0,0]),
+        ]) await expect(tx()).to.be.revertedWith('Custody mismatch')
+        const rpc=(method,params)=>network.provider.send(method,params)
+        const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grid-mismatch-'))
+        try {
+            await expect(indexChain(manifest,rpc,path.join(dir,'checkpoint.json'))).to.be.rejectedWith('Pool custody mismatch')
+            await amm.control(2,ethers.ZeroAddress,0,'Custody mismatch pause')
+            await expect(amm.control(3,ethers.ZeroAddress,await ethers.provider.getBlockNumber(),'Attempt recover')).to.be.revertedWith('Custody mismatch')
+            await expect(amm.control(0,ethers.ZeroAddress,await ethers.provider.getBlockNumber(),'Attempt resume')).to.be.revertedWith('Custody mismatch')
+            // Reconcile the exact shortfall while paused, then recover and resume trading.
+            await token.mint(admin.address,1,1,'0x')
+            await token.setApprovalForAll(amm.target,true)
+            await expect(amm.connect(trader).restoreCustody(1,0)).to.be.reverted
+            await expect(amm.restoreCustody(2,0)).to.be.revertedWith('Exact shortfall required')
+            await expect(amm.restoreCustody(1,0)).to.emit(amm,'CustodyRestored').withArgs(admin.address,1,0)
+            await amm.control(3,ethers.ZeroAddress,await ethers.provider.getBlockNumber(),'Custody restored')
+            await amm.control(0,ethers.ZeroAddress,await ethers.provider.getBlockNumber(),'Resumed after audit')
+            const ok=await indexChain(manifest,rpc,path.join(dir,'checkpoint.json'))
+            expect(ok.energyWh).to.equal('5000000')
+            await amm.connect(trader).swapStableForEnergy(10000,1)
+        } finally {fs.rmSync(dir,{recursive:true,force:true})}
+    })
     it('settles actual custody and resumes indexing the receipt',async()=>{
         const {amm,token,trader,oracle,admin,manifest} = pool
         const buy = amm.connect(trader).swapStableForEnergy

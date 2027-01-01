@@ -1,18 +1,21 @@
-﻿
-> aegisgrid-blockchain@1.0.0 test
-> hardhat test
 
-Compiled 24 Solidity files successfully (evm target: cancun).
+> aegisgrid-blockchain@1.0.0 test
+> hardhat test --grep local settlement|pool accounting
+
+Compiled 1 Solidity file successfully (evm target: cancun).
 
 
   pool accounting over deterministic sequences
-    √ reconciles each reserve and share total across two providers (512ms)
+    √ reconciles each reserve, share total, formula and collateral across mixed operations (1196ms)
+    √ enforces boundary values for dust, zero-floor fees, reserves, and extreme inputs (63ms)
 
   local settlement
-    √ handles odd collateral, successful delivery, replay and authority boundaries
+    √ holds only the reviewed wallet, escalates on a broad decline and requires fresh review
+    √ handles odd collateral, successful delivery, replay and authority boundaries (54ms)
     √ matches the six Phase 4 integer quotes and bounds fee authority
-    √ settles actual custody and resumes indexing the receipt (41ms)
+    √ suspends all trading writes and recovery until custody mismatch is reconciled (105ms)
+    √ settles actual custody and resumes indexing the receipt (94ms)
 
 
-  4 passing (660ms)
+  7 passing (2s)
 

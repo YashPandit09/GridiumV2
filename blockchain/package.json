@@ -9,7 +9,7 @@
         "test": "hardhat test",
         "deploy:local": "hardhat run scripts/deploy.js --network localhost",
         "node": "hardhat node",
-        "analyze": "solhint contracts/*.sol --max-warnings 0"
+        "analyze": "solhint contracts/AegisAMM.sol contracts/EnergyToken.sol contracts/EvidenceRegistry.sol contracts/IEnergyProofVerifier.sol --max-warnings 0 && solhint --config .solhint-generated.json contracts/EnergyProofVerifier.sol --max-warnings 0"
     },
     "devDependencies": {
         "@nomicfoundation/hardhat-chai-matchers": "2.1.2",
