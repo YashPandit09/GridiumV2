@@ -100,3 +100,11 @@ def test_path_commands_honor_run_and_retry_identity(paused):
     assert paused.post("/chaos/cloud_cover").is_success
     assert paused.post("/chaos/reset", json=identity).json() == result
     assert physics._chaos_cloud
+
+
+def test_recent_ticks_are_bounded_and_run_scoped(paused):
+    ticks = [paused.post("/step").json() for _ in range(12)]
+    params = {"runId": ticks[0]["runId"], "after": 1, "before": 12}
+    assert paused.get("/internal/ticks", params=params).json() == ticks[-8:-1]
+    assert paused.get("/internal/ticks", params={**params, "runId": "other"}).status_code == 409
+    assert paused.get("/internal/ticks", params={**params, "after": 10}).json() == [ticks[10]]

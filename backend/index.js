@@ -212,6 +212,13 @@ if (AUTH_REQUIRED) {
 
 const commands = ['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset']
 io.on('connection', socket => {
+    feed.resume(socket.handshake.auth?.lastTick, (topic, data) => {
+        if (!AUTH_REQUIRED) return socket.emit(topic, data)
+        const session = socket.data.session
+        if (!sessionManager.active(session)) return socket.disconnect(true)
+        const view = socketView(session, topic, data)
+        if (view) socket.emit(topic, view)
+    })
     for (const type of commands) {
         socket.on('chaos:' + type, async (payload, acknowledge) => {
             if (typeof acknowledge !== 'function') return

@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
 import hmac
@@ -142,6 +142,7 @@ class Simulation:
         self.step = 0
         self.last_fee_bps = 134
         self.record = None
+        self.recent_ticks = deque(maxlen=8)
         self.commands = OrderedDict()
         self.listeners = set()
         self.journal = None
@@ -194,6 +195,7 @@ class Simulation:
         self.observed_at = time.monotonic()
         if self.journal:
             self.journal.save(self, tick=True)
+        self.recent_ticks.append((self.step, self.record))
         for listener in self.listeners:
             listener.set()
 
@@ -352,6 +354,17 @@ def completed():
     if record is None:
         raise HTTPException(503, "Waiting for first step")
     return record
+
+
+@app.get("/internal/ticks")
+async def recent_ticks(runId: str, after: int, before: int):
+    """Return immutable, completed frames strictly between two poll observations."""
+    sim = app.state.simulation
+    if runId != sim.run or after < 0 or before <= after or before > sim.step:
+        raise HTTPException(409, "Invalid tick range or run")
+    records = [record for step, record in sim.recent_ticks if after < step < before]
+    return Response("[" + ",".join(records) + "]", media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
 
 
 @app.get("/state")

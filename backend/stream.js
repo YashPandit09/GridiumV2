@@ -9,6 +9,7 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
     const swapIds = new Set()
     let failures = 0
     let pending = false
+    const recent = []
     let latest
     let fault = 'Waiting for engine'
     let storageHealthy = true
@@ -35,6 +36,43 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
         }
     }
 
+    async function publishTick(tick, received) {
+        const decision = accept(tick)
+        if (!decision.accepted) {
+            if (decision.reason !== 'Duplicate or late step') fail(decision.reason)
+            return
+        }
+        if (decision.reset) recent.length = 0
+        fault = ''
+        latest = { ...tick, receivedAt: new Date(received).toISOString() }
+        if (decision.gap) io.emit('stream_gap', {
+            runId: tick.runId, from: tick.step - decision.gap, to: tick.step - 1,
+        })
+        recent.push(latest)
+        if (recent.length > 8) recent.shift()
+        io.emit('simulation_tick', latest)
+        if (store && !recovery) {
+            await persist(() => store.recordTick(latest))
+        }
+        tick.slashEvents.forEach((event, index) => io.emit('grid_event', {
+            id: tick.eventId + ':slash:' + index, runId: tick.runId, type: 'SLASH',
+            timestamp: tick.timestamp, message: `Simulated penalty · ${event.node} · ${event.penalty_usdc} USDC`,
+        }))
+    }
+
+    // The reconnect handshake is synchronous so live broadcasts cannot overtake replay.
+    function resume(position, send) {
+        if (!latest || stale() || !position || position.runId !== latest.runId ||
+            !Number.isSafeInteger(position.step) || position.step < 1 || position.step >= latest.step) return
+        let expected = position.step + 1
+        for (const tick of recent) {
+            if (tick.step < expected || timeFault(tick, now(), 1500, true)) continue
+            if (tick.step > expected) send('stream_gap', {runId: latest.runId, from: expected, to: tick.step-1})
+            send('simulation_tick', tick)
+            expected = tick.step + 1
+        }
+    }
+
     async function poll() {
         if (pending) return
         pending = true
@@ -46,24 +84,25 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
             const timing = timeFault(tick, received)
             if (timing) return fail(timing)
             if (recovery && !await persist(() => recovery.sync(tick.runId))) return fail('Storage recovery pending')
-            const decision = accept(tick)
-            if (!decision.accepted) {
-                if (decision.reason !== 'Duplicate or late step') fail(decision.reason)
-                return
+            if (latest?.runId === tick.runId && tick.step > latest.step + 1) {
+                // A slow poll can span several 500 ms steps. Never synthesize missing data.
+                let frames
+                try {
+                    const params = {runId: tick.runId, after: latest.step, before: tick.step}
+                    frames = (await engine.get('/internal/ticks', {params, timeout: 400})).data
+                } catch { /* The cursor reports any unresolved gap below. */ }
+                if (Array.isArray(frames)) {
+                    for (const frame of frames.slice(-8)) {
+                        if (validate(frame) && frame.source === 'engine' && frame.runId === tick.runId &&
+                            frame.step > latest.step && frame.step < tick.step && !timeFault(frame, now())) {
+                            await publishTick(frame, now())
+                        }
+                    }
+                }
             }
-            fault = ''
-            latest = { ...tick, receivedAt: new Date(received).toISOString() }
-            if (decision.gap) io.emit('stream_gap', {
-                runId: tick.runId, from: tick.step - decision.gap, to: tick.step - 1,
-            })
-            io.emit('simulation_tick', latest)
-            if (store && !recovery) {
-                await persist(() => store.recordTick(latest))
-            }
-            tick.slashEvents.forEach((event, index) => io.emit('grid_event', {
-                id: tick.eventId + ':slash:' + index, runId: tick.runId, type: 'SLASH',
-                timestamp: tick.timestamp, message: `Simulated penalty · ${event.node} · ${event.penalty_usdc} USDC`,
-            }))
+            const expired = timeFault(tick, now())
+            if (expired) return fail(expired)
+            await publishTick(tick, received)
         } catch {
             fail('Engine unreachable')
         } finally {
@@ -122,7 +161,7 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
         })
     }
 
-    return { poll, command, stale, recordSwapEvent, isStorageHealthy: () => !store || storageHealthy }
+    return { poll, resume, command, stale, recordSwapEvent, isStorageHealthy: () => !store || storageHealthy }
 }
 
 module.exports = { stream }

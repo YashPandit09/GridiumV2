@@ -278,6 +278,18 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         const [first, second] = await Promise.all([nextFrame(sock0), nextFrame(sock1)])
         assert.deepEqual(first.nodes.map(n => n.nodeId), [0])
         assert.deepEqual(second.nodes.map(n => n.nodeId), [1])
+        // Reconnect after the next publication. Replay must respect the new socket's role.
+        sock0.disconnect()
+        const following = await nextFrame(sock1)
+        sock0.auth = { token: s0.token, lastTick: { runId: first.runId, step: first.step } }
+        const replay = nextFrame(sock0)
+        sock0.connect()
+        const resumed = await replay
+        assert.equal(resumed.step, first.step+1)
+        assert.equal(resumed.runId, first.runId)
+        assert.ok(resumed.step<=following.step)
+        assert.deepEqual(resumed.nodes.map(n=>n.nodeId),[0])
+        assert.equal(resumed.energyWh,undefined)
         const run = first.runId
         const terms = { side: 'energy_to_stable', amountIn: 100, minAmountOut: 0 }
         const control=(action,version)=>request(ops,'/market/'+action,{runId:run,version,reason:'Continuity drill'})

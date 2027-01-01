@@ -224,3 +224,35 @@ test('recordSwapEvent deduplicates simulated swap events per run and command', (
     assert.equal(events[0].type, 'SWAP')
     assert.match(events[0].message, /10\.00 USDC → 114\.490 kWh \(fee 134 bps\)/)
 })
+
+test('a skipped poll recovers real frames exactly once and resume respects the last accepted step', async () => {
+    const lab=setup()
+    await lab.poll(sample(19))
+    lab.engine.get=async (path,{params})=>{
+        if(path==='/tick') return {data:sample(22)}
+        assert.deepEqual(params,{runId:'lab',after:19,before:22})
+        return {data:[sample(20),sample(20),sample(21,'foreign'),sample(21),sample(23)]}
+    }
+    await lab.api.poll()
+    await lab.api.poll()
+    assert.deepEqual(lab.events('simulation_tick').map(t=>t.step),[19,20,21,22])
+    assert.deepEqual(lab.events('stream_gap'),[])
+    const resumed=[]
+    const send=(topic,t)=>resumed.push([topic,t.step])
+    for(const position of [{runId:'foreign',step:19},{runId:'lab',step:22},{runId:'lab',step:'19'}])
+        lab.api.resume(position,send)
+    assert.deepEqual(resumed,[])
+    lab.api.resume({runId:'lab',step:20},send)
+    assert.deepEqual(resumed,[['simulation_tick',21],['simulation_tick',22]])
+    lab.advance(1500)
+    lab.api.resume({runId:'lab',step:20},send)
+    assert.equal(resumed.length,2)
+})
+
+test('a recent cached tick cannot revive a disconnected feed', async () => {
+    const lab=setup()
+    await lab.poll(sample(3))
+    lab.engine.get=async()=>{throw Error('offline')}
+    await lab.api.poll()
+    lab.api.resume({runId:'lab',step:2},()=>assert.fail('published during outage'))
+})

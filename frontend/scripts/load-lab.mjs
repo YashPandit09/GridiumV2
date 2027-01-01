@@ -74,40 +74,57 @@ try{
         log({tier,sample})
         if(sample.available<512*1024**2) stopped=true
     })
-    async function open(count){
+    async function open(count, resume=false){
         const auth=await fetch(base+'/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},
             body:JSON.stringify({username:user.username,password:user.password})})
         if(!auth.ok)throw Error('Login '+auth.status)
         const {token}=await auth.json()
-        await page.evaluate(({count,token})=>{
+        await page.evaluate(async ({count,token,resume})=>{
             window.clients?.forEach(s=>s.disconnect())
-            window.rows=[]
+            if(!resume) {
+                window.rows=[]
+                window.positions=[]
+            } else {
+                // Force at least one tick to pass with the socket disconnected.
+                await new Promise(resolve=>setTimeout(resolve,650))
+            }
+            const start=window.rows.length
             document.querySelector('main').replaceChildren()
             window.clients=Array.from({length:count},(_,id)=>{
                 const el=document.createElement('p')
                 document.querySelector('main').append(el)
-                const s=window.io({auth:{token},transports:['websocket'],forceNew:true})
+                const s=window.io({auth:{token,lastTick:window.positions[id]},transports:['websocket'],forceNew:true})
                 s.on('connect_error',err=>console.error(err.message))
                 for(const event of ['connect','disconnect','connect_error'])s.on(event,()=>window.rows.push([id,event,Date.now()]))
                 s.on('simulation_tick',t=>{
                     const now=Date.now(), row=[id,t.step,now,now-t.timestamp,null,s.io.engine.writeBuffer.length]
+                    window.positions[id]={runId:t.runId,step:t.step}
                     window.rows.push(row)
                     el.textContent='Viewer '+id+' · '+t.step+' · '+t.price
                     requestAnimationFrame(()=>{row[4]=Date.now()-now})
                 })
                 return s
             })
-        },{count,token})
-        await page.waitForFunction(n=>new Set(window.rows.filter(r=>typeof r[1]==='number').map(r=>r[0])).size===n,count,{timeout:8500}).catch(async e=>{
+            window.startRow=start
+        },{count,token,resume})
+        await page.waitForFunction(n=>new Set(window.rows.slice(window.startRow).filter(r=>typeof r[1]==='number').map(r=>r[0])).size===n,count,{timeout:8500}).catch(async e=>{
             console.error(await page.evaluate(()=>window.rows.slice(0,3)))
             throw e
         })
     }
+    const positions=new Map()
     let replayStep=0
     const tape=[]
     async function flush(){
         const rows=await page.evaluate(()=>window.rows.splice(0))
         const {rows:[q]}=await store.pool.query('SELECT count(*) AS n FROM trade_intents WHERE receipt IS NULL')
+        for(const [viewer,step] of rows){
+            if(typeof step!=='number')continue
+            const prior=positions.get(viewer)
+            if(prior!==undefined && step!==prior+1)
+                throw Error('Viewer '+viewer+' received step '+step+' after '+prior+' in '+tier)
+            positions.set(viewer,step)
+        }
         const reply=once(server,'message',{signal:AbortSignal.timeout(5000)})
         server.send('sampleQueues')
         const [queues]=await reply
@@ -148,6 +165,7 @@ try{
     for(const [label,count,seconds] of [['warmup',1,10],['one',1,120],['five',5,300],['fifteen',15,300],['endurance',1,1800]]){
         if(recheck && label!=='warmup' && label!=='endurance')continue
         tier=label
+        positions.clear()
         await open(count)
         const start=Date.now(), duration=smoke?3000:seconds*1000
         let renew=start+(smoke?1400:840000)
@@ -158,7 +176,7 @@ try{
             await delay(Math.min(smoke?500:5000,Math.max(1,start+duration-Date.now())))
             await flush()
             if(label==='endurance' && Date.now()>=renew){
-                await open(count)
+                await open(count,true)
                 renew=Date.now()+(smoke?100000:840000)
             }
         }

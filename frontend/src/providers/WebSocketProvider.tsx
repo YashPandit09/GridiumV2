@@ -99,7 +99,13 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
             return () => clearInterval(timer)
         }
 
-        const socket = io(SOCKET_URL, { transports: ['websocket'], reconnectionDelay: 1000 })
+        const socket = io(SOCKET_URL, {
+            transports: ['websocket'], reconnectionDelay: 350,
+            auth: done => {
+                const tick = getState().tick
+                done(tick?.source === 'engine' ? {lastTick: {runId: tick.runId, step: tick.step}} : {})
+            },
+        })
         socketRef.current = socket
         socket.on('connect', () => setState({ connected: true, fresh: false, fault: 'Waiting for next step' }))
         const disconnected = () => setState({ connected: false, fresh: false, fault: 'Gateway offline',
