@@ -37,7 +37,11 @@ function risk(snapshot) {
     for(let i=step;i>Math.max(0,step-48);i--){
         const price=closes.get(i)
         const ext=extByStep.get(i)||{cash:0,energy:0}
-        if(price) snapshots.unshift({equity:cash/1e6+energy*price/1000,flow:ext.cash/1e6+ext.energy*price/1000})
+        if(price) snapshots.unshift({equity:cash/1e6+energy*price/1000,price,flow:0})
+        // Walking backwards, assign gap movements to the next observable close.
+        // No price is inferred for the gap or for an unmarked trailing interval.
+        const next=snapshots[0]
+        if(next) next.flow+=ext.cash/1e6+ext.energy*next.price/1000
         if(price && closes.has(i-1)) returns.push(Math.log(price/closes.get(i-1)))
         // Unwind external flows and fills to reconstruct prior-step balances.
         cash-=ext.cash

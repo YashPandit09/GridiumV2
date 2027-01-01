@@ -64,3 +64,17 @@ test('external deposits do not distort drawdown',()=>{
     assert.ok(Math.abs(withoutDeposit.drawdown-withDeposit.drawdown)<1e-12)
     assert.ok(withoutDeposit.drawdown>0)
 })
+
+test('drawdown accounts for cash and energy movements between observed closes',()=>{
+    const trades=[10,9].map((price,i)=>({...fills[0],step:1+3*i,deliveryId:'gap'+i,amountIn:price*1e6,amountOut:1000}))
+    // Before the second buy: 1 kWh and 10 USDC. A one-unit mark loss on 20 is 5%.
+    for(const [kind,amount,cash,energy] of [
+        ['deposit',100e6,101e6,2000],['withdrawal',1e6,0,2000],
+        ['transferIn',500,1e6,2500],['transferOut',500,1e6,1500],
+    ]){
+        const metrics=risk({...base,step:4,fills:trades,accounts:[{energyWh:energy,stableMinor:cash}],
+            postings:[{runId,step:2,kind,amount}]})
+        assert.equal(metrics.returns,0)
+        assert.ok(Math.abs(metrics.drawdown-0.05)<1e-12,kind+' drawdown '+metrics.drawdown)
+    }
+})
