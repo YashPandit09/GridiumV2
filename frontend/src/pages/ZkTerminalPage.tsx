@@ -100,7 +100,7 @@ export default function ZkTerminalPage() {
         } catch {setResult(submitted?'Receipt unconfirmed. Check the original transaction.':'Proof unavailable or rejected.')}
         finally {worker?.terminate();rpc.destroy();setBusy(false)}
     }
-    return <main className="space-y-6 p-6 text-slate-100">
+    return <div className="space-y-6 p-6 text-slate-100">
         <h1 className="text-3xl font-bold">Surplus proof · local lab</h1>
         <form onSubmit={submit} className="space-y-4 rounded-xl bg-slate-900 p-5">
             <p>Allocation 1 · one simulated interval · 5 Wh and 421 micro-USDC from the Hardhat trader</p>
@@ -111,5 +111,5 @@ export default function ZkTerminalPage() {
             <p className="break-all" role="status">{result}</p>
         </form>
         <EvidenceCheck/>
-    </main>
+    </div>
 }

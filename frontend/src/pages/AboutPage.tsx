@@ -25,19 +25,6 @@ function Section({ title, icon, children, border = true }: { title: string; icon
   )
 }
 
-function MarketCard({ type, title, children }: { type: 'blue' | 'purple', title: string, children: ReactNode }) {
-  const styles = type === 'blue'
-    ? "border-[#2A2E39] bg-[#0F1115] text-[#4DA3FF]"
-    : "border-purple-900/50 bg-purple-950/20 text-purple-400";
-
-  return (
-    <div className={`p-5 rounded-xl border ${styles.split(' ')[0]} ${styles.split(' ')[1]}`}>
-      <p className={`text-xs font-mono uppercase tracking-widest ${styles.split(' ')[2]} mb-3`}>{title}</p>
-      {children}
-    </div>
-  )
-}
-
 export default function AboutPage() {
   const navigate = useNavigate()
 
@@ -111,7 +98,7 @@ export default function AboutPage() {
             </p>
             <p className="text-base md:text-lg text-slate-300 leading-relaxed">
               Instead of relying on the giant power plant, these houses are wired together. When House A
-              has excess sun, it automatically sends power to House B running its air conditioning.
+              has excess sun, the simulation can send power to House B running its air conditioning.
             </p>
             <p className="text-base md:text-lg text-slate-300 leading-relaxed">
               But how do they agree on a price? And how do we stop the grid from crashing when
@@ -119,32 +106,19 @@ export default function AboutPage() {
             </p>
           </Section>
 
-          <Section title="The Market: The Magic Vending Machine" icon="🏪">
+          <Section title="The Market: The Vending Machine" icon="🏪">
             <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-              To let houses trade power instantly without a middleman, we built an{' '}
-              <span className="text-blue-400 font-semibold">Automated Market Maker (AMM)</span> on
-              the blockchain — a giant, magical vending machine at the center of the neighborhood.
+              To let houses trade without waiting for a counterparty, the lab runs an <span className="text-blue-400 font-semibold">Automated Market Maker (AMM)</span> with simulated balances.
             </p>
-            <div className="space-y-3">
-              <div className="flex items-start gap-3 p-4 bg-[#0F1115] border border-[#2A2E39] rounded-xl">
-                <span className="text-blue-400 font-bold text-lg mt-0.5">→</span>
-                <p className="text-base md:text-lg text-slate-300 leading-relaxed">Extra power? Your house dumps it in and gets paid instantly in USDC.</p>
-              </div>
-              <div className="flex items-start gap-3 p-4 bg-[#0F1115] border border-[#2A2E39] rounded-xl">
-                <span className="text-blue-400 font-bold text-lg mt-0.5">→</span>
-                <p className="text-base md:text-lg text-slate-300 leading-relaxed">Need power? Your house buys it automatically. No waiting for a buyer or seller.</p>
-              </div>
-            </div>
             <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-              The blockchain acts as a flawless, robotic accountant settling trades in milliseconds,
-              permanently and transparently.
+              Spare energy can be sold into the pool and shortfalls bought from it. A separate local blockchain drill checks that token balances agree with one settlement.
             </p>
           </Section>
 
           <section>
             <h2 className="text-2xl font-bold text-slate-100 flex items-center gap-3 mb-4 pb-2 border-b border-slate-800">
               <span>🧠</span>
-              The Brain: The AI Traffic Cop
+              The Brain: The Fee Controller
             </h2>
             <div className="space-y-4">
               <p className="text-base md:text-lg text-slate-300 leading-relaxed">
@@ -152,74 +126,43 @@ export default function AboutPage() {
                 when the sun goes down, the machine empties out and the neighborhood suffers a blackout.
               </p>
               <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                This is where our{' '}
-                <span className="text-purple-400 font-semibold">Artificial Intelligence</span> comes in —
-                a super-smart traffic cop watching weather, battery levels, and the grid's real-time balance.
+                A fee controller watches load, generation, the pool and battery charge, and picks a fee
+                between 0.1% and 5%. You can compare a
+                <span className="text-purple-400 font-semibold"> learned model</span> with a fixed fee and a simple rule.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 bg-[#0F1115] border border-[#2A2E39] rounded-xl">
                   <p className="text-xs text-purple-400 uppercase tracking-widest font-mono mb-2">Cloud Cover</p>
-                  <p className="text-base md:text-lg text-slate-300 leading-relaxed">AI raises fees → forces battery usage over live trading</p>
+                  <p className="text-base md:text-lg text-slate-300 leading-relaxed">The rule raises the fee when there is a shortfall, up to 3%</p>
                 </div>
                 <div className="p-4 bg-[#0F1115] border border-[#2A2E39] rounded-xl">
                   <p className="text-xs text-emerald-400 uppercase tracking-widest font-mono mb-2">Sunny Day</p>
-                  <p className="text-base md:text-lg text-slate-300 leading-relaxed">AI drops fees to zero → actively encourages energy storage</p>
+                  <p className="text-base md:text-lg text-slate-300 leading-relaxed">The rule lowers the fee when there is a surplus, never below 0.1%</p>
                 </div>
               </div>
               <p className="text-base md:text-lg text-purple-400 font-semibold leading-relaxed">
-                The AI literally uses economics to control physical physics.
+                The fee changes how households choose to trade. It cannot create energy.
               </p>
             </div>
           </section>
 
-          <section>
-            <h2 className="text-2xl font-bold text-slate-100 flex items-center gap-3 mb-4 pb-2 border-b border-slate-800">
-              <span>🛡️</span>
-              The Shield: The Secret Handshake
-            </h2>
-            <div className="space-y-4">
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                There is one massive problem left:{' '}
-                <span className="text-amber-400 font-semibold">Privacy</span>. If trading is on a
-                public blockchain, anyone can see exactly how much power your house is using. A burglar
-                could see your usage dropped to zero and know you left for vacation.
-              </p>
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                To fix this, we use military-grade cryptography called{' '}
-                <span className="text-emerald-400 font-semibold">Zero-Knowledge Proofs (zk-SNARKs)</span>.
-              </p>
-              <div className="p-5 bg-[#0F1115] border border-[#2A2E39] rounded-xl">
-                <p className="text-base md:text-lg italic text-amber-300/80 leading-relaxed">
-                  "Proving to a bouncer that you are over 21 — without ever showing your ID card,
-                  your name, or your face."
-                </p>
-              </div>
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                Your house proves{' '}
-                <span className="text-emerald-400">"I have 5kW of real solar power to sell"</span>{' '}
-                without revealing its location, ID, or raw physical data.
-              </p>
-            </div>
-          </section>
+          <Section title="The Shield: A Narrow Proof" icon="🛡️">
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              Household energy use is private. The lab includes one zero-knowledge proof (zk-SNARK) that shows a surplus equals generation minus use without revealing either input.
+            </p>
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              It proves the subtraction only. It does not prove the meter reading is true, and the dashboard still receives readings through telemetry. Deposits run on a disposable local chain.
+            </p>
+          </Section>
 
-          <section>
-            <h2 className="text-2xl font-bold text-slate-100 flex items-center gap-3 mb-4 pb-2 border-b border-slate-800">
-              <span>⚡</span>
-              The Stress Test: The Chaos Engine
-            </h2>
-            <div className="space-y-4">
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                To prove this isn't just theory, we built a{' '}
-                <span className="text-pink-400 font-semibold">Chaos Engine</span>. During our live demo,
-                we can intentionally trigger massive cloud covers, demand spikes, and even malicious
-                hackers trying to steal money.
-              </p>
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                You can watch the AI panic, adapt, and save the grid from blacking out in real-time —
-                while the cryptography blocks the hackers cold.
-              </p>
-            </div>
-          </section>
+          <Section title="The Stress Test: The Chaos Engine" icon="⚡">
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              The Chaos Engine triggers cloud cover, demand spikes, a questionable meter report and a failed delivery.
+            </p>
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              Rules flag suspect readings and an operator can hold a settlement while the simulated households keep consuming power.
+            </p>
+          </Section>
 
           <section>
             <div className="pt-6 border-t border-slate-800">
@@ -231,31 +174,16 @@ export default function AboutPage() {
               </p>
             </div>
           </section>
-          {/* Go-To-Market & Disruptive Potential */}
-          <Section title="Go-To-Market & Disruptive Potential" icon="📈">
-            <MarketCard type="blue" title="Validated Demand & Market Fit">
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                The current grid infrastructure is failing under the weight of renewable energy
-                integration — a validated demand signal backed by the global surge in rooftop solar
-                adoption and government DER mandates. Gridium directly aligns with this massive market
-                shift by offering an AI-governed, AMM-based microgrid, providing a{' '}
-                <span className="text-[#4DA3FF] font-semibold">robust strategy indicating high adoption potential</span>{' '}
-                for modern residential developers, solar-equipped municipalities, and decentralised
-                autonomous communities.
-              </p>
-            </MarketCard>
-            <MarketCard type="purple" title="Vision & Eventual Dominance">
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed">
-                Gridium is not an incremental improvement — it is a{' '}
-                <span className="text-purple-300 font-semibold">breakthrough approach</span>{' '}
-                with a visionary product positioned for longevity and eventual dominance in the{' '}
-                <span className="text-emerald-400 font-semibold">DePIN (Decentralised Physical Infrastructure Network)</span>{' '}
-                sector. By merging zero-knowledge privacy with reinforcement learning on top of a
-                physical energy substrate, Gridium has the high potential to lead or transform the
-                entire market of peer-to-peer energy trading — setting a new primitive that every
-                future microgrid protocol will be measured against.
-              </p>
-            </MarketCard>
+          <Section title="What this lab does not claim" icon="📏">
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              Every reading and balance is synthetic. No real meters, money or power equipment are connected.
+            </p>
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              In controlled runs the trained DDPG controller left more energy unmet than a fixed 134 bps fee, while a simple rule did better than both. The Comparison page shows the recorded results.
+            </p>
+            <p className="text-base md:text-lg text-slate-300 leading-relaxed">
+              Nothing here has had a professional security audit, and local load timings say nothing about public capacity.
+            </p>
           </Section>
         </div>
 
@@ -320,7 +248,7 @@ export default function AboutPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  <span>Solar Generation Data</span>
+                  <span>Synthetic generation data</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -341,7 +269,7 @@ export default function AboutPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  <span>AMM Price Oracle</span>
+                  <span>Simulated AMM quotes</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
@@ -349,7 +277,7 @@ export default function AboutPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  <span>ZK Proofs Live</span>
+                  <span>Local proof drill</span>
                 </div>
               </div>
             </SidebarCard>

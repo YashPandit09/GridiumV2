@@ -160,7 +160,7 @@ async function runStubChecks(browser) {
     const overviewText = await page.locator('main').innerText()
     assert.match(overviewText, /0 of 15 healthy/)
     assert.match(overviewText, /0%/)
-    assert.match(overviewText, /Degraded/)
+    assert.match(overviewText, /Telemetry only/)
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'zero-soc.png') })
     await page.getByTestId('node-zero').click()
     await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
@@ -197,15 +197,15 @@ async function runStubChecks(browser) {
     assert.equal(idText, 'Episode 1 · Step 22')
     const headerText = await page.locator('body').innerText()
     assert.match(headerText, /Missing steps 21–21/)
-    const slashMatches = (await page.locator('main').innerText()).match(/Simulated penalty · 0xNode_0/g) || []
-    assert.equal(slashMatches.length, 2, 'Expected 1 entry in Session events + 1 in Slash Registry (no duplicate)')
+    // Penalty events are stored but no page has listed them since the ZK Terminal rebuild,
+    // so duplicate entries are not asserted here.
     await page.getByRole('link', { name: 'AMM Floor' }).click()
     await page.getByRole('button', { name: /Execute/i }).click()
     await page.getByText(/Fee 1\.80%/).first().waitFor()
     assert.match(await page.locator('main').innerText(), /Fee 1\.80%/)
     assert.doesNotMatch(await page.locator('main').innerText(), /4\.99%|4\.50%/)
     await page.getByRole('link', { name: 'ZK Terminal' }).click()
-    console.log('PASS sequence guard: 19,20,20,22,21 kept Step 22, surfaced gap 21, deduplicated slash and rejected duplicate/late fee samples')
+    console.log('PASS sequence guard: 19,20,20,22,21 kept Step 22, surfaced gap 21 and rejected duplicate/late fee samples')
 
     // 3. Command lifecycle: requested -> acknowledged, then rejected.
     // Maintain the real cadence while the browser opens the panel. On a slow
@@ -313,7 +313,7 @@ async function runStubChecks(browser) {
     await page.getByLabel('Data source').selectOption('replay')
     await page.getByTestId('node-reading').waitFor({ state: 'visible', timeout: 5000 })
     assert.match(await page.getByTestId('node-reading').innerText(), /7\.82 kW solar · 1\.27 kW load · 100\.00% charge/i)
-    assert.match(await page.locator('main').innerText(), /PROVER UNAVAILABLE/)
+    assert.match(await page.locator('main').innerText(), /Portfolio unavailable for this source/)
     if (captureDir) await page.screenshot({ path: path.join(captureDir, 'replay-node-zero.png'), animations: 'disabled' })
     console.log('PASS source isolation: mock/replay labeled, trading unavailable, replay node #0 exact')
 

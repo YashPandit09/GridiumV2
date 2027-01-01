@@ -16,6 +16,19 @@ The local demo uses a separate funded wallet (`nodeId: 15`). Protected accounts 
 
 Training creates a candidate checkpoint rather than pushing directly to live serving. Follow [model-card.md](docs/model-card.md) to approve or roll back a model bundle. Without an approved manifest, the engine explicitly falls back to a fixed **134 bps** fee. On `/intelligence`, the frozen [432-step evaluation](fixtures/policy-comparison.json) is shown separately from the live step decision; new runs write to `reports/policy-comparison.json`.
 
+## Limitations
+
+- Synthetic readings and simulated balances only. No power equipment, real money or customer data.
+- The trained DDPG controller did worse than a fixed fee in [controlled runs](experiments/results/v1/results.md).
+- The zero-knowledge proof covers one subtraction, not whether a reading is true.
+- No professional security audit, public deployment or license yet.
+
+See the [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
+
+## Run with Docker
+
+Copy `.env.example` to `.env`, fill both values and run `docker compose up --build --wait`. Details and what is not included are in the [release notes](docs/release.md).
+
 ## Setup (clean checkout)
 
 Tested with Python 3.12, Node 22.14.0, npm, and PowerShell 7 (Windows PowerShell 5.1 works too). CPU PyTorch wheels are pinned for Windows x64 and Linux x64 in `requirements-lab.txt`. Ignore the older broad `requirements.txt` unless you need separate workflows.

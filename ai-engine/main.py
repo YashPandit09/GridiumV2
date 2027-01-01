@@ -562,4 +562,7 @@ async def websocket_endpoint(ws: WebSocket):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("AI_PORT", "8001")))
+    host = os.getenv("AI_HOST", "127.0.0.1")
+    if host != "127.0.0.1" and len(ENGINE_SHARED_SECRET) < 32:
+        raise RuntimeError("A non-loopback engine needs a service key")
+    uvicorn.run(app, host=host, port=int(os.getenv("AI_PORT", "8001")))
