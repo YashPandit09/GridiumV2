@@ -132,13 +132,19 @@ async function view(db,c,actor,purpose) {
 function mount(app,store,guard,healthy) {
     const validId = (req,res,next) => uuidPattern.test(req.params.id) ? next() : res.sendStatus(400)
     const route = fn => async(req,res) => {
-        try {
-            const data = await store.withTx(async db => {
-                await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
-                return fn(db,req,req.session.role+':'+req.session.userId)
-            })
-            return data ? res.json(data) : res.sendStatus(409)
-        } catch { return res.sendStatus(503) }
+        // A concurrent meter or market event can invalidate this snapshot.
+        // Retry only transactions PostgreSQL explicitly aborted, never uncertain writes.
+        for (let attempt=0; attempt<3; attempt++) {
+            try {
+                const data = await store.withTx(async db => {
+                    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+                    return fn(db,req,req.session.role+':'+req.session.userId)
+                })
+                return data ? res.json(data) : res.sendStatus(409)
+            } catch (error) {
+                if (!['40001','40P01'].includes(error.code) || attempt===2) return res.sendStatus(503)
+            }
+        }
     }
     app.get('/security',guard('case:list'),route(async(db,req,actor)=>{
         const {rows} = await db.query('SELECT * FROM incidents ORDER BY last_seen DESC')

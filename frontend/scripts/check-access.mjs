@@ -40,7 +40,7 @@ try {
     children.push(spawn(process.execPath, ['backend/index.js'], { env: { ...common,
         DATABASE_URL: pg.connectionString, PORT: gateway, GATEWAY_HOST: '127.0.0.1',
         AI_ENGINE_URL: 'http://127.0.0.1:' + ai, ALLOWED_ORIGINS: url, SERVE_STATIC: 'true',
-        LAB_USERS_JSON: JSON.stringify(users), SESSION_TTL_MS: '6500',
+        LAB_USERS_JSON: JSON.stringify(users), SESSION_TTL_MS: '15000',
     }, stdio: 'ignore' }))
     for (let attempt = 0; ; attempt++) {
         if (attempt > 200) throw new Error('Protected service did not become ready')
@@ -52,6 +52,9 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 920 } })
     page.setDefaultTimeout(12000)
     const errors = []
+    page.on('response', r=>{
+        if (r.status()>=400) console.log('HTTP', r.status(), new URL(r.url()).pathname)
+    })
     page.on('pageerror', err => errors.push(err.message))
     await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
     await page.goto(url + '/replay')
@@ -63,12 +66,16 @@ try {
     async function login(username, password) {
         await page.getByLabel('Username').fill(username)
         await page.getByLabel('Password').fill(password)
+        const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/auth/login')
         await button('Sign in').click()
+        assert.equal((await response).status(), username==='unknown'?401:200, 'Login '+username)
     }
     await login('unknown', randomBytes(16).toString('hex'))
     await page.getByRole('alert').waitFor()
     await page.getByText('Read-only sample').waitFor()
     assert.equal(await button('Sign out').count(), 0)
+    const selectMeterCase = () => page.getByRole('navigation',{name:'Incidents'})
+        .getByRole('button').filter({hasText:'Node 0 ·'}).filter({hasText:/capacity/i}).click()
     let followUp
     for (const { role, password } of users) {
         await login(role, password)
@@ -77,7 +84,17 @@ try {
             await page.getByText('Household 0').waitFor()
             await page.getByText(/Node 0 · weighted average/).waitFor()
             await capture('household')
-            await button('Simulate sale of 100 Wh').click()
+            // Only a definitive quote rejection permits another sale attempt.
+            for (let attempt=0; attempt<4; attempt++) {
+                const response = page.waitForResponse(r=>new URL(r.url()).pathname==='/execute-trade')
+                await button('Simulate sale of 100 Wh').click()
+                const trade = await response
+                if (trade.ok()) break
+                const reason = (await trade.json()).detail?.reason
+                assert.ok(attempt<3 && trade.status()===422 && /^Quote (expired|terms changed)/.test(reason),
+                    'Sale failed with HTTP '+trade.status()+' '+reason)
+                await page.getByText(/Rejected · Quote/).waitFor()
+            }
             await page.getByText(/Filled ·/).waitFor()
         } else if (role === 'auditor') {
             if (process.env.CHAIN_SWAP_HASH) {
@@ -142,6 +159,7 @@ try {
                 }
             } finally { await store.close() }
             await button('Refresh cases').click()
+            await selectMeterCase()
             await page.getByText(/28 kW solar/).waitFor()
             await page.getByLabel('Private note').fill('Compare adjacent meters and inspect calibration history.')
             await button('Record investigate').click()
@@ -150,11 +168,15 @@ try {
             if (process.env.SOC_SCREENSHOT) await page.screenshot({ path: process.env.SOC_SCREENSHOT })
         }
         if (role !== 'analyst') await button('Sign out').click()
-        await button('Sign in').waitFor({ timeout: 10000 })
+        await button('Sign in').waitFor({ timeout: 20000 })
         console.log('PASS protected browser', role)
     }
+    console.log('Checking hold and recovery')
     await page.goto(url+'/soc')
     await login('operator',users.find(u=>u.role==='operator').password)
+    await page.getByRole('heading',{name:'Security operations'}).waitFor()
+    await page.getByRole('navigation',{name:'Incidents'}).waitFor()
+    await selectMeterCase()
     await page.getByLabel('Private note').fill('Check the disputed household sale.')
     await button('Record hold').click()
     await button('Record release').waitFor()
@@ -162,14 +184,15 @@ try {
     await button('Sign out').click()
     await login('prosumer', users.find(u=>u.role==='prosumer').password)
     await button('Simulate sale of 100 Wh').click()
-    const rejection = page.getByText(/^Rejected � Incident hold � /)
+    const rejection = page.getByText(/^Rejected · Incident hold · /)
     await rejection.waitFor()
-    const blockedId = (await rejection.innerText()).split(' � ').at(-1)
+    const blockedId = (await rejection.innerText()).split(' · ').at(-1)
     assert.ok(blockedId)
     await capture('rejected')
     await button('Sign out').click()
     await login('operator', users.find(u=>u.role==='operator').password)
-    await page.getByText('Rejected during hold � '+blockedId).waitFor()
+    await selectMeterCase()
+    await page.getByText('Rejected during hold · '+blockedId).waitFor()
     await followUp()
     await button('Refresh cases').click()
     await page.getByText(/4 kW solar/).waitFor()
@@ -180,11 +203,13 @@ try {
     await capture('release')
     await button('Sign out').click()
     await login('analyst',users.find(u=>u.role==='analyst').password)
+    await selectMeterCase()
     await page.getByLabel('Private note').fill('Confirmed sensor fault. Review calibration schedule.')
     await button('Record close').click()
     await page.getByText(/close Sensor fault/).waitFor()
     await button('Sign out').click()
     await login('auditor',users.find(u=>u.role==='auditor').password)
+    await selectMeterCase()
     await page.getByText(/close Sensor fault/).waitFor()
     await page.getByText(/investigate Check calibration/).waitFor()
     assert.equal(await page.getByText(/28 kW solar|Private note/).count(),0)

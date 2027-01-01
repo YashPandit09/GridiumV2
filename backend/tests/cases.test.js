@@ -165,3 +165,27 @@ test('new alerts during containment block release and alerts during recovery blo
     assert.ok(await act('release','Calibration verified'))
     assert.ok(await act('close','Sensor fault'))
 })
+
+test('case snapshot retries aborted transactions only, with a finite limit', async () => {
+    const {mount} = require('../security/cases')
+    for (const [codes,expected,attempts] of [
+        [['40001','40P01'],200,3],
+        [['40001','40001','40001'],503,3],
+        [['08006'],503,1],
+    ]) {
+        let handler, calls=0
+        const app={get(_path,_guard,route){handler=route},post(){}}
+        const store={async withTx(work){
+            const code=codes[calls++]
+            if (code) throw Object.assign(new Error('database conflict'),{code})
+            return work({query:async()=>({rows:[]})})
+        }}
+        mount(app,store,()=>{},()=>true)
+        const status=await handler({session:{role:'analyst',userId:'test'}},{
+            json(data){assert.deepEqual(data.cases,[]); return 200},
+            sendStatus(code){return code},
+        })
+        assert.equal(status,expected)
+        assert.equal(calls,attempts)
+    }
+})

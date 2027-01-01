@@ -39,7 +39,7 @@ export default function IncidentPage({item,role,request,reasons,refresh,recommen
             <button disabled={busy} className={button} onClick={()=>submit('export',{})}>Export redacted case</button>
         </div>
         <p className="font-mono text-xs text-slate-400">Run {item.run_id} / Case {item.id}</p>
-        {item.impact?.blockedOrders.map(id=><p key={id} className="text-amber-300">Rejected during hold � {id}</p>)}
+        {item.impact?.blockedOrders.map(id=><p key={id} className="text-amber-300">Rejected during hold · {id}</p>)}
         {item.readings && <details open><summary>Latest signed readings · UTC</summary>
             {item.readings.length===0 && <p>Freshness unknown</p>}
             {item.readings.map((r,i)=><p key={i} className="text-sm font-mono text-sky-200">{r.observed_at} · {r.freshness} · {r.device_id} · {r.generation_kw} kW solar · {r.load_kw} kW load · {r.soc_pct}% charge</p>)}

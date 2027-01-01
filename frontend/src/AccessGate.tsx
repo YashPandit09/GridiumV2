@@ -36,7 +36,8 @@ async function api<T>(path: string, session?: Session, data?: object): Promise<T
     })
     if (path === '/execute-trade' && response.status === 422) {
         const { detail } = await response.json()
-        if (detail?.status === 'rejected' && detail.commandId === (data as { commandId: string }).commandId) {
+        if ((detail?.status === 'rejected' || detail?.status === 'expired') &&
+            data && 'commandId' in data && typeof data.commandId === 'string' && detail.commandId === data.commandId) {
             throw new RejectedOrder(detail.commandId, detail.reason)
         }
     }
@@ -121,7 +122,7 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
         } catch (error) {
             if (error instanceof RejectedOrder) {
                 setPending(undefined)
-                setNotice('Rejected � ' + error.message + ' � ' + error.commandId)
+                setNotice('Rejected · ' + error.message + ' · ' + error.commandId)
             } else setNotice('Trade unconfirmed. Check the original order before submitting another.')
         }
         finally { setBusy(false) }
