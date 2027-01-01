@@ -28,4 +28,25 @@ It runs unattended and removes its lab when it ends. To walk through the same ca
 | 55–75 s | Fresh reading, release, auditor view | Release needs a new signed reading; the auditor sees no private values |
 | 75–90 s | Comparison page | Enforcement stopped the wrong settlements and also held valid trades; the learned fee did worse than the fixed one |
 
-The video has not been recorded.
+## Recorded walkthrough
+
+[Watch the 72-second captioned walkthrough](evidence/incident.mp4). This silent recording uses eight
+screens captured during one successful protected browser drill. Set `DEMO_FRAMES` to a private
+output directory when running the drill to capture a new sequence. Use synthetic accounts only.
+
+| Seconds | Transcript |
+|---|---|
+| 0–9 | Household 0 tracks demand, generation and battery charge in a 15-home simulation. |
+| 9–18 | The meter reports 28 kW against a 6 kW rating. An analyst opens an investigation. |
+| 18–27 | An operator places a settlement hold on Household 0 while the grid keeps running. |
+| 27–36 | The gateway rejects a new 100 Wh sale. The household sees the reason and order ID. |
+| 36–45 | The meter sends a fresh signed reading of 4 kW. The hold remains in place. |
+| 45–54 | After reconciliation, the operator releases the hold. The rejected sale stays rejected. |
+| 54–63 | The analyst closes the case. The auditor sees the order ID without private notes. |
+| 63–72 | Offline replay cut incorrect settlement from 25 to 0 Wh per disputed case and held 10 valid trades. |
+
+The final screen summarizes a separate [paired experiment](../experiments/results/v2/results.md)
+with 80 disputed synthetic cases. See the [manifest](../experiments/manifest.json) and run
+`python experiments/verify_archive.py` to recompute the summary and repeat the experiment in temporary storage.
+The [local proof and receipt](proof-scope.md) use a separate chain fixture. The rejected simulator sale
+never receives a chain receipt.

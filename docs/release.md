@@ -14,9 +14,9 @@ This profile runs the open local dashboard with PostgreSQL storage. It does not 
 drill or proving; run those from a source checkout. The gateway keeps its rule that a non-loopback address
 needs sign-in and HTTPS, and a forwarder shares its network namespace instead.
 
-**Verification:** Docker is unavailable on this development machine; the GitHub `compose` CI job passed on `9302740` (run `53155872971`). Schema migrations (`001_core`, `002_recovery`, `003_security`) and lockfile SHA-256 digests are recorded in [release-manifest.json](release-manifest.json).
+**Verification:** The [Compose job](https://github.com/YashPandit09/GridiumV2/actions/runs/53163709668) starts a fresh lab, validates a household tick and persists a synthetic fill. Its `compose-images` artifact records image IDs, available registry digests and startup time excluding build. The job restores the database dump and journal on a separate build of `179b15d`, then checks the original receipt and the number of fills after duplicate delivery. Schema migrations (`001_core`, `002_recovery`, `003_security`) and lockfile SHA-256 digests are recorded in [release-manifest.json](release-manifest.json).
 
-**Rollback:** To revert from this release to the previous compatible revision (`9302740`), stop writes, back up PostgreSQL (`pg_dump -Fc`) and the engine journal, verify restoration in isolation per [recovery.md](recovery.md), check out `9302740` (schema-compatible with `001_core`–`003_security`), rebuild the frontend, and confirm `/health`, `/market-state`, and pending intents before reopening writes.
+**Rollback:** To revert from this release to the previous compatible revision (`179b15d`), stop writes, back up PostgreSQL (`pg_dump -Fc`) and the engine journal, verify restoration in isolation per [recovery.md](recovery.md), check out `179b15d` (schema-compatible with `001_core`–`003_security`), rebuild the frontend, and confirm `/health`, `/market-state`, and pending intents before reopening writes.
 
 ## Before presenting a build
 

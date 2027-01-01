@@ -10,7 +10,7 @@ demand is still served, and release needs a new signed reading and reconciliatio
 
 **Measured outcome.** Over 80 disputed fixture cases, monitoring alone settled 25 Wh wrongly per case and
 enforcement settled none. Enforcement also held 10 valid trades, all from a faulty battery sensor.
-([results](../experiments/results/v1/results.md))
+([results](../experiments/results/v2/results.md))
 
 **A negative result.** The trained DDPG fee controller left more energy unmet than a fixed fee in all four
 environments, while a simple rule did better than both.
@@ -21,5 +21,12 @@ meters fail.
 
 **Team.** Created by the Live-Ai team: Shaunak Rane, Yash Pandit and Sanket Deka.
 
-_Individual contributions are not listed yet. Each person should write their own, linked to commits they
-can explain._
+**Commit evidence.** The repository records the following examples under Git author names.
+They establish code changes. Each contributor still needs to confirm any personal claims.
+
+- YashPandit09 implemented [interval uniqueness for proof settlement](https://github.com/YashPandit09/GridiumV2/commit/04e9314)
+  and [ordered ledger postings and recovery](https://github.com/YashPandit09/GridiumV2/commit/53660aa).
+- sanket implemented [incident and settlement work](https://github.com/YashPandit09/GridiumV2/commit/940e59d)
+  and [surveillance and paired experiments](https://github.com/YashPandit09/GridiumV2/commit/9bbb962).
+
+[Watch the incident and read the transcript](demo.md#recorded-walkthrough).

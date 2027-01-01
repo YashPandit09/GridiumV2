@@ -19,11 +19,11 @@ Training creates a candidate checkpoint rather than pushing directly to live ser
 ## Limitations
 
 - Synthetic readings and simulated balances only. No power equipment, real money or customer data.
-- The trained DDPG controller did worse than a fixed fee in [controlled runs](experiments/results/v1/results.md).
+- The trained DDPG controller did worse than a fixed fee in [controlled runs](experiments/results/v2/results.md).
 - The zero-knowledge proof covers one subtraction, not whether a reading is true.
 - No professional security audit, public deployment or license yet.
 
-See the [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
+See the [72-second walkthrough](docs/evidence/incident.mp4), [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
 
 ## Run with Docker
 
@@ -107,7 +107,7 @@ On Windows, `ai-engine\start.bat` runs the first command. Set `AI_ENGINE_URL` fo
 
 The **Risk** tab on the AMM floor shows simulated exposure and surveillance. The protected operator workspace adds controls. See the [Phase 13 market policy and drill results](docs/market-policy.md).
 
-The `/comparison` view shows the [Phase 14 experiment results](experiments/results/v1/results.md), rebuilt with `python experiments/report.py` and `python experiments/plots.py`.
+The `/comparison` view shows the [Phase 14 experiment results](experiments/results/v2/results.md), rebuilt with `python experiments/report.py` and `python experiments/plots.py`.
 
 Open the AMM floor at `/amm` for executed prices, simulated quotes and household fills. The [Phase 12 accounting guide](docs/portfolio.md) includes a worked session, exports and receipt checks.
 

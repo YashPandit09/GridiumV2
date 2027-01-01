@@ -29,13 +29,22 @@ Python engine and startup tests, gateway/PostgreSQL tests, frontend type check, 
 `check-ui.mjs`, `check-access.mjs`, `check-terminal.mjs`, secret hook (with reviewed baseline),
 Bandit, Ruff, and 360-run CPU + CUDA GPU Phase 14 `v2` replay.
 
-## Open (require Docker host or repository owners)
+## Rehearsal update
 
-- Local Docker container image digests (`docker compose images --format json`) are pending on a Docker
-  host; the GitHub `compose` CI job passed on `9302740`.
-- Acceptance A (external independent checkout/walkthrough) and B (recorded 60–90 s video) require human
-  owners. Script and unattended replay alternative are in [demo.md](../demo.md).
-- Worked check (outside reviewer identifies held order, reason and release) needs an external reviewer.
-- License selection and per-author signed contribution statements need the repository owners.
-- Server queue-depth telemetry and a full 42-minute chart-performance endurance repeat remain outside
-  this pass.
+The [72-second walkthrough and transcript](../demo.md#recorded-walkthrough) cover investigation,
+a rejected order, reconciliation and closure. The browser drill checks that the redacted export
+identifies the same order. The chain receipt demonstration runs separately.
+
+The [rollback job](https://github.com/YashPandit09/GridiumV2/actions/runs/53163090800/job/164628745083)
+restored a PostgreSQL dump and the engine journal in a separate Compose project built from
+`179b15d`. It compared the duplicated request to the original receipt and verified a single fill.
+The [release manifest](../release-manifest.json) links the workflows for the later tested code.
+Download the time-limited `compose-images` artifact for measured startup time, image IDs and available
+repository digests. Rebuilding a source revision does not guarantee byte-identical images.
+
+## Owner review
+
+- An independent reviewer should reproduce the case, name the rejected order, explain why it was blocked
+  and identify the evidence used to release the hold.
+- Repository owners still need to choose a license. Contributors should confirm their individual claims
+  against the [commit history](../case-study.md).

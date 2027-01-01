@@ -4,7 +4,21 @@ Date: 2027-01-01. Base revision `940e59d` with uncommitted Phase 13 and 14 work.
 Numbers are in [results.md](../../experiments/results/v1/results.md); the frozen settings are in
 [protocol.md](../../experiments/protocol.md) and file digests in [manifest.json](../../experiments/manifest.json).
 
-## Reproduce
+## Verification update
+
+The [v2 archive](../../experiments/results/v2/results.md) supersedes the controller pilot below.
+Use `python experiments/verify_archive.py` to retrain and replay it without changing the published rows.
+Only controller latency is excluded. The script also compares the reconstructed summary and security results.
+
+The new [local timing run](phase-14-chain-recheck.json) on an i5-12450HX used three proof deposits.
+Median and nearest-rank p95 in milliseconds were 250.5 and 297.8 to prove, 9.1 and 1211.2 to verify,
+and 4.2 and 7.3 to receive confirmation. The first verification includes startup. Median gas was
+327,271 and p95 was 327,283. With only three observations the p95 is the maximum.
+A separate 20-swap sequential batch produced 20 distinct confirmed receipts in 40.31 ms.
+No operation failed. Instant mining and a short local batch make this unsuitable for capacity estimates.
+The timing command below now writes to a fresh file under `reports/`.
+
+## Original pilot commands
 
 Run from the repository root with the project virtual environment. `run.py` refuses to overwrite raw results.
 Git must trust the directory, because the model records the source revision.
