@@ -36,8 +36,15 @@ def run_policy_episode(
     *,
     seed: int,
     inject_chaos: bool = True,
+    scenario: str | None = None,
 ) -> dict:
+    if scenario is None:
+        scenario = "combined" if inject_chaos else "ordinary"
+    if scenario not in ("ordinary", "cloud", "peak", "combined"):
+        raise ValueError("Unknown evaluation environment")
     obs, _ = env.reset(seed=seed)
+    expected_energy = env.market.energy_wh
+    expected_stable = env.market.stable_minor
     steps: list[dict] = []
     totals = {
         "totalReward": 0.0,
@@ -49,9 +56,9 @@ def run_policy_episode(
     }
     step_idx = 0
     while True:
-        if inject_chaos and step_idx == 18:
+        if scenario in ("cloud", "combined") and step_idx == 18:
             env.simulate_cloud_cover()
-        if inject_chaos and step_idx == 31:
+        if scenario in ("peak", "combined") and step_idx == 31:
             env.simulate_peak_demand()
         if policy_name == "fixed_134bps":
             fee = BASELINE_FEE
@@ -70,6 +77,16 @@ def run_policy_episode(
         fee = float(np.clip(fee, FEE_MIN, FEE_MAX))
         next_obs, reward, terminated, truncated, info = env.step(np.array([fee], dtype=np.float32))
         terms = info["rewardTerms"]
+        transfers = []
+        for fill in info["dispatch"]["fills"]:
+            buy = fill["side"] == "stable_to_energy"
+            energy = -fill["amountOut"] if buy else fill["amountIn"]
+            stable = fill["amountIn"] if buy else -fill["amountOut"]
+            expected_energy += energy
+            expected_stable += stable
+            transfers.append([fill["nodeId"], energy, stable, fill["feeAmount"]])
+        if (expected_energy, expected_stable) != (info["energyWh"], info["stableMinor"]):
+            raise ValueError("Pool accounting mismatch")
         totals["totalReward"] += float(reward)
         totals["unmetAfterMarketKwh"] += float(terms["unmetAfterMarketKwh"])
         totals["spillAfterMarketKwh"] += float(terms["spillAfterMarketKwh"])
@@ -77,6 +94,11 @@ def run_policy_episode(
         totals["fillsExecuted"] += int(terms["fillsExecuted"])
         totals["feeBpsSum"] += int(info["feeBps"])
         steps.append({
+            "generationKW": info["truth"]["generation_kwh"] * 2,
+            "loadKW": info["truth"]["requested_load_kwh"] * 2,
+            "energyWh": info["energyWh"], "stableMinor": info["stableMinor"],
+            "actualK": str(env.market.k), "expectedK": str(expected_energy * expected_stable),
+            "transfers": transfers,
             "scenarioSha256": "sha256:" + hashlib.sha256(json.dumps(info["truth"], sort_keys=True).encode()).hexdigest(),
             "latencyMs": decision["latencyMs"] if policy_name == "ddpg" else None,
             "terms": terms,

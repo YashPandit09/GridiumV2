@@ -43,8 +43,10 @@ async function applyReceipt(store, client, item, runId) {
     if (command) {
         await store.recordEvent({
             eventId: runId + ':command:' + command.commandId, runId, step: command.effectiveStep,
-            observedAt: item.observedAt, actor, source: 'operator', correlationId: command.commandId,
-            type: command.event.startsWith('market_') ? 'MARKET_CONTROL' : 'CHAOS', outcome: command.status, payload: { command: command.event, effectiveStep: command.effectiveStep },
+            observedAt: item.observedAt, actor: command.decision?.actor ?? actor,
+            source: command.decision?.actor==='engine'?'engine':'operator', correlationId: command.commandId,
+            type: command.event.startsWith('market_') ? 'MARKET_CONTROL' : 'CHAOS', outcome: command.status,
+            payload: { command: command.event, effectiveStep: command.effectiveStep, decision: command.decision },
         }, client)
     }
 }

@@ -1,0 +1,2883 @@
+{
+  "compiler": "0.8.26+commit.8a97fa7a.Emscripten.clang",
+  "manifest": {
+    "version": 1,
+    "chainId": 31337,
+    "block": 152,
+    "blockHash": "0x83e03cfe81ed073e4913f08cb20b811607c64afd4b246964d76bc22213c4a32b",
+    "contracts": {
+      "EnergyToken": "0xCD8a1C3ba11CF5ECfa6267617243239504a98d90",
+      "AegisAMM": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1"
+    },
+    "wallets": {
+      "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "oracle": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "lp": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "trader": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+    },
+    "abi": {
+      "EnergyToken": [
+        {
+          "inputs": [
+            {
+              "internalType": "string",
+              "name": "uri_",
+              "type": "string"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "constructor"
+        },
+        {
+          "inputs": [],
+          "name": "AccessControlBadConfirmation",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "neededRole",
+              "type": "bytes32"
+            }
+          ],
+          "name": "AccessControlUnauthorizedAccount",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "sender",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "balance",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "needed",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "tokenId",
+              "type": "uint256"
+            }
+          ],
+          "name": "ERC1155InsufficientBalance",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "approver",
+              "type": "address"
+            }
+          ],
+          "name": "ERC1155InvalidApprover",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "idsLength",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "valuesLength",
+              "type": "uint256"
+            }
+          ],
+          "name": "ERC1155InvalidArrayLength",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            }
+          ],
+          "name": "ERC1155InvalidOperator",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "receiver",
+              "type": "address"
+            }
+          ],
+          "name": "ERC1155InvalidReceiver",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "sender",
+              "type": "address"
+            }
+          ],
+          "name": "ERC1155InvalidSender",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            }
+          ],
+          "name": "ERC1155MissingApprovalForAll",
+          "type": "error"
+        },
+        {
+          "inputs": [],
+          "name": "ReentrancyGuardReentrantCall",
+          "type": "error"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "bool",
+              "name": "approved",
+              "type": "bool"
+            }
+          ],
+          "name": "ApprovalForAll",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            }
+          ],
+          "name": "CollateralLocked",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            }
+          ],
+          "name": "CollateralReleased",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "oracle",
+              "type": "address"
+            }
+          ],
+          "name": "DeliveryFailureFlagged",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "previousAdminRole",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "newAdminRole",
+              "type": "bytes32"
+            }
+          ],
+          "name": "RoleAdminChanged",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "sender",
+              "type": "address"
+            }
+          ],
+          "name": "RoleGranted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "sender",
+              "type": "address"
+            }
+          ],
+          "name": "RoleRevoked",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256[]",
+              "name": "ids",
+              "type": "uint256[]"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256[]",
+              "name": "values",
+              "type": "uint256[]"
+            }
+          ],
+          "name": "TransferBatch",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "id",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "value",
+              "type": "uint256"
+            }
+          ],
+          "name": "TransferSingle",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "value",
+              "type": "string"
+            },
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "id",
+              "type": "uint256"
+            }
+          ],
+          "name": "URI",
+          "type": "event"
+        },
+        {
+          "inputs": [],
+          "name": "DEFAULT_ADMIN_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "MAX_HOUR_SLOTS",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "MINTER_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "ORACLE_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "SETTLEMENT_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "STABLECOIN_ID",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "id",
+              "type": "uint256"
+            }
+          ],
+          "name": "balanceOf",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address[]",
+              "name": "accounts",
+              "type": "address[]"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "ids",
+              "type": "uint256[]"
+            }
+          ],
+          "name": "balanceOfBatch",
+          "outputs": [
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "id",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            }
+          ],
+          "name": "burn",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "name": "collateralLocked",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "name": "deliveryFailed",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            }
+          ],
+          "name": "flagDeliveryFailure",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getRoleAdmin",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "grantRole",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "hasRole",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            }
+          ],
+          "name": "isApprovedForAll",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            }
+          ],
+          "name": "lockCollateral",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "id",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes",
+              "name": "data",
+              "type": "bytes"
+            }
+          ],
+          "name": "mint",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "ids",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "amounts",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "bytes",
+              "name": "data",
+              "type": "bytes"
+            }
+          ],
+          "name": "mintBatch",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "name",
+          "outputs": [
+            {
+              "internalType": "string",
+              "name": "",
+              "type": "string"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "bytes",
+              "name": "",
+              "type": "bytes"
+            }
+          ],
+          "name": "onERC1155BatchReceived",
+          "outputs": [
+            {
+              "internalType": "bytes4",
+              "name": "",
+              "type": "bytes4"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes",
+              "name": "",
+              "type": "bytes"
+            }
+          ],
+          "name": "onERC1155Received",
+          "outputs": [
+            {
+              "internalType": "bytes4",
+              "name": "",
+              "type": "bytes4"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            }
+          ],
+          "name": "releaseCollateral",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "callerConfirmation",
+              "type": "address"
+            }
+          ],
+          "name": "renounceRole",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            }
+          ],
+          "name": "resolveFailure",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "penalty",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "revokeRole",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "ids",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "values",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "bytes",
+              "name": "data",
+              "type": "bytes"
+            }
+          ],
+          "name": "safeBatchTransferFrom",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "id",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "value",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes",
+              "name": "data",
+              "type": "bytes"
+            }
+          ],
+          "name": "safeTransferFrom",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "internalType": "bool",
+              "name": "approved",
+              "type": "bool"
+            }
+          ],
+          "name": "setApprovalForAll",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "ids",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "amounts",
+              "type": "uint256[]"
+            }
+          ],
+          "name": "settleBatch",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes4",
+              "name": "interfaceId",
+              "type": "bytes4"
+            }
+          ],
+          "name": "supportsInterface",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "symbol",
+          "outputs": [
+            {
+              "internalType": "string",
+              "name": "",
+              "type": "string"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "name": "uri",
+          "outputs": [
+            {
+              "internalType": "string",
+              "name": "",
+              "type": "string"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        }
+      ],
+      "AegisAMM": [
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "tokenAddress",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "initialFeeBPS",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "verifierAddress",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "constructor"
+        },
+        {
+          "inputs": [],
+          "name": "AccessControlBadConfirmation",
+          "type": "error"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "neededRole",
+              "type": "bytes32"
+            }
+          ],
+          "name": "AccessControlUnauthorizedAccount",
+          "type": "error"
+        },
+        {
+          "inputs": [],
+          "name": "ReentrancyGuardReentrantCall",
+          "type": "error"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "collateralSeized",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "redistributedToPool",
+              "type": "uint256"
+            }
+          ],
+          "name": "BadActorSlashed",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "amountWh",
+              "type": "uint256"
+            }
+          ],
+          "name": "EnergyCommitted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "provider",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "energyIn",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "stableIn",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "lpSharesMinted",
+              "type": "uint256"
+            }
+          ],
+          "name": "LiquidityAdded",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "provider",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "energyOut",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "stableOut",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "lpSharesBurned",
+              "type": "uint256"
+            }
+          ],
+          "name": "LiquidityRemoved",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "provider",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "previousShares",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "currentShares",
+              "type": "uint256"
+            }
+          ],
+          "name": "LiquidityReview",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": false,
+              "internalType": "enum AegisAMM.State",
+              "name": "state",
+              "type": "uint8"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "actor",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "price",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "volumeWh",
+              "type": "uint256"
+            }
+          ],
+          "name": "MarketDecision",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": false,
+              "internalType": "bool",
+              "name": "paused",
+              "type": "bool"
+            }
+          ],
+          "name": "PauseChanged",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "previousAdminRole",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "newAdminRole",
+              "type": "bytes32"
+            }
+          ],
+          "name": "RoleAdminChanged",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "sender",
+              "type": "address"
+            }
+          ],
+          "name": "RoleGranted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "sender",
+              "type": "address"
+            }
+          ],
+          "name": "RoleRevoked",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "uint64",
+              "name": "record",
+              "type": "uint64"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "amountWh",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "shares",
+              "type": "uint256"
+            }
+          ],
+          "name": "SurplusDeposited",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "trader",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "energyIn",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "stableOut",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "feePaid",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "newPrice",
+              "type": "uint256"
+            }
+          ],
+          "name": "SwapEnergyForStable",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "oldFeeBPS",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "newFeeBPS",
+              "type": "uint256"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            }
+          ],
+          "name": "SwapFeeUpdated",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "trader",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "stableIn",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "energyOut",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "feePaid",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "newPrice",
+              "type": "uint256"
+            }
+          ],
+          "name": "SwapStableForEnergy",
+          "type": "event"
+        },
+        {
+          "inputs": [],
+          "name": "DEFAULT_ADMIN_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "ENERGY_TOKEN_ID",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "FEE_DENOMINATOR",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "MAX_SWAP_FEE_BPS",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "MIN_SWAP_FEE_BPS",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "ORACLE_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "RL_OPERATOR_ROLE",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "SLASH_PCT_BPS",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "STABLE_TOKEN_ID",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "energyIn",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "stableIn",
+              "type": "uint256"
+            }
+          ],
+          "name": "addLiquidity",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "shares",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint64",
+              "name": "record",
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint256",
+              "name": "amountWh",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "stableIn",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256[2]",
+              "name": "a",
+              "type": "uint256[2]"
+            },
+            {
+              "internalType": "uint256[2][2]",
+              "name": "b",
+              "type": "uint256[2][2]"
+            },
+            {
+              "internalType": "uint256[2]",
+              "name": "c",
+              "type": "uint256[2]"
+            }
+          ],
+          "name": "addLiquidityWithProof",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "shares",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint64",
+              "name": "",
+              "type": "uint64"
+            }
+          ],
+          "name": "allocations",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "internalType": "uint64",
+              "name": "expires",
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint16",
+              "name": "amountWh",
+              "type": "uint16"
+            },
+            {
+              "internalType": "bool",
+              "name": "used",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint64",
+              "name": "record",
+              "type": "uint64"
+            },
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "internalType": "uint16",
+              "name": "amountWh",
+              "type": "uint16"
+            },
+            {
+              "internalType": "uint64",
+              "name": "expires",
+              "type": "uint64"
+            }
+          ],
+          "name": "authorizeSurplus",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "amountWh",
+              "type": "uint256"
+            }
+          ],
+          "name": "commitEnergyDelivery",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            }
+          ],
+          "name": "completeDelivery",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "enum AegisAMM.State",
+              "name": "next",
+              "type": "uint8"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "observedBlock",
+              "type": "uint256"
+            },
+            {
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            }
+          ],
+          "name": "control",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "name": "energyCommitments",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "energyReserve",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getRoleAdmin",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "grantRole",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "hasRole",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "k",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "name": "lpShares",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "marketState",
+          "outputs": [
+            {
+              "internalType": "enum AegisAMM.State",
+              "name": "",
+              "type": "uint8"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
+            },
+            {
+              "internalType": "bytes",
+              "name": "",
+              "type": "bytes"
+            }
+          ],
+          "name": "onERC1155BatchReceived",
+          "outputs": [
+            {
+              "internalType": "bytes4",
+              "name": "",
+              "type": "bytes4"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "operator",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes",
+              "name": "",
+              "type": "bytes"
+            }
+          ],
+          "name": "onERC1155Received",
+          "outputs": [
+            {
+              "internalType": "bytes4",
+              "name": "",
+              "type": "bytes4"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "paused",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "poolState",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "_energyReserve",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "_stableReserve",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "_k",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "_swapFeeBPS",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "_spotPrice",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "_totalLPShares",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "energyIn",
+              "type": "uint256"
+            }
+          ],
+          "name": "quoteEnergyForStable",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "stableOut",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "feeAmount",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "stableIn",
+              "type": "uint256"
+            }
+          ],
+          "name": "quoteStableForEnergy",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "energyOut",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "feeAmount",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "referenceBlock",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "referencePrice",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "shares",
+              "type": "uint256"
+            }
+          ],
+          "name": "removeLiquidity",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "energyOut",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "stableOut",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "callerConfirmation",
+              "type": "address"
+            }
+          ],
+          "name": "renounceRole",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "restrictedAccount",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "role",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "revokeRole",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "node",
+              "type": "address"
+            }
+          ],
+          "name": "slashBadActor",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "spotPrice",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "stableReserve",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes4",
+              "name": "id",
+              "type": "bytes4"
+            }
+          ],
+          "name": "supportsInterface",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "energyIn",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "minStableOut",
+              "type": "uint256"
+            }
+          ],
+          "name": "swapEnergyForStable",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "stableOut",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "swapFeeBPS",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "swapFeePercent",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "numerator",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "denominator",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "stableIn",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "minEnergyOut",
+              "type": "uint256"
+            }
+          ],
+          "name": "swapStableForEnergy",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "energyOut",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "token",
+          "outputs": [
+            {
+              "internalType": "contract EnergyToken",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "totalLPShares",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "newFeeBPS",
+              "type": "uint256"
+            }
+          ],
+          "name": "updateSwapFee",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "windowWh",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "zkVerifier",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        }
+      ]
+    },
+    "ids": {
+      "energy": 1,
+      "stable": 0
+    },
+    "verifier": "0x0000000000000000000000000000000000000000",
+    "calls": {
+      "energy": "0xb6d60f27",
+      "stable": "0x9a5c6eb6",
+      "fee": "0x7eadd5e4",
+      "energyBalance": "0x00fdd58e00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f10000000000000000000000000000000000000000000000000000000000000001",
+      "stableBalance": "0x00fdd58e00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f10000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "topics": {
+      "0x6b0169ea60c24f1cc982132c1e1ec2ed7b13d017ad8099ee0cd0cbdc0c527864": "BadActorSlashed",
+      "0xfbe896fd06af9e7676fc012f5baf05d6edfd37554c99b0f2410bed099b262546": "EnergyCommitted",
+      "0x64b83944e79c3ce8d4c297411de637c3e102d064677aac0c163976ebdcd6f50e": "LiquidityAdded",
+      "0x1dc8bb69df2b8e91fbdcbfcf93d951b3f0000f085a95fe3f7946d6161439245d": "LiquidityRemoved",
+      "0x9c18eee0ee8504b6d47d88343fd3274a4a24925be889d391779e5204453e96a1": "LiquidityReview",
+      "0xcd600a7c5ee19eec82d19fd5bb7c6102cb3520efff5ec7f644e373dbeade2858": "MarketDecision",
+      "0x8fb6c181ee25a520cf3dd6565006ef91229fcfe5a989566c2a3b8c115570cec5": "PauseChanged",
+      "0xbd79b86ffe0ab8e8776151514217cd7cacd52c909f66475c3af44e129f0b00ff": "RoleAdminChanged",
+      "0x2f8788117e7eff1d82e926ec794901d17c78024a50270940304540a733656f0d": "RoleGranted",
+      "0xf6391f5c32d9c69d2a47ea670b442974b53935d1edc7fd64eb21e047a839171b": "RoleRevoked",
+      "0x6e2dd0314cf2e38afadfebcc477a8e99789a4da03e9ae314e0a1ae5210273c5b": "SurplusDeposited",
+      "0x7d1aec986ab01c912666699a537560c148c611d526f4839aeb851bfa5fc91730": "SwapEnergyForStable",
+      "0xebec684f5bc1195db981300ece744bc7e58ddd0013fba15583c6ce3c5eb4cdec": "SwapFeeUpdated",
+      "0x8e1f2da399ffff9e5a8e2af73e75bd3ff8abb16d92c53905de586614d0ce1acb": "SwapStableForEnergy"
+    },
+    "checks": [
+      {
+        "to": "0xCD8a1C3ba11CF5ECfa6267617243239504a98d90",
+        "data": "0x91d14854300f9ae985dc711960f7a4d1dd013f9c19ecf40bff149522ab7523b2187a384600000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+        "expected": "1"
+      },
+      {
+        "to": "0xCD8a1C3ba11CF5ECfa6267617243239504a98d90",
+        "data": "0x91d1485468e79a7bf1e0bc45d0a330c573bc367f9cf464fd326078812f301165fbda4ef100000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+        "expected": "1"
+      },
+      {
+        "to": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1",
+        "data": "0x91d1485468e79a7bf1e0bc45d0a330c573bc367f9cf464fd326078812f301165fbda4ef100000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+        "expected": "1"
+      },
+      {
+        "to": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1",
+        "data": "0x91d14854d5360c100cb94bcc1ba5123f9eb8bba87fd23c9820e5d10ab693e1ad34720f7100000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+        "expected": "1"
+      },
+      {
+        "to": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1",
+        "data": "0xee9bf737",
+        "expected": "1"
+      },
+      {
+        "to": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1",
+        "data": "0x716f1cae",
+        "expected": "0"
+      },
+      {
+        "to": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1",
+        "data": "0xd6df096d",
+        "expected": "0"
+      },
+      {
+        "to": "0x82e01223d51Eb87e16A03E24687EDF0F294da6f1",
+        "data": "0xfc0c546a",
+        "expected": "1173423070291106145682701768002222600096131419536"
+      }
+    ],
+    "revision": "a669f40c20bfb9984fc222074c71ed7e2b50f186f85185c3f717788fbd2fc551"
+  },
+  "receipt": {
+    "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+    "blockNumber": "0xaa",
+    "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+    "transactionIndex": "0x0",
+    "type": "0x2",
+    "from": "0x90f79bf6eb2c4f870365e785982e1f101e93b906",
+    "to": "0x82e01223d51eb87e16a03e24687edf0f294da6f1",
+    "cumulativeGasUsed": "0x267f5",
+    "gasUsed": "0x267f5",
+    "contractAddress": null,
+    "logs": [
+      {
+        "address": "0xcd8a1c3ba11cf5ecfa6267617243239504a98d90",
+        "topics": [
+          "0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62",
+          "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+          "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906",
+          "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000989680",
+        "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+        "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+        "blockNumber": "0xaa",
+        "blockTimestamp": "0x6b37a52f",
+        "logIndex": "0x0",
+        "transactionIndex": "0x0",
+        "removed": false
+      },
+      {
+        "address": "0xcd8a1c3ba11cf5ecfa6267617243239504a98d90",
+        "topics": [
+          "0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62",
+          "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+          "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+          "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000001bf3a",
+        "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+        "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+        "blockNumber": "0xaa",
+        "blockTimestamp": "0x6b37a52f",
+        "logIndex": "0x1",
+        "transactionIndex": "0x0",
+        "removed": false
+      },
+      {
+        "address": "0x82e01223d51eb87e16a03e24687edf0f294da6f1",
+        "topics": [
+          "0x8e1f2da399ffff9e5a8e2af73e75bd3ff8abb16d92c53905de586614d0ce1acb",
+          "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680000000000000000000000000000000000000000000000000000000000001bf3a0000000000000000000000000000000000000000000000000000000000020b70000000000000000000000000000000000000000000000004c84c9fe416997b22",
+        "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+        "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+        "blockNumber": "0xaa",
+        "blockTimestamp": "0x6b37a52f",
+        "logIndex": "0x2",
+        "transactionIndex": "0x0",
+        "removed": false
+      }
+    ],
+    "logsBloom": "0x00000000000000000000808000000000002000000000000000000000000000000000000000000004000000000000000000000000000000000000000000002000000000000000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000100000100000000000000000000000000000000000000000000000000000000000000000000000400000000000040000000000000000000000000000800000010000000000000000000000000000000000000010000000000000000000000400000000008000000010000000000000000000000000000000010000000000000000000000000000000080000000000",
+    "status": "0x1",
+    "effectiveGasPrice": "0x3b9aca08"
+  },
+  "swapped": {
+    "deployment": "0x83e03cfe81ed073e4913f08cb20b811607c64afd4b246964d76bc22213c4a32b",
+    "height": "0xaa",
+    "hash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+    "chainId": 31337,
+    "energyWh": "4885510",
+    "stableMinor": "431000000",
+    "feeBps": "134",
+    "roles": {
+      "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "oracle": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "lp": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "trader": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+    },
+    "events": {
+      "31337/0x4a2bb98257967317b57e07fee2848afbd9ed91f9339beb114d252896f5d4b764/0": {
+        "type": "RoleGranted",
+        "transactionHash": "0x4a2bb98257967317b57e07fee2848afbd9ed91f9339beb114d252896f5d4b764",
+        "index": 0,
+        "block": "0x98"
+      },
+      "31337/0xe53010541df8bf54aa75d96acbfe6039089a75c96b2ea8eabe4487115bbb3389/0": {
+        "type": "RoleGranted",
+        "transactionHash": "0xe53010541df8bf54aa75d96acbfe6039089a75c96b2ea8eabe4487115bbb3389",
+        "index": 0,
+        "block": "0x9b"
+      },
+      "31337/0x7ca89e6fba2e7a241ed3df22fe017f5ac6113cfde1b8ffd5e34269a2cc44f482/0": {
+        "type": "RoleGranted",
+        "transactionHash": "0x7ca89e6fba2e7a241ed3df22fe017f5ac6113cfde1b8ffd5e34269a2cc44f482",
+        "index": 0,
+        "block": "0x9c"
+      },
+      "31337/0x837b966be947cb21b2c5798f7843416853aa81a5e2eb0d735088214387bef01d/1": {
+        "type": "LiquidityAdded",
+        "transactionHash": "0x837b966be947cb21b2c5798f7843416853aa81a5e2eb0d735088214387bef01d",
+        "index": 1,
+        "block": "0xa1"
+      },
+      "31337/0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855/0": {
+        "type": "PauseChanged",
+        "transactionHash": "0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855",
+        "index": 0,
+        "block": "0xa2"
+      },
+      "31337/0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855/1": {
+        "type": "MarketDecision",
+        "transactionHash": "0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855",
+        "index": 1,
+        "block": "0xa2"
+      },
+      "31337/0x2364dba2f493a4a73b3531095a56e2e78ea8cc8bc72d04d06e8450a22129d630/0": {
+        "type": "MarketDecision",
+        "transactionHash": "0x2364dba2f493a4a73b3531095a56e2e78ea8cc8bc72d04d06e8450a22129d630",
+        "index": 0,
+        "block": "0xa4"
+      },
+      "31337/0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1/0": {
+        "type": "PauseChanged",
+        "transactionHash": "0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1",
+        "index": 0,
+        "block": "0xa5"
+      },
+      "31337/0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1/1": {
+        "type": "MarketDecision",
+        "transactionHash": "0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1",
+        "index": 1,
+        "block": "0xa5"
+      },
+      "31337/0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736/2": {
+        "type": "SwapStableForEnergy",
+        "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+        "index": 2,
+        "block": "0xaa",
+        "receipt": {
+          "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+          "blockNumber": "0xaa",
+          "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+          "transactionIndex": "0x0",
+          "type": "0x2",
+          "from": "0x90f79bf6eb2c4f870365e785982e1f101e93b906",
+          "to": "0x82e01223d51eb87e16a03e24687edf0f294da6f1",
+          "cumulativeGasUsed": "0x267f5",
+          "gasUsed": "0x267f5",
+          "contractAddress": null,
+          "logs": [
+            {
+              "address": "0xcd8a1c3ba11cf5ecfa6267617243239504a98d90",
+              "topics": [
+                "0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+                "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1"
+              ],
+              "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000989680",
+              "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+              "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+              "blockNumber": "0xaa",
+              "blockTimestamp": "0x6b37a52f",
+              "logIndex": "0x0",
+              "transactionIndex": "0x0",
+              "removed": false
+            },
+            {
+              "address": "0xcd8a1c3ba11cf5ecfa6267617243239504a98d90",
+              "topics": [
+                "0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+                "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906"
+              ],
+              "data": "0x0000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000001bf3a",
+              "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+              "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+              "blockNumber": "0xaa",
+              "blockTimestamp": "0x6b37a52f",
+              "logIndex": "0x1",
+              "transactionIndex": "0x0",
+              "removed": false
+            },
+            {
+              "address": "0x82e01223d51eb87e16a03e24687edf0f294da6f1",
+              "topics": [
+                "0x8e1f2da399ffff9e5a8e2af73e75bd3ff8abb16d92c53905de586614d0ce1acb",
+                "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906"
+              ],
+              "data": "0x0000000000000000000000000000000000000000000000000000000000989680000000000000000000000000000000000000000000000000000000000001bf3a0000000000000000000000000000000000000000000000000000000000020b70000000000000000000000000000000000000000000000004c84c9fe416997b22",
+              "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+              "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+              "blockNumber": "0xaa",
+              "blockTimestamp": "0x6b37a52f",
+              "logIndex": "0x2",
+              "transactionIndex": "0x0",
+              "removed": false
+            }
+          ],
+          "logsBloom": "0x00000000000000000000808000000000002000000000000000000000000000000000000000000004000000000000000000000000000000000000000000002000000000000000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000100000100000000000000000000000000000000000000000000000000000000000000000000000400000000000040000000000000000000000000000800000010000000000000000000000000000000000000010000000000000000000000400000000008000000010000000000000000000000000000000010000000000000000000000000000000080000000000",
+          "status": "0x1",
+          "effectiveGasPrice": "0x3b9aca08"
+        }
+      }
+    },
+    "revision": "a669f40c20bfb9984fc222074c71ed7e2b50f186f85185c3f717788fbd2fc551"
+  },
+  "resolved": {
+    "deployment": "0x83e03cfe81ed073e4913f08cb20b811607c64afd4b246964d76bc22213c4a32b",
+    "height": "0xaf",
+    "hash": "0x2d2761522ef1b2d1c385e91cd2ebecccb096d0313c09f88a372bf580cdc4792f",
+    "chainId": 31337,
+    "energyWh": "4885510",
+    "stableMinor": "431000050",
+    "feeBps": "134",
+    "roles": {
+      "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "oracle": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "lp": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "trader": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+    },
+    "events": {
+      "31337/0x4a2bb98257967317b57e07fee2848afbd9ed91f9339beb114d252896f5d4b764/0": {
+        "type": "RoleGranted",
+        "transactionHash": "0x4a2bb98257967317b57e07fee2848afbd9ed91f9339beb114d252896f5d4b764",
+        "index": 0,
+        "block": "0x98"
+      },
+      "31337/0xe53010541df8bf54aa75d96acbfe6039089a75c96b2ea8eabe4487115bbb3389/0": {
+        "type": "RoleGranted",
+        "transactionHash": "0xe53010541df8bf54aa75d96acbfe6039089a75c96b2ea8eabe4487115bbb3389",
+        "index": 0,
+        "block": "0x9b"
+      },
+      "31337/0x7ca89e6fba2e7a241ed3df22fe017f5ac6113cfde1b8ffd5e34269a2cc44f482/0": {
+        "type": "RoleGranted",
+        "transactionHash": "0x7ca89e6fba2e7a241ed3df22fe017f5ac6113cfde1b8ffd5e34269a2cc44f482",
+        "index": 0,
+        "block": "0x9c"
+      },
+      "31337/0x837b966be947cb21b2c5798f7843416853aa81a5e2eb0d735088214387bef01d/1": {
+        "type": "LiquidityAdded",
+        "transactionHash": "0x837b966be947cb21b2c5798f7843416853aa81a5e2eb0d735088214387bef01d",
+        "index": 1,
+        "block": "0xa1"
+      },
+      "31337/0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855/0": {
+        "type": "PauseChanged",
+        "transactionHash": "0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855",
+        "index": 0,
+        "block": "0xa2"
+      },
+      "31337/0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855/1": {
+        "type": "MarketDecision",
+        "transactionHash": "0xfeb328948a1e8d147104a6e29c81a20aa54f9c755555749f597c04166250f855",
+        "index": 1,
+        "block": "0xa2"
+      },
+      "31337/0x2364dba2f493a4a73b3531095a56e2e78ea8cc8bc72d04d06e8450a22129d630/0": {
+        "type": "MarketDecision",
+        "transactionHash": "0x2364dba2f493a4a73b3531095a56e2e78ea8cc8bc72d04d06e8450a22129d630",
+        "index": 0,
+        "block": "0xa4"
+      },
+      "31337/0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1/0": {
+        "type": "PauseChanged",
+        "transactionHash": "0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1",
+        "index": 0,
+        "block": "0xa5"
+      },
+      "31337/0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1/1": {
+        "type": "MarketDecision",
+        "transactionHash": "0xae9ea9611424b099ebbe365908e292ef10e47769691ca2d7bc0b34aa42e225e1",
+        "index": 1,
+        "block": "0xa5"
+      },
+      "31337/0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736/2": {
+        "type": "SwapStableForEnergy",
+        "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+        "index": 2,
+        "block": "0xaa",
+        "receipt": {
+          "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+          "blockNumber": "0xaa",
+          "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+          "transactionIndex": "0x0",
+          "type": "0x2",
+          "from": "0x90f79bf6eb2c4f870365e785982e1f101e93b906",
+          "to": "0x82e01223d51eb87e16a03e24687edf0f294da6f1",
+          "cumulativeGasUsed": "0x267f5",
+          "gasUsed": "0x267f5",
+          "contractAddress": null,
+          "logs": [
+            {
+              "address": "0xcd8a1c3ba11cf5ecfa6267617243239504a98d90",
+              "topics": [
+                "0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+                "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1"
+              ],
+              "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000989680",
+              "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+              "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+              "blockNumber": "0xaa",
+              "blockTimestamp": "0x6b37a52f",
+              "logIndex": "0x0",
+              "transactionIndex": "0x0",
+              "removed": false
+            },
+            {
+              "address": "0xcd8a1c3ba11cf5ecfa6267617243239504a98d90",
+              "topics": [
+                "0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+                "0x00000000000000000000000082e01223d51eb87e16a03e24687edf0f294da6f1",
+                "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906"
+              ],
+              "data": "0x0000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000001bf3a",
+              "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+              "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+              "blockNumber": "0xaa",
+              "blockTimestamp": "0x6b37a52f",
+              "logIndex": "0x1",
+              "transactionIndex": "0x0",
+              "removed": false
+            },
+            {
+              "address": "0x82e01223d51eb87e16a03e24687edf0f294da6f1",
+              "topics": [
+                "0x8e1f2da399ffff9e5a8e2af73e75bd3ff8abb16d92c53905de586614d0ce1acb",
+                "0x00000000000000000000000090f79bf6eb2c4f870365e785982e1f101e93b906"
+              ],
+              "data": "0x0000000000000000000000000000000000000000000000000000000000989680000000000000000000000000000000000000000000000000000000000001bf3a0000000000000000000000000000000000000000000000000000000000020b70000000000000000000000000000000000000000000000004c84c9fe416997b22",
+              "transactionHash": "0x4f36f518cb43ccd75a6daccc92de504d8b36edf346e4e473a609442b3f130736",
+              "blockHash": "0x917b58539631579c485ddc1c98ff9a9f70f92f28f94c00aeb5e73844c251ec8a",
+              "blockNumber": "0xaa",
+              "blockTimestamp": "0x6b37a52f",
+              "logIndex": "0x2",
+              "transactionIndex": "0x0",
+              "removed": false
+            }
+          ],
+          "logsBloom": "0x00000000000000000000808000000000002000000000000000000000000000000000000000000004000000000000000000000000000000000000000000002000000000000000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000100000100000000000000000000000000000000000000000000000000000000000000000000000400000000000040000000000000000000000000000800000010000000000000000000000000000000000000010000000000000000000000400000000008000000010000000000000000000000000000000010000000000000000000000000000000080000000000",
+          "status": "0x1",
+          "effectiveGasPrice": "0x3b9aca08"
+        }
+      },
+      "31337/0xb02e28f9d08e30135e940a813b2cd16b9055aa565ba855edca21382991df22f1/0": {
+        "type": "EnergyCommitted",
+        "transactionHash": "0xb02e28f9d08e30135e940a813b2cd16b9055aa565ba855edca21382991df22f1",
+        "index": 0,
+        "block": "0xac"
+      },
+      "31337/0xc341af521c11b0d7641998b4184ed9049eaece5df9f8c4652c8d479549fe873b/3": {
+        "type": "BadActorSlashed",
+        "transactionHash": "0xc341af521c11b0d7641998b4184ed9049eaece5df9f8c4652c8d479549fe873b",
+        "index": 3,
+        "block": "0xae"
+      }
+    },
+    "revision": "a669f40c20bfb9984fc222074c71ed7e2b50f186f85185c3f717788fbd2fc551"
+  }
+}

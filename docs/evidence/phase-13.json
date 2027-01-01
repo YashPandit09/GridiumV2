@@ -1,0 +1,78 @@
+{
+  "planned-discharge": {
+    "history": [],
+    "grossAtSpotUSDC": 131.97220679999998,
+    "submitted": 6,
+    "rejected": 0,
+    "delayed": 0,
+    "falseRestrictions": 0,
+    "servedKwh": 12.011853391653176,
+    "unmetKwh": 0.0,
+    "volumeWh": 20000,
+    "deliveries": [
+      "dlv-00000013-1",
+      "dlv-00000013-2",
+      "dlv-00000013-3",
+      "dlv-00000013-4",
+      "dlv-00000013-5"
+    ]
+  },
+  "market": {
+    "history": [
+      {
+        "previous": "normal",
+        "state": "paused",
+        "step": 1,
+        "actor": "engine",
+        "reason": "Reserve price declined at least 10%",
+        "nodeId": null,
+        "window": {
+          "step": 1,
+          "energy": 5000000,
+          "stable": 421000000,
+          "orders": [
+            "sale-0",
+            "sale-1",
+            "sale-2",
+            "sale-3"
+          ],
+          "volumeWh": 300000,
+          "endEnergy": 5300000,
+          "endStable": 397477826
+        }
+      },
+      {
+        "previous": "paused",
+        "state": "recovering",
+        "step": 2,
+        "actor": "operator:drill",
+        "reason": "Review obligations",
+        "nodeId": null,
+        "window": null
+      },
+      {
+        "previous": "recovering",
+        "state": "normal",
+        "step": 2,
+        "actor": "operator:drill",
+        "reason": "Obligations verified",
+        "nodeId": null,
+        "window": null
+      }
+    ],
+    "grossAtSpotUSDC": 97.49479999999998,
+    "submitted": 5,
+    "rejected": 1,
+    "delayed": 0,
+    "falseRestrictions": 0,
+    "servedKwh": 12.011853391653176,
+    "unmetKwh": 0.0,
+    "volumeWh": 300000,
+    "deliveries": [
+      "dlv-00000013-1",
+      "dlv-00000013-2",
+      "dlv-00000013-3",
+      "dlv-00000013-4"
+    ]
+  }
+}

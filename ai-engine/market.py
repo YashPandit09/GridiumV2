@@ -15,6 +15,7 @@ from itertools import islice
 import hashlib
 import json
 from uuid import uuid4
+import breaker
 
 ENERGY_SCALE = 1_000
 STABLE_SCALE = 1_000_000
@@ -177,6 +178,7 @@ class SimulatedMarket:
     ):
         if getattr(self, "pending", None):
             raise MarketError("Reconcile unknown orders before reset", 409)
+        self.policy = breaker.initial()
         self.pending = set()
         self.halted = False
         self.run_id = run_id
@@ -321,6 +323,8 @@ class SimulatedMarket:
 
         if reconcile_only:
             return reject("No committed receipt. Command closed during reconciliation")
+        if breaker.blocked(self.policy, node_id):
+            return reject("Trading restricted")
         if not self.available():
             return reject("Read-only ledger")
         if req_step > current_step:
@@ -378,6 +382,7 @@ class SimulatedMarket:
             return reject("Confirmation interrupted; reconcile before retrying", status="unknown")
 
         # Commit both sides atomically (single in-memory writer) and keep delivery separate.
+        before = self.energy_wh, self.stable_minor
         self.energy_wh = quote["newEnergyReserveWh"]
         self.stable_minor = quote["newStableReserveMinor"]
         if side == "stable_to_energy":
@@ -414,7 +419,11 @@ class SimulatedMarket:
             "kAfter": self.k,
             "step": current_step,
         }
+        if quote_id is not None:
+            fill["quotedOut"] = q_ref["amountOut"]
         self.fills.append(fill)
+        if breaker.observe(self.policy, fill, *before):
+            self.quotes.clear()
 
         return self._record_order(command_id, fill)
 

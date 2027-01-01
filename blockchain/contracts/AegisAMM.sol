@@ -117,14 +117,65 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
     //  LIQUIDITY
     // ════════════════════════════════════════════════════════════════
 
+    enum State { Normal, Restricted, Paused, Recovering }
+    State public marketState;
+    address public restrictedAccount;
+    uint256 public referenceBlock;
+    uint256 public referencePrice;
+    uint256 public windowWh;
     bool public paused;
     event PauseChanged(bool paused);
-    function setPaused(bool value) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        paused = value;
-        emit PauseChanged(value);
+    event MarketDecision(State state, address account, address actor, string reason, uint256 price, uint256 volumeWh);
+    event LiquidityReview(address provider, uint256 previousShares, uint256 currentShares);
+
+    function _transition(State next, address account, string memory reason) private {
+        require(next != marketState && bytes(reason).length >= 3 && bytes(reason).length <= 200, "Invalid decision");
+        marketState = next;
+        restrictedAccount = account;
+        bool hold = next == State.Paused || (next == State.Recovering && account == address(0));
+        if (paused != hold) emit PauseChanged(hold);
+        paused = hold;
+        emit MarketDecision(next, account, msg.sender, reason, referencePrice, windowWh);
+        if (next == State.Normal) referenceBlock = 0;
+    }
+
+    function control(State next, address account, uint256 observedBlock, string calldata reason)
+        external onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        if (next == State.Paused) {
+            _transition(next, address(0), reason);
+        } else if (next == State.Restricted) {
+            require(marketState == State.Normal && account != address(0), "Invalid restriction");
+            _transition(next, account, reason);
+        } else {
+            require(observedBlock < block.number && block.number - observedBlock <= 3, "Stale review");
+            require(token.balanceOf(address(this), 0) == stableReserve && token.balanceOf(address(this), 1) == energyReserve, "Custody mismatch");
+            if (next == State.Recovering) {
+                require(marketState == State.Paused || marketState == State.Restricted, "No hold");
+                _transition(next, restrictedAccount, reason);
+            } else {
+                require(marketState == State.Recovering, "Review required");
+                _transition(next, address(0), reason);
+            }
+        }
+    }
+
+    function _startWindow() private {
+        if (referenceBlock != block.number) {
+            referenceBlock = block.number;
+            referencePrice = stableReserve * 1e18 / energyReserve;
+            windowWh = 0;
+        }
+    }
+
+    function _observe(uint256 amountWh, uint256 price) private {
+        windowWh += amountWh;
+        if (windowWh >= 1000 && referencePrice > 0 && price * 100 <= referencePrice * 90)
+            _transition(State.Paused, address(0), "Reserve decline >= 10%");
     }
     modifier trading() {
         require(!paused, "Pool paused");
+        require(msg.sender != restrictedAccount, "Account restricted");
         require(token.balanceOf(address(this), 0) == stableReserve && token.balanceOf(address(this), 1) == energyReserve, "Custody mismatch");
         _;
     }
@@ -173,6 +224,8 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         totalLPShares         += shares;
         lpShares[msg.sender]  += shares;
 
+        if (totalLPShares > shares && shares * 10 >= totalLPShares - shares)
+            emit LiquidityReview(msg.sender, totalLPShares - shares, totalLPShares);
         emit LiquidityAdded(msg.sender, energyIn, stableIn, shares);
     }
 
@@ -236,6 +289,8 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         ids[1] = STABLE_TOKEN_ID; amounts[1] = stableOut;
         token.safeBatchTransferFrom(address(this), msg.sender, ids, amounts, "");
 
+        if (shares * 10 >= totalLPShares + shares)
+            emit LiquidityReview(msg.sender, totalLPShares + shares, totalLPShares);
         emit LiquidityRemoved(msg.sender, energyOut, stableOut, shares);
     }
 
@@ -278,6 +333,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         require(energyOut >= minEnergyOut, "AegisAMM: slippage exceeded");
 
         // ── Fee stays in the pool → increases k slightly ─────────────
+        _startWindow();
         stableReserve = newStableReserve + feeAmount; // fee accrues to LPs
         energyReserve = newEnergyReserve;
         k             = energyReserve * stableReserve;
@@ -291,6 +347,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         uint256 _spotPrice = (stableReserve * 1e18) / energyReserve; // scaled price
 
         emit SwapStableForEnergy(msg.sender, stableIn, energyOut, feeAmount, _spotPrice);
+        _observe(energyOut, _spotPrice);
     }
 
     /**
@@ -322,6 +379,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         require(stableOut > 0,           "AegisAMM: zero output");
         require(stableOut >= minStableOut, "AegisAMM: slippage exceeded");
 
+        _startWindow();
         energyReserve = newEnergyReserve + feeAmount; // fee to LPs
         stableReserve = newStableReserve;
         k             = energyReserve * stableReserve;
@@ -331,6 +389,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
 
         uint256 _spotPrice = (stableReserve * 1e18) / energyReserve;
         emit SwapEnergyForStable(msg.sender, energyIn, stableOut, feeAmount, _spotPrice);
+        _observe(energyIn, _spotPrice);
     }
 
     // ════════════════════════════════════════════════════════════════

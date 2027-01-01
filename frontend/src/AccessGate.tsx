@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode, type FormEvent } from 'react'
 import SecurityPage from './pages/SecurityPage'
 import LabPage from './pages/LabPage'
+import ComparisonPage from './pages/ComparisonPage'
+import RiskPage from './pages/RiskPage'
 import { io, type Socket } from 'socket.io-client'
 import MarketTerminal from './components/MarketTerminal'
 import ChainExplorer from './pages/ChainExplorer'
@@ -92,15 +94,6 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
         return () => { clearTimeout(timer); connection.removeAllListeners(); connection.disconnect() }
     }, [session, close])
 
-    async function control(action: string) {
-        setBusy(true)
-        try {
-            const result = await api<{ paused: boolean }>('/market/' + action, session, {})
-            setNotice(result.paused ? 'Market paused' : 'Market resumed')
-        } catch { setNotice('Market change unconfirmed') }
-        finally { setBusy(false) }
-    }
-
     async function sell() {
         if (!frame || busy) return
         setBusy(true)
@@ -153,9 +146,7 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
                 {session.role === 'prosumer' && (pending ?
                     <button className={button} disabled={busy} onClick={check}>Check original order</button> :
                     <button className={button} disabled={busy || !own} onClick={sell}>Simulate sale of 100 Wh</button>)}
-                {session.role === 'operator' && <div className="flex gap-3">
-                    {['pause', 'resume'].map(a => <button disabled={busy} key={a} className={button} onClick={() => control(a)}>{a} market</button>)}
-                </div>}
+                {session.role === 'operator' && <RiskPage request={request}/>}
                 {session.role === 'lab_runner' && <div className="flex flex-wrap gap-3">
                     {['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset'].map(a =>
                         <button key={a} disabled={!socket || !frame} className={button} onClick={async () => {
@@ -169,7 +160,7 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
                 <p role="status">{notice}</p>
                 {frame && !soc && (session.role==='operator'||session.role==='prosumer') &&
                     <MarketTerminal key={frame.runId} runId={frame.runId} token={session.token} nodeId={session.nodeId??undefined}/>}
-                {session.role === 'lab_runner' && <LabPage/>}
+                {session.role === 'lab_runner' && <><LabPage/><ComparisonPage/></>}
             </section>}
     </div>
 }

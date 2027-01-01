@@ -10,6 +10,7 @@ const ROUTES = [
     { to: '/amm', label: 'AMM Floor' },
     { to: '/intelligence', label: 'Intelligence' },
     { to: '/replay', label: 'Replay' },
+    { to: '/comparison', label: 'Comparison' },
     { to: '/node/1', label: 'Prosumer' },
     { to: '/zk-terminal', label: 'ZK Terminal' },
     { to: '/about', label: 'About' },

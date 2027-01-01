@@ -78,7 +78,7 @@ Test-GridiumEndpoint "proof generation" {
         if (!$r.proof -or !$r.publicSignals.Count) { throw "Incomplete proof response" }
     } catch {
         if (!$RequireProof -and $_.Exception.Response.StatusCode -eq 503 -and
-            $_.ErrorDetails.Message -match 'Circuit artifacts not found') {
+            $_.ErrorDetails.Message -match 'Circuit artifacts not found|Proof verifier disabled') {
             return "missing circuit artifacts"
         }
         throw

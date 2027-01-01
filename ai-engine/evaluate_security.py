@@ -9,6 +9,58 @@ def features(seeds):
     return [row["observation"]["features"] for seed in seeds for row in replay("normal", seed)]
 
 
+def paired_cases(seeds):
+    """The same fixture evidence enters both modes. Labels are joined after disposition."""
+    from scenarios import build_day_scenario
+    from market import SimulatedMarket
+    from dispatch import default_household_accounts
+    from hashlib import sha256
+
+    index = MANIFEST["interval"]
+    cases = []
+    for seed in seeds:
+        for name, change in MANIFEST["scenarios"].items():
+            rows = replay(name, seed)
+            prediction = decisions(rows, None)
+            events = {index: [change["weather"]], index+1: ["reset"]} if "weather" in change else {}
+            day = build_day_scenario(seed, events=events)["intervals"]
+            def total(key):
+                return sum(t["truth"][key] for t in day)
+            cases.append(dict(seed=seed, scenario=name, event=prediction[index], following=prediction[index+1]["reasons"],
+                              observed=rows[index]["observation"], servedKwh=total("served_load_kwh"),
+                              unmetKwh=total("unserved_kwh"), inputDigest=sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()))
+    script = ROOT / "experiments/admission.cjs"
+    outcomes = json.loads(subprocess.check_output(["node", str(script)], input=json.dumps(cases), text=True))
+    if len(outcomes) != len(cases):
+        raise RuntimeError("Incomplete security replay")
+    for case, responses in zip(cases, outcomes):
+        name = case["scenario"]
+        invalid = name in {"disputed", "oracle", "duplicate", "stale", "unknown", "unauthorized", "proof", "delivery"}
+        case["invalidAtIncident"] = invalid
+        case["group"] = ("fault" if name in {"battery", "delivery", "outage"} else
+                         "suspicious" if invalid or name == "volume" else "ordinary")
+        for mode, response in responses.items():
+            key = case["event"]["id"]
+            if response["id"] != key or not response["authenticated"]:
+                raise ValueError("Missing authenticated decision")
+            disposition = response["state"]
+            delayed = disposition in ("held", "pending reconciliation")
+            post = disposition == "eligible" or (response["release"] == "released" and not invalid)
+            pool = SimulatedMarket(initial_accounts=default_household_accounts(16))
+            if post:
+                for _ in range(2):
+                    result = pool.execute_swap(command_id=key, expected_run_id=pool.run_id, side="energy_to_stable",
+                                               amount_in=100, min_amount_out=1, fee_bps=134,
+                                               current_step=index+1+int(delayed), step=index+1+int(delayed), node_id=0)
+                    if result["status"] != "filled" or len(pool.fills) != 1:
+                        raise ValueError("Settlement did not reconcile")
+            case[mode] = dict(response, incorrectWh=100*int(invalid and disposition=="eligible"),
+                              validDelayed=int(not invalid and delayed), validDenied=int(not invalid and disposition=="denied"),
+                              falseHolds=int(not invalid and disposition=="held"), escrowWh=100*int(delayed),
+                              postedWh=100*len(pool.fills), energyWh=pool.energy_wh, stableMinor=pool.stable_minor)
+    return cases
+
+
 def study():
     try:
         model = fit(features(range(101, 113)), features(range(201, 207)))

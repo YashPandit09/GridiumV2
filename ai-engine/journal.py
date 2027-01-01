@@ -26,7 +26,7 @@ def checkpoint(sim):
     env = sim.env
     return encode(dict(
         version=1, run=sim.run, seed=sim.seed, step=sim.step, record=sim.record, commands=sim.commands,
-        status=sim.status, fee=sim.last_fee_bps, obs=sim.obs,
+        status=sim.status, fee=sim.last_fee_bps, obs=sim.obs, served=sim.served_kwh,
         env={k: getattr(env, k) for k in ("_amm_x", "_amm_y", "_prev_price", "_step_count", "_market_step", "market_paused")},
         physics={k: v for k, v in vars(env.physics).items() if k != "last_truth"},
         monitor=dict(samples=sim.monitor.samples, previous=sim.monitor.previous),
@@ -40,6 +40,7 @@ def restore(sim, data):
     sim.run, sim.step, sim.record = data["run"], data["step"], data["record"]
     sim.seed = data.get("seed", int(sim.run[:8], 16) % (2**31))
     sim.status, sim.last_fee_bps = data["status"], data["fee"]
+    sim.served_kwh = data.get("served")
     sim.commands = OrderedDict(data["commands"])
     sim.monitor.samples = data["monitor"]["samples"]
     sim.monitor.previous = set(data["monitor"]["previous"])
@@ -61,6 +62,9 @@ def restore(sim, data):
             if key not in vars(target):
                 raise ValueError("Incompatible checkpoint field")
             setattr(target, key, value)
+    if env.market_paused and env.market.policy["state"] == "normal":
+        import breaker
+        breaker.transition(env.market.policy, "paused", sim.step, "engine", "Restored legacy pause")
     if not env.market.available():
         raise ValueError("Unbalanced recovery checkpoint")
 
@@ -104,6 +108,13 @@ class Journal:
         self.failed = True
         count = len(market.orders) - self.orders
         orders = list(islice(reversed(market.orders.values()), count))[::-1]
+        history = market.policy["history"]
+        if not command and history and history[-1]["actor"] == "engine" and history[-1]["window"]:
+            decision = history[-1]
+            trigger = decision["window"]["orders"][-1]
+            if any(o["commandId"] == trigger for o in orders):
+                command = dict(status="recorded", event="market_pause", commandId=f"breaker-{len(history)}",
+                               runId=sim.run, effectiveStep=decision["step"], decision=decision)
         observed = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         receipt = dict(observedAt=observed, runId=sim.run, actor=actor, orders=orders, request=request, command=command,
                        deliveries=market.deliveries[self.fills:], tick=json.loads(sim.record) if tick else None)

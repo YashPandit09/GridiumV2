@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gridium Phase 14 summary",
+  "type": "object",
+  "required": ["version", "controllers", "security", "load", "chain", "training", "replay"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "controllers": {
+      "type": "object",
+      "required": ["ordinary", "cloud", "peak", "combined"],
+      "additionalProperties": {
+        "type": "object",
+        "required": ["seeds", "excludedForFallback", "samples"]
+      }
+    },
+    "security": {
+      "type": "object",
+      "required": ["cases", "disputedCases", "incorrectWhPerDisputedCase", "difference", "totals", "scenarios"]
+    },
+    "load": { "type": "object" },
+    "loadRecheck": { "type": ["object", "null"] },
+    "chain": { "type": ["object", "null"] },
+    "training": { "type": "array" },
+    "replay": { "type": "object", "required": ["scenario", "seed", "steps"] }
+  }
+}

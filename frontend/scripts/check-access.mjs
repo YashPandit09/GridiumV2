@@ -91,9 +91,18 @@ try {
             await button('Export JSON (redacted)').click()
             assert.equal(await (await download).failure(), null)
         } else if (role === 'operator') {
-            for (const action of ['pause', 'resume']) {
+            await page.getByText('Realized volatility').waitFor()
+            for (const action of ['restrict','pause','recover','resume']) {
+                await page.getByLabel('Decision reason').fill('Continuity drill '+action)
                 await button(action + ' market').click()
-                await page.getByText('Market ' + action + 'd', { exact: true }).waitFor()
+                await page.getByText('Decision recorded · '+action,{exact:true}).waitFor()
+                if(action==='pause'){
+                    await page.route('**/market/risk',route=>route.abort())
+                    await page.getByText(/Stale · retain hold/).waitFor()
+                    assert.equal(await button('recover market').isDisabled(),true)
+                    await page.unroute('**/market/risk')
+                    await page.getByText(/Stale · retain hold/).waitFor({state:'hidden'})
+                }
             }
         } else if (role === 'admin') {
             await button('Refresh sessions and identity log').click()

@@ -10,6 +10,7 @@ import {
 import { useGridStore } from '../store/useGridStore'
 import ChainExplorer from './ChainExplorer'
 import MarketTerminal from '../components/MarketTerminal'
+import RiskPage from './RiskPage'
 import SwapFeeChart from '../components/charts/SwapFeeChart'
 import PageInfo from '../components/ui/PageInfo'
 import { ENERGY_SCALE, STABLE_SCALE, quoteSwapInt } from '../../../shared/market.mjs'
@@ -97,9 +98,15 @@ function formatScaled(value: bigint | number, scale: bigint, decimals: number): 
     return `${whole.toString()}.${rem.slice(0, decimals)}`
 }
 
+async function readRisk<T>(path:string):Promise<T> {
+    const result=await fetch(GATEWAY_URL+path,{signal:AbortSignal.timeout(5000)})
+    if(!result.ok) throw Error('Risk feed unavailable')
+    return result.json()
+}
+
 export default function AmmPage() {
     const { energyReserve, stableReserve, price, swapFee, tick, source, fresh } = useGridStore()
-    const [activeTab, setActiveTab] = useState<'chart' | 'execute' | 'chain' | 'worked'>('chart')
+    const [activeTab, setActiveTab] = useState<'chart' | 'execute' | 'chain' | 'worked' | 'risk'>('chart')
     const [side, setSide] = useState<'stable_to_energy' | 'energy_to_stable'>('stable_to_energy')
     const [payAmount, setPayAmount] = useState('10')
     const [slippageBps, setSlippageBps] = useState(100)
@@ -248,6 +255,7 @@ export default function AmmPage() {
     }
 
     const TABS = [
+        { id: 'risk' as const, icon: '', label: 'Risk', grad: '#1D4ED8', glow: 'transparent' },
         { id: 'worked' as const, icon: '', label: 'Worked session', grad: '#1D4ED8', glow: 'transparent' },
         { id: 'chain' as const, icon: '', label: 'Chain', grad: '#1D4ED8', glow: 'transparent' },
         { id: 'chart' as const, icon: '📈', label: 'Charts', grad: 'linear-gradient(135deg,#1565C0,#2563EB)', glow: 'rgba(37,99,235,0.40)' },
@@ -305,6 +313,8 @@ export default function AmmPage() {
             </div>
 
             {activeTab === 'chain' && <ChainExplorer/>}
+            {activeTab === 'risk' && (source==='engine' && tick ? <RiskPage key={tick.runId} request={readRisk} readOnly/> :
+                <p>Risk requires a live engine session.</p>)}
             {activeTab === 'worked' && <MarketTerminal worked runId="market-session"/>}
             {activeTab === 'chart' && (
                 <div className="flex-1 flex flex-col gap-4 min-h-0">

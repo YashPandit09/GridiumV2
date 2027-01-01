@@ -22,6 +22,7 @@ from policy_monitor import Monitor
 from ddpg_agent import DDPGAgent, fee_to_bps
 from market import MarketError
 from journal import Journal
+import breaker
 from model_registry import DEFAULT_MANIFEST_PATH, load_approved_policy
 
 TICK_INTERVAL = 0.5
@@ -145,6 +146,7 @@ class Simulation:
         self.listeners = set()
         self.journal = None
         self.env.market_paused = False
+        self.served_kwh = None
         self.observed_at = time.monotonic()
         self.status = policy_controller.status(online_learning_enabled=ENABLE_ONLINE_LEARNING)
         reference = (policy_controller.manifest or {}).get("validationResults", {}).get("reference")
@@ -165,10 +167,12 @@ class Simulation:
         fee = decision["feeFraction"]
         obs, reward, terminated, truncated, info = self.env.step(np.array([fee], dtype=np.float32))
         self.last_fee_bps = info["feeBps"]
+        self.served_kwh = info["truth"]["served_load_kwh"]
         done = terminated or truncated
         if decision["mode"] == "online" and self.env.market.available():
             agent.store(self.obs, info["swapFee"], reward, obs, float(done))
         self.step += 1
+        self.env.market_paused = breaker.blocked(self.env.market.policy)
         if decision["mode"] == "online" and not manual and self.env.market.available() and self.step % TRAIN_EVERY == 0:
             agent.update()
         self.monitor.observe(inputs, info, self.step, decision["mode"] == "pretrained")
@@ -208,8 +212,6 @@ class Simulation:
         if req.commandId.startswith("disp-"):
             raise HTTPException(400, "Reserved command prefix")
         prior = self.env.market.get_order(req.commandId)
-        if not prior and self.env.market_paused and not reconcile_only:
-            raise HTTPException(409, "Market paused")
         try:
             result = self.env.market.execute_swap(
                 command_id=req.commandId,
@@ -226,6 +228,7 @@ class Simulation:
         except MarketError as exc:
             raise HTTPException(exc.status_code, str(exc)) from exc
         if prior is None:
+            self.env.market_paused = breaker.blocked(self.env.market.policy)
             if result["status"] == "filled":
                 self.obs = self.env.refresh_market_observation()
             if self.journal:
@@ -422,7 +425,27 @@ async def terminal_snapshot():
     return dict(runId=sim.run, clock=tick["simTime"], feeBps=sim.last_fee_bps,
                 energyReserveWh=market.energy_wh, stableReserveMinor=market.stable_minor,
                 paused=sim.env.market_paused, accounts=market.accounts,
-                fills=[{key: fill[key] for key in fields} for fill in market.fills])
+                fills=[dict({key: fill[key] for key in fields}, quotedOut=fill.get("quotedOut")) for fill in market.fills])
+
+
+@app.get("/internal/risk")
+async def risk_snapshot():
+    sim = app.state.simulation
+    market = sim.env.market
+    tick = json.loads(completed())
+    snapshot = await terminal_snapshot()
+    return dict(snapshot, step=sim.step, policy=market.policy, pending=list(market.pending),
+                rejected=[row["commandId"] for row in market.orders.values() if row.get("reason") == "Trading restricted"],
+                deliveries=[d for d in market.deliveries if d["step"] == sim.step],
+                physical=[{k: node[k] for k in ("nodeId", "loadKW", "generationKW", "socPct")} for node in tick["nodes"]],
+                unmetKwh=tick["dispatchSummary"]["physicalUnservedKwh"],
+                servedKwh=sim.served_kwh, fresh=current_market_tick(sim))
+
+
+def current_market_tick(sim):
+    if not sim.record or time.monotonic()-sim.observed_at >= 1.5:
+        return False
+    return 0 <= time.time()*1000-json.loads(sim.record)["timestamp"] < 1500
 
 
 @app.get("/market-ledger")
@@ -447,13 +470,17 @@ async def chaos(req: Command, request: Request):
 
 
 @app.post("/internal/market/{action}")
-async def set_market(action: str, request: Request):
+async def set_market(action: str, request: Request, body: dict):
     sim = app.state.simulation
-    if not ENGINE_SHARED_SECRET or action not in ("pause", "resume") or not sim.journal:
+    if not ENGINE_SHARED_SECRET or not sim.journal:
         raise HTTPException(403, "Private market control")
-    sim.env.market_paused = action == "pause"
+    try:
+        decision = breaker.decide(sim, action, body, request.headers.get("x-gridium-actor", ""),
+                                   current_market_tick(sim))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     result = dict(status="recorded", event="market_" + action, commandId=str(uuid4()),
-                  runId=sim.run, effectiveStep=sim.step + 1)
+                  runId=sim.run, effectiveStep=sim.step, decision=decision)
     sim.journal.save(sim, command=result, actor=request.headers["x-gridium-actor"])
     return dict(result, paused=sim.env.market_paused)
 

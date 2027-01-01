@@ -1,0 +1,34 @@
+{
+  "chain": "Hardhat in-process, instant mining; not a public network measurement",
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "cores": 24,
+    "node": "v24.22.1"
+  },
+  "repetitions": [
+    {
+      "repetition": 1,
+      "proveMs": 140,
+      "verifyMs": 3481.7,
+      "receiptMs": 4.3,
+      "gasUsed": 327226,
+      "failed": false
+    },
+    {
+      "repetition": 2,
+      "proveMs": 133.9,
+      "verifyMs": 12.9,
+      "receiptMs": 3.2,
+      "gasUsed": 327214,
+      "failed": false
+    },
+    {
+      "repetition": 3,
+      "proveMs": 124.2,
+      "verifyMs": 6.5,
+      "receiptMs": 3.3,
+      "gasUsed": 327214,
+      "failed": false
+    }
+  ]
+}

@@ -92,6 +92,10 @@ On Windows, `ai-engine\start.bat` runs the first command. Set `AI_ENGINE_URL` fo
 
 ## Documentation & evidence
 
+The **Risk** tab on the AMM floor shows simulated exposure and surveillance. The protected operator workspace adds controls. See the [Phase 13 market policy and drill results](docs/market-policy.md).
+
+The `/comparison` view shows the [Phase 14 experiment results](experiments/results/v1/results.md), rebuilt with `python experiments/report.py` and `python experiments/plots.py`.
+
 Open the AMM floor at `/amm` for executed prices, simulated quotes and household fills. The [Phase 12 accounting guide](docs/portfolio.md) includes a worked session, exports and receipt checks.
 
 - Baseline & security: [baseline.md](docs/baseline.md) · [001-baseline.md](docs/decisions/001-baseline.md) · [threat-model.md](docs/threat-model.md) · [checks.md](docs/checks.md) · [ci.yml](.github/workflows/ci.yml)

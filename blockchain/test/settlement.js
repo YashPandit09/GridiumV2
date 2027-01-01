@@ -7,9 +7,27 @@ const quotes = require('../../fixtures/quotes.json')
 describe('local settlement',function(){
     let pool
     beforeEach(async()=>{pool=await deploy()})
+    it('holds only the reviewed wallet, escalates on a broad decline and requires fresh review',async()=>{
+        const {amm,trader,lp}=pool
+        const block=()=>ethers.provider.getBlockNumber()
+        const zero=ethers.ZeroAddress
+        await amm.control(1,trader.address,0,'Review account')
+        await expect(amm.connect(trader).swapEnergyForStable(1000,1)).to.be.revertedWith('Account restricted')
+        await expect(amm.connect(lp).swapEnergyForStable(350000,1)).to.emit(amm,'MarketDecision')
+        expect(await amm.paused()).to.equal(true)
+        await expect(amm.control(2,zero,0,'Duplicate')).to.be.reverted
+        await expect(amm.connect(lp).removeLiquidity(1)).to.be.revertedWith('Pool paused')
+        await expect(amm.control(0,zero,await block(),'Skip review')).to.be.reverted
+        await expect(amm.control(3,zero,0,'Stale')).to.be.reverted
+        await amm.control(3,zero,await block(),'Review pending')
+        await expect(amm.connect(trader).swapStableForEnergy(10000,1)).to.be.revertedWith('Pool paused')
+        await expect(amm.control(0,zero,await block(),'')).to.be.reverted
+        await amm.control(0,zero,await block(),'Reconciled')
+        await expect(amm.connect(lp).removeLiquidity(await amm.totalLPShares()/5n)).to.emit(amm,'LiquidityReview')
+    })
     it('handles odd collateral, successful delivery, replay and authority boundaries',async()=>{
         const {amm,token,trader,oracle,lp}=pool
-        await expect(amm.connect(lp).setPaused(true)).to.be.reverted
+        await expect(amm.connect(lp).control(2,ethers.ZeroAddress,0,'Hold')).to.be.reverted
         await expect(amm.connect(trader).swapEnergyForStable(0,0)).to.be.reverted
         await expect(amm.connect(trader).swapStableForEnergy(1,0)).to.be.reverted
         await expect(amm.connect(trader).swapEnergyForStable(ethers.MaxUint256,0)).to.be.reverted
@@ -46,9 +64,10 @@ describe('local settlement',function(){
     it('settles actual custody and resumes indexing the receipt',async()=>{
         const {amm,token,trader,oracle,admin,manifest} = pool
         const buy = amm.connect(trader).swapStableForEnergy
-        await amm.setPaused(true)
+        await amm.control(2,ethers.ZeroAddress,0,'Hold')
         await expect(buy(10000000,1)).to.be.reverted
-        await amm.setPaused(false)
+        await amm.control(3,ethers.ZeroAddress,await ethers.provider.getBlockNumber(),'Check custody')
+        await amm.control(0,ethers.ZeroAddress,await ethers.provider.getBlockNumber(),'Custody confirmed')
         await token.connect(trader).setApprovalForAll(amm.target,false)
         await expect(buy(10000000,1)).to.be.reverted
         await token.connect(trader).setApprovalForAll(amm.target,true)

@@ -269,12 +269,22 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         assert.deepEqual(second.nodes.map(n => n.nodeId), [1])
         const run = first.runId
         const terms = { side: 'energy_to_stable', amountIn: 100, minAmountOut: 0 }
-        assert.equal((await request(ops, '/market/pause', {})).status, 200)
+        const control=(action,version)=>request(ops,'/market/'+action,{runId:run,version,reason:'Continuity drill'})
+        assert.equal((await request(s0,'/market/risk')).status,403)
+        assert.equal((await request(ops,'/market/risk')).status,200)
+        const beforePause=await (await request(s0,'/quote',terms)).json()
+        assert.equal((await control('pause',0)).status,200)
+        assert.equal((await control('pause',0)).status,409)
+        assert.equal((await request(s0,'/execute-trade',{...terms,nodeId:0,expectedRunId:run,
+            step:beforePause.step,quoteId:beforePause.quoteId,commandId:'paused-test'})).status,422)
         assert.equal((await request(s0, '/quote', terms)).status, 409)
         const paused = await (await request(ops, '/market-state')).json()
         assert.equal(paused.paused, true)
         assert.equal(paused.nodes, undefined)
-        assert.equal((await request(ops, '/market/resume', {})).status, 200)
+        assert.equal((await control('resume',1)).status,409)
+        assert.equal((await control('recover',1)).status,200)
+        assert.equal((await request(ops,'/market/resume',{})).status,400)
+        assert.equal((await control('resume',2)).status,200)
         await nextFrame(sock0)
         const q = await (await request(s0, '/quote', terms)).json()
         const trade = { ...terms, commandId: 'own-trade', quoteId: q.quoteId, nodeId: 0, expectedRunId: run, step: q.step }
@@ -293,7 +303,8 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         const stored = await db.replayRun(run)
         assert.ok(Number.isInteger(stored.run.seed))
         assert.equal(stored.orders.find(o => o.commandId === trade.commandId).actor, 'prosumer:h0')
-        assert.equal(stored.events.filter(e => e.type === 'MARKET_CONTROL' && e.actor === 'operator:ops').length, 2)
+        const decisions=stored.events.filter(e=>e.type==='MARKET_CONTROL' && e.actor==='operator:ops')
+        assert.deepEqual(decisions.map(e=>e.payload.decision.state),['paused','recovering','normal'])
         await db.close()
         for (const route of ['/history/replay/' + run, '/history/ticks?runId=' + run, '/history/events?runId=' + run, '/history/events/?runId=' + run,
             '/history/orders?runId=' + run, '/history/export?runId=' + run, '/history/export?format=csv&runId=' + run]) {

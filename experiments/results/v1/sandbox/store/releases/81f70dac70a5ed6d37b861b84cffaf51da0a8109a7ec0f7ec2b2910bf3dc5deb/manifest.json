@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 2,
+  "modelVersion": "ddpg-v2-synthetic-v3.1-s42-e6",
+  "inputDim": 7,
+  "outputDim": 1,
+  "featureOrder": [
+    "grid_load_norm",
+    "generation_norm",
+    "imbalance_norm",
+    "energy_reserve_norm",
+    "stable_reserve_norm",
+    "price_norm",
+    "battery_soc_norm"
+  ],
+  "normalizationConstants": {
+    "max_kw": 150.0,
+    "max_energy_res": 10000.0,
+    "max_stable_res": 1000.0,
+    "max_price": 2.0,
+    "soc_max": 100.0
+  },
+  "actionUnits": "fee_fraction",
+  "feeRange": [
+    0.001,
+    0.05
+  ],
+  "trainingSeed": 42,
+  "dataDigest": "synthetic-v3.1",
+  "sourceRevision": "940e59d",
+  "weightsFile": "candidate.pth",
+  "weightsSha256": "720accb760c9fd2a59128e1546bb8f129a07d28d92a4555ba7c5c4341fc2453e",
+  "validationResults": {
+    "source": "synthetic",
+    "episodes": 6,
+    "warmupSteps": 256,
+    "updateEvery": 8,
+    "trainingSeeds": [
+      42,
+      43,
+      59,
+      76,
+      93,
+      110,
+      127,
+      144
+    ],
+    "flexibleFraction": 0.3,
+    "dates": [],
+    "dayHashes": [],
+    "reference": {
+      "seeds": [
+        3000,
+        3001,
+        3002,
+        3003
+      ],
+      "metrics": [
+        "grid_load_norm",
+        "generation_norm",
+        "imbalance_norm",
+        "energy_reserve_norm",
+        "stable_reserve_norm",
+        "price_norm",
+        "battery_soc_norm",
+        "feeBps",
+        "reward",
+        "unmetKwh",
+        "spillKwh",
+        "boundFraction"
+      ],
+      "window": 12,
+      "threshold": 2.5,
+      "mean": [
+        0.26156249999379116,
+        0.2012368063442409,
+        -0.06032569455055638,
+        0.5003250180743634,
+        0.420842375451078,
+        0.04205934113512436,
+        0.33446531252654194,
+        193.70833333333334,
+        0.7314223958333333,
+        4.890356619791667,
+        1.4793450885416668,
+        0.1101190476190476
+      ],
+      "scale": [
+        0.07276347329052432,
+        0.2052053025190544,
+        0.23463238281870955,
+        0.01,
+        0.01,
+        0.01,
+        0.3205459293660964,
+        1.0700305031996848,
+        0.1683047521558825,
+        4.332168598507677,
+        2.553004057074143,
+        0.07344620642412537
+      ]
+    },
+    "updatesCompleted": 36,
+    "finalCriticLoss": 0.010686,
+    "finalActorLoss": -0.526638,
+    "meanEpisodeReward": 34.9505,
+    "elapsedSeconds": 0.528,
+    "probeFeeBps": 192
+  }
+}

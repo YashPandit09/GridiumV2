@@ -45,7 +45,7 @@ The gateway checks scrypt password hashes, seals a session ID with iron-session 
 | Role | Implemented controls and data |
 | --- | --- |
 | Prosumer | One live node, quotes, own simulated sales or purchases by API, own receipt lookup, own settlement notifications. The protected browser offers a fixed 100 Wh sale. |
-| Operator | Aggregate pool and price, pause and resume dispatch and manual trading. Physical simulation continues. |
+| Operator | Pool metrics and current surveillance evidence, including implicated orders, deliveries, device status and simulated conditions. Restrict a wallet, pause the market, review and resume. Physical simulation continues. |
 | Administrator | Register the next meter version, revoke meters or sessions, read identity activity. |
 | Auditor | Aggregate tick history, redacted events, replay, CSV and JSON. No wallets, raw nodes, command IDs or identified order actors. |
 | Lab runner | Synthetic simulation frames, policy endpoints and authorized chaos controls including reset. |

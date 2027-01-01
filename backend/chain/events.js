@@ -65,7 +65,7 @@ function mountChain(app,guard) {
                     return data.result
                 }
                 pending = indexChain(manifest,rpc,manifestPath+'.index-'+manifest.blockHash).then(result=>{
-                    for (const name of ['phase-11-regression.json','phase-10-settlement.json']) {
+                    for (const name of ['phase-13-regression.json','phase-11-regression.json','phase-10-settlement.json']) {
                         const reportPath = path.resolve(__dirname,'../../docs/evidence',name)
                         if (!fs.existsSync(reportPath)) continue
                         const report = JSON.parse(fs.readFileSync(reportPath,'utf8'))

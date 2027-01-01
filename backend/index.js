@@ -328,18 +328,8 @@ app.get('/identity', requireAccess('identity:read_logs'), async (_req, res) => {
     } catch { res.sendStatus(503) }
 })
 
-for (const action of ['pause', 'resume']) {
-    app.post('/market/' + action, requireAccess('market:' + action), async (req, res) => {
-        if (!AUTH_REQUIRED || storageFault) return res.sendStatus(503)
-        try {
-            const { data } = await engine.post('/internal/market/' + action, {}, {
-                headers: { 'X-Gridium-Actor': actorOf(req.session) }, timeout: 1500,
-            })
-            await journal.sync(data.runId)
-            res.json(data)
-        } catch { res.sendStatus(503) }
-    })
-}
+require('./market/breaker').mount(app,requireAccess,engine,store,journal,
+    ()=>!storageFault && feed.isStorageHealthy() && !feed.stale(),actorOf,AUTH_REQUIRED)
 
 app.use(createHistoryRouter(() => store, { authorize: authorizeHistoryRoute }))
 app.get('/health', (_req, res) => res.json({

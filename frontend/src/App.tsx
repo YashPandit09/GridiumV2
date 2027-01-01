@@ -9,6 +9,7 @@ import NodePage from './pages/NodePage'
 import ZkTerminalPage from './pages/ZkTerminalPage'
 import IntelligencePage from './pages/IntelligencePage'
 import ReplayPage from './pages/ReplayPage'
+import ComparisonPage from './pages/ComparisonPage'
 import AboutPage from './pages/AboutPage'
 import MobileGuard from './components/ui/MobileGuard'
 import BootSplash from './components/ui/BootSplash'
@@ -93,6 +94,7 @@ function App() {
                 <Route path="/zk-terminal" element={<ZkTerminalPage />} />
                 <Route path="/intelligence" element={<IntelligencePage />} />
                 <Route path="/replay" element={<ReplayPage />} />
+                <Route path="/comparison" element={<ComparisonPage />} />
                 <Route path="/about" element={<AboutPage />} />
               </Routes>
             </DashboardLayout>

@@ -17,6 +17,7 @@ export default function ChainExplorer({token}:{token?:string}) {
             <details><summary>Deployment accounts</summary>{Object.entries(state.roles).map(([role,address])=><p key={role}>{role} · {address}</p>)}</details>
             <ol className="max-h-64 overflow-auto text-xs break-all">{Object.entries(state.events).reverse().map(([id,e])=>
                 <li key={id} className="py-1">{e.type} · {e.transactionHash} · log {e.index}
+                    {e.type==='LiquidityReview' && <p className="text-amber-200">LP supply moved by at least 10%. Check for a planned liquidity exit or scheduled deposit.</p>}
                     {e.receipt && <details><summary className="cursor-pointer text-sky-300">Open confirmed receipt</summary>
                         <pre className="whitespace-pre-wrap">{JSON.stringify(e.receipt,null,2)}</pre>
                     </details>}
