@@ -96,11 +96,14 @@ function createDeviceRegistry({ store = null, maxAgeMs = 30_000, now = Date.now 
                 return true
             })
         }
+        let revoked = false
         for (const rec of memoryDevices.values()) {
             if (rec.deviceId === deviceId && (registrationVersion === null || rec.registrationVersion === registrationVersion)) {
                 rec.status = 'revoked'
+                revoked = true
             }
         }
+        return revoked
     }
 
     async function lookup(deviceId, registrationVersion, tx) {

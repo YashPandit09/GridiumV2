@@ -3,7 +3,7 @@ const ROLES = ['prosumer', 'operator', 'analyst', 'admin', 'auditor', 'lab_runne
 
 // Explicit allowlist per role. Client-supplied role or wallet labels are never trusted.
 const ALLOW = {
-    prosumer: new Set(['node:read:own', 'trade:own', 'case:read:own']),
+    prosumer: new Set(['quote:create', 'order:read', 'node:read:own', 'trade:own', 'case:read:own']),
     operator: new Set(['market:read', 'market:pause', 'market:resume', 'case:approve_hold', 'case:approve_release']),
     analyst: new Set(['case:read:scoped', 'case:investigate', 'case:propose_hold']),
     admin: new Set(['identity:read_logs', 'device:enroll', 'device:revoke', 'session:revoke']),
@@ -28,7 +28,7 @@ function authorize(subject, action, resource = {}) {
             if (action === 'trade:execute' && roleGrants.has('trade:own')) return { allowed: true }
             if (action === 'case:read_status' && roleGrants.has('case:read:own')) return { allowed: true }
         }
-        if (action === 'node:read' && (subject.role === 'operator' || subject.role === 'lab_runner')) {
+        if (action === 'node:read' && (subject.role === 'lab_runner')) {
             return { allowed: true }
         }
         return { allowed: false, reason: 'role_denied' }

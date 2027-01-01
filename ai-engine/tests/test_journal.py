@@ -43,3 +43,16 @@ def test_recovery_and_late_request(tmp_path):
     assert exc.value.status_code == 422
     assert final.env.market.accounts == sim.env.market.accounts
     final.journal.db.close()
+
+def test_protected_websocket_requires_service_credential(monkeypatch):
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+    from secrets import token_hex
+    key = token_hex(32)
+    monkeypatch.setattr(main, "ENGINE_SHARED_SECRET", key)
+    with TestClient(main.app) as client:
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/ws"):
+                pytest.fail("Missing credential accepted")
+        with client.websocket_connect("/ws", headers={"x-gridium-service-key": key}):
+            pass

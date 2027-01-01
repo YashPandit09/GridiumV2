@@ -513,10 +513,10 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         }
     }
 
-    async function exportRedacted({ runId, format = 'json' }) {
+    async function exportRedacted({ runId, format = 'json', project = e => e }) {
         const replay = await replayRun(runId)
         if (!replay) return null
-        const safeEvents = replay.events.map(e => ({
+        const safeEvents = replay.events.map(project).map(e => ({
             schemaVersion: e.schemaVersion,
             eventId: e.eventId,
             runId: e.runId,

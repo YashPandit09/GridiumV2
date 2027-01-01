@@ -27,7 +27,7 @@ def checkpoint(sim):
     return encode(dict(
         version=1, run=sim.run, step=sim.step, record=sim.record, commands=sim.commands,
         status=sim.status, fee=sim.last_fee_bps, obs=sim.obs,
-        env={k: getattr(env, k) for k in ("_amm_x", "_amm_y", "_prev_price", "_step_count", "_market_step")},
+        env={k: getattr(env, k) for k in ("_amm_x", "_amm_y", "_prev_price", "_step_count", "_market_step", "market_paused")},
         physics={k: v for k, v in vars(env.physics).items() if k != "last_truth"},
         monitor=dict(samples=sim.monitor.samples, previous=sim.monitor.previous),
         market={k: v for k, v in vars(env.market).items() if k not in ("orders", "fills", "deliveries")},

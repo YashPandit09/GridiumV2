@@ -1,4 +1,4 @@
-// Gridium HTTP and Socket.IO gateway. Settlement remains unavailable.
+// Gridium HTTP and Socket.IO gateway for simulated settlements.
 const crypto = require('node:crypto')
 const express = require('express')
 const http = require('http')
@@ -31,6 +31,12 @@ const GIT_REVISION = process.env.GRIDIUM_REVISION || 'local'
 const engineHost = new URL(AI_ENGINE_URL).hostname
 const loopback = ['localhost', 'localhost.', '[::1]'].includes(engineHost)
     || (require('node:net').isIPv4(engineHost) && engineHost.startsWith('127.'))
+const external = !['127.0.0.1', 'localhost', '::1'].includes(HOST)
+if (external && (!AUTH_REQUIRED || !process.env.ALLOWED_ORIGINS || !ALLOWED_ORIGINS.length ||
+    ALLOWED_ORIGINS.some(x => !x.startsWith('https://')))) throw new Error('External gateway requires protected HTTPS origins')
+if (AUTH_REQUIRED && (!DATABASE_URL || ENGINE_SHARED_SECRET.length < 32 || !loopback)) {
+    throw new Error('Protected mode requires PostgreSQL, a private loopback engine and a service key')
+}
 const engine = axios.create({
     baseURL: AI_ENGINE_URL,
     ...(ENGINE_SHARED_SECRET ? { headers: { 'X-Gridium-Service-Key': ENGINE_SHARED_SECRET } } : {}),
@@ -42,6 +48,7 @@ const POLL_INTERVAL_MS = 250
 
 // ── Express + Socket.io Setup ───────────────────────────────────────
 const app = express()
+if (AUTH_REQUIRED) app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 app.use(cors({ origin: (origin, cb) => cb(null, !origin || !AUTH_REQUIRED || ALLOWED_ORIGINS.includes(origin)) }))
 app.use(express.json({ limit: '64kb' }))
 
@@ -57,7 +64,7 @@ if (IS_PROD && fs.existsSync(DIST_DIR)) {
 const server = http.createServer(app)
 const io = new Server(server, {
     cors: { origin: AUTH_REQUIRED ? ALLOWED_ORIGINS : '*', methods: ['GET', 'POST'] },
-    transports: ['websocket', 'polling'],
+    transports: ['websocket', 'polling'], maxHttpBufferSize: 16384,
 })
 
 
@@ -66,8 +73,24 @@ const { recovery, validTrade } = require('./db/recovery')
 const journal = store && recovery(store, engine)
 let storageFault = store ? 'Recovery pending' : ''
 store?.pool.on('error', () => { storageFault = 'Connection lost' })
-const outbox = store ? createOutboxDispatcher(store, (topic, payload) => io.emit(topic, payload)) : null
-const sessionManager = createSessionManager({ allowedOrigins: ALLOWED_ORIGINS })
+const { socketView, marketView } = require('./auth/views')
+const actorOf = session => session ? session.role + ':' + session.userId : 'gateway'
+function publish(topic, payload) {
+    if (!AUTH_REQUIRED) return io.emit(topic, payload)
+    for (const socket of io.sockets.sockets.values()) {
+        const session = socket.data.session
+        if (!sessionManager.active(session)) {
+            socket.disconnect(true)
+            continue
+        }
+        const view = socketView(session, topic, payload)
+        if (view) socket.emit(topic, view)
+    }
+}
+const outbox = store ? createOutboxDispatcher(store, publish) : null
+const checkCommands = createRateLimiter({ maxRequests: 12 })
+const sessionManager = createSessionManager({ allowedOrigins: ALLOWED_ORIGINS,
+    ttlMs: process.env.SESSION_TTL_MS ? Number(process.env.SESSION_TTL_MS) : undefined })
 const deviceRegistry = createDeviceRegistry({ store })
 const checkRate = createRateLimiter({ windowMs: 60_000, maxRequests: 120 })
 
@@ -78,7 +101,7 @@ if (process.env.LAB_USERS_JSON) {
             sessionManager.registerUser(u)
         }
     } catch {
-        console.error('[AUTH] Invalid LAB_USERS_JSON configuration; ignoring.')
+        throw new Error('Invalid LAB_USERS_JSON configuration')
     }
 }
 
@@ -110,7 +133,7 @@ function requireAccess(action, resourceFn = () => ({})) {
         }
         if (!AUTH_REQUIRED) return next()
         const raw = sessionManager.extractToken(req)
-        const session = sessionManager.verifyToken(raw)
+        const session = await sessionManager.verifyToken(raw)
         if (!session) {
             await logAuthDenial('anonymous', action, 'missing_or_expired_session')
             return res.status(401).json({ error: 'Authentication required' })
@@ -129,9 +152,10 @@ function requireAccess(action, resourceFn = () => ({})) {
     }
 }
 
-function authorizeHistoryRoute(req, res, action) {
+async function authorizeHistoryRoute(req, res, action) {
+    if (!checkRate(req.ip)) { res.sendStatus(429); return false }
     if (!AUTH_REQUIRED) return true
-    const session = sessionManager.verifyToken(sessionManager.extractToken(req))
+    const session = await sessionManager.verifyToken(sessionManager.extractToken(req))
     if (!session) {
         void logAuthDenial('anonymous', action, 'missing_or_expired_session')
         res.status(401).json({ error: 'Authentication required' })
@@ -143,30 +167,30 @@ function authorizeHistoryRoute(req, res, action) {
         res.status(403).json({ error: 'Forbidden', reason: decision.reason })
         return false
     }
+    req.session = session
     return true
 }
 
-const feed = require('./stream').stream(io, engine, Date.now, {
+const feed = require('./stream').stream({ emit: publish }, engine, Date.now, {
     store, recovery: journal,
     emitDirect: !store,
     onStorageFault: reason => { storageFault = reason },
 })
 
 if (AUTH_REQUIRED) {
-    io.use((socket, next) => {
+    io.use(async (socket, next) => {
         const origin = socket.handshake.headers?.origin
-        if (!sessionManager.checkOrigin(origin)) {
+        if (!checkRate('connect:' + socket.handshake.address) || !sessionManager.checkOrigin(origin, { requirePresent: true })) {
             void logAuthDenial('anonymous', 'socket:connect', 'untrusted_origin')
             return next(new Error('untrusted_origin'))
         }
         const token = socket.handshake.auth?.token || ''
-        const session = sessionManager.verifyToken(token)
+        const session = await sessionManager.verifyToken(token)
         if (!session) {
             void logAuthDenial('anonymous', 'socket:connect', 'missing_or_expired_session')
             return next(new Error('authentication_required'))
         }
-        socket.data.sessionId = session.sessionId
-        socket.data.token = token
+        socket.data.session = session
         sessionManager.attachSocket(session.sessionId, socket)
         return next()
     })
@@ -177,14 +201,20 @@ io.on('connection', socket => {
     for (const type of commands) {
         socket.on('chaos:' + type, async (payload, acknowledge) => {
             if (typeof acknowledge !== 'function') return
+            const session = socket.data.session
             if (AUTH_REQUIRED) {
-                const session = sessionManager.verifyToken(socket.data.token)
                 const action = type === 'reset' ? 'chaos:reset' : 'chaos:inject'
-                if (!session) {
+                if (!sessionManager.active(session)) {
                     await logAuthDenial('anonymous', action, 'expired_or_revoked_session')
                     acknowledge({ status: 'denied', reason: 'Session expired or revoked' })
                     socket.disconnect(true)
                     return
+                }
+                if (!checkCommands(session.sessionId) || !payload || Object.keys(payload).sort().join() !== 'commandId,expectedRunId'
+                    || typeof payload.expectedRunId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(payload.expectedRunId)
+                    || typeof payload.commandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(payload.commandId)) {
+                    await logAuthDenial(actorOf(session), action, 'invalid_or_rate_limited')
+                    return acknowledge({ status: 'denied', reason: 'invalid_or_rate_limited' })
                 }
                 const decision = authorize(session, action)
                 if (!decision.allowed) {
@@ -193,7 +223,8 @@ io.on('connection', socket => {
                     return
                 }
             }
-            const ack = await feed.command(type, payload)
+            if (store && storageFault) return acknowledge({ status: 'hold' })
+            const ack = await feed.command(type, payload, actorOf(session))
             if (store && ack?.runId) {
                 try {
                     await journal.sync(ack.runId)
@@ -209,55 +240,95 @@ io.on('connection', socket => {
 })
 
 // ── REST Endpoints (optional direct access) ─────────────────────────
-app.post('/auth/login', (req, res) => {
+app.post('/auth/login', async (req, res) => {
+    if (!sessionManager.checkOrigin(req.headers.origin)) return res.sendStatus(403)
     if (!checkRate(req.ip || 'local')) return res.status(429).json({ error: 'Rate limit exceeded' })
+    if (!AUTH_REQUIRED) return res.sendStatus(404)
     const { username, password } = req.body || {}
     if (typeof username !== 'string' || typeof password !== 'string') { // pragma: allowlist secret
         return res.status(400).json({ error: 'Username and password required' })
     }
-    const result = sessionManager.authenticate(username, password)
+    const result = await sessionManager.authenticate(username, password)
     if (!result) {
-        void logAuthDenial(`user:${username.slice(0, 32)}`, 'auth:login', 'invalid_credentials')
+        void logAuthDenial('anonymous', 'auth:login', 'invalid_credentials')
         return res.status(401).json({ error: 'Invalid credentials' })
     }
     res.json(result)
 })
 
-app.post('/auth/logout', (req, res) => {
+app.post('/auth/logout', async (req, res) => {
+    const session = await sessionManager.verifyToken(sessionManager.extractToken(req))
+    if (AUTH_REQUIRED && (!session || !sessionManager.checkCsrf(req, session))) return res.sendStatus(403)
     const raw = sessionManager.extractToken(req)
     if (raw) sessionManager.revokeToken(raw)
     res.json({ status: 'logged_out' })
 })
 
-app.post('/auth/sessions/:sessionId/revoke', requireAccess('session:revoke'), (req, res) => {
+app.post('/auth/sessions/:sessionId/revoke', requireAccess('session:revoke'), async (req, res) => {
     const ok = sessionManager.revokeBySessionId(req.params.sessionId)
+    if (ok && store) {
+        try {
+            await store.recordEvent({ eventId: 'revoke:' + crypto.randomUUID(), runId: 'security-audit',
+                type: 'SESSION_REVOKED', actor: actorOf(req.session) })
+        } catch { return res.status(503).json({ revoked: true, audit: 'unavailable' }) }
+    }
     res.json({ revoked: ok })
 })
 
 app.post('/devices/enroll', requireAccess('device:enroll'), async (req, res) => {
     try {
-        const dev = await deviceRegistry.enroll(req.body || {})
+        const dev = await deviceRegistry.enroll(req.body || {}, actorOf(req.session))
         res.status(201).json(dev)
     } catch (err) {
-        res.status(400).json({ error: err.message })
+        res.status(err.statusCode || 400).json({ error: 'Invalid registration or version' })
     }
 })
 
 app.post('/devices/:deviceId/revoke', requireAccess('device:revoke'), async (req, res) => {
     const ver = req.body?.registrationVersion ?? null
-    await deviceRegistry.revoke(req.params.deviceId, ver)
+    try {
+        if (!await deviceRegistry.revoke(req.params.deviceId, ver, actorOf(req.session))) return res.sendStatus(404)
+    } catch { return res.sendStatus(503) }
     res.json({ deviceId: req.params.deviceId, status: 'revoked' })
 })
 
 app.post('/readings', async (req, res) => {
     if (!checkRate(req.ip || 'local')) return res.status(429).json({ error: 'Rate limit exceeded' })
-    const result = await deviceRegistry.ingestReading(req.body)
+    let result
+    try {
+        if (AUTH_REQUIRED) {
+            const head = await store.pool.query('SELECT run_id FROM engine_cursor')
+            if (!head.rowCount || head.rows[0].run_id !== req.body?.runId) return res.status(409).json({ reason: 'wrong_run' })
+        }
+        result = await deviceRegistry.ingestReading(req.body)
+    } catch { return res.sendStatus(503) }
     if (!result.accepted) {
-        await logAuthDenial(`device:${req.body?.deviceId || 'unknown'}`, 'reading:ingest', result.reason)
+        await logAuthDenial('unverified_device', 'reading:ingest', result.reason)
         return res.status(result.status).json(result)
     }
     res.status(201).json(result)
 })
+
+app.get('/identity', requireAccess('identity:read_logs'), async (_req, res) => {
+    if (!AUTH_REQUIRED) return res.sendStatus(404)
+    try {
+        const { items } = await store.listEvents({ runId: 'security-audit' })
+        res.json({ sessions: sessionManager.list(), events: items })
+    } catch { res.sendStatus(503) }
+})
+
+for (const action of ['pause', 'resume']) {
+    app.post('/market/' + action, requireAccess('market:' + action), async (req, res) => {
+        if (!AUTH_REQUIRED || storageFault) return res.sendStatus(503)
+        try {
+            const { data } = await engine.post('/internal/market/' + action, {}, {
+                headers: { 'X-Gridium-Actor': actorOf(req.session) }, timeout: 1500,
+            })
+            await journal.sync(data.runId)
+            res.json(data)
+        } catch { res.sendStatus(503) }
+    })
+}
 
 app.use(createHistoryRouter(() => store, { authorize: authorizeHistoryRoute }))
 app.get('/health', (_req, res) => res.json({
@@ -267,16 +338,16 @@ app.get('/health', (_req, res) => res.json({
     storage: store ? (storageFault ? 'degraded' : 'postgresql') : 'unconfigured',
 }))
 
-app.get('/market-state', async (_req, res) => {
+app.get('/market-state', requireAccess('market:read'), async (_req, res) => {
     try {
         const { data } = await engine.get('/market-state', { timeout: 1000 })
-        res.json(data)
+        res.json(AUTH_REQUIRED ? marketView(data) : data)
     } catch {
         res.status(503).json({ error: 'AI engine offline' })
     }
 })
 
-app.post('/quote', async (req, res) => {
+app.post('/quote', requireAccess('quote:create'), async (req, res) => {
     try {
         const { data } = await engine.post('/quote', req.body, { timeout: 1000 })
         res.json(data)
@@ -296,9 +367,9 @@ app.post('/execute-trade', requireAccess('trade:execute', req => ({ nodeId: req.
     const reason = feed.stale()
     if (reason) return res.status(503).json({ status: 'rejected', reason })
     if (store) {
-        if (!validTrade(req.body) || req.body.nodeId !== 15) return res.sendStatus(422)
+        if (!validTrade(req.body) || req.body.nodeId !== (req.session?.nodeId ?? 15)) return res.sendStatus(422)
         try {
-            const result = await journal.trade(req.body, 'gateway')
+            const result = await journal.trade(req.body, actorOf(req.session), () => !AUTH_REQUIRED || sessionManager.active(req.session))
             return result.status === 'filled' ? res.json(result) : res.status(422).json({ detail: result })
         } catch (error) {
             if (error instanceof ConflictError) return res.status(409).json({ status: 'rejected', reason: error.message })
@@ -320,9 +391,16 @@ app.post('/execute-trade', requireAccess('trade:execute', req => ({ nodeId: req.
     }
 })
 
-app.get('/swap/:commandId', async (req, res) => {
+app.get('/swap/:commandId', requireAccess('order:read'), async (req, res) => {
     if (!/^[\w-]{1,80}$/.test(req.params.commandId)) return res.sendStatus(400)
     try {
+        if (AUTH_REQUIRED) {
+            const result = await store.pool.query(
+                'SELECT receipt FROM trade_intents JOIN engine_cursor USING(run_id) WHERE actor=$1 AND command_id=$2',
+                [actorOf(req.session), req.params.commandId])
+            if (!result.rows[0]?.receipt || result.rows[0].receipt.nodeId !== req.session.nodeId) return res.sendStatus(404)
+            return res.json(result.rows[0].receipt)
+        }
         const { data } = await engine.get('/swap/' + req.params.commandId, { timeout: 1000 })
         res.json(data)
     } catch (error) {
@@ -333,18 +411,19 @@ app.get('/swap/:commandId', async (req, res) => {
     }
 })
 
-app.get('/market-ledger', async (req, res) => {
+app.get('/market-ledger', requireAccess('market:read'), async (req, res) => {
     const rawLimit = Number(req.query.limit ?? 50)
     const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50
     try {
         const { data } = await engine.get('/market-ledger', { params: { limit }, timeout: 1000 })
-        res.json(data)
+        res.json(AUTH_REQUIRED ? { runId: data.runId, fillCount: data.fillCount, spotPrice: data.spotPrice,
+            energyWh: data.energyReserveWh, stableMinor: data.stableReserveMinor } : data)
     } catch {
         res.status(503).json({ error: 'AI engine offline' })
     }
 })
 
-app.get('/policy-status', async (_req, res) => {
+app.get('/policy-status', requireAccess('lab:read'), async (_req, res) => {
     try {
         const { data } = await engine.get('/policy-status', { timeout: 1000 })
         res.json(data)
@@ -353,7 +432,7 @@ app.get('/policy-status', async (_req, res) => {
     }
 })
 
-app.get('/policy-comparison', async (_req, res) => {
+app.get('/policy-comparison', requireAccess('lab:read'), async (_req, res) => {
     try {
         const { data } = await engine.get('/policy-comparison', { timeout: 1000 })
         res.json(data)
@@ -377,6 +456,7 @@ app.get('/node/:id', requireAccess('node:read', req => ({ nodeId: Number(req.par
 
 // ── Phase 5: zk-SNARK proof generation (for addLiquidityWithProof) ───
 app.post('/api/generate-proof', async (req, res) => {
+    if (AUTH_REQUIRED) return res.sendStatus(403)
     const { totalSolar, totalLoad } = req.body || {}
     if (!totalSolar || !totalLoad) {
         return res.status(400).json({ error: 'totalSolar and totalLoad required' })

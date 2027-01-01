@@ -153,9 +153,9 @@ class AegisEnv(gym.Env):
     """
     Custom Gymnasium environment for the AegisGrid microgrid protocol.
 
-    This class bridges the AegisGridPhysics model into a standardized RL 
-    interface. It implements a 7-dimensional observation space (load, gen, 
-    imbalance, reserves, price, SoC) and a 1-dimensional action space 
+    This class bridges the AegisGridPhysics model into a standardized RL
+    interface. It implements a 7-dimensional observation space (load, gen,
+    imbalance, reserves, price, SoC) and a 1-dimensional action space
     (swap fee).
 
     State Schema:
@@ -318,7 +318,7 @@ class AegisEnv(gym.Env):
             self.market,
             fee_bps,
             step=dispatch_step,
-            flexible_fraction=self.flexible_fraction,
+            flexible_fraction=0 if getattr(self, "market_paused", False) else self.flexible_fraction,
             wtp_micro_per_kwh=self.wtp_micro_per_kwh,
             wta_micro_per_kwh=self.wta_micro_per_kwh,
         )

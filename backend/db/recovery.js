@@ -44,7 +44,7 @@ async function applyReceipt(store, client, item, runId) {
         await store.recordEvent({
             eventId: runId + ':command:' + command.commandId, runId, step: command.effectiveStep,
             observedAt: item.observedAt, actor, source: 'operator', correlationId: command.commandId,
-            type: 'CHAOS', outcome: command.status, payload: { command: command.event, effectiveStep: command.effectiveStep },
+            type: command.event.startsWith('market_') ? 'MARKET_CONTROL' : 'CHAOS', outcome: command.status, payload: { command: command.event, effectiveStep: command.effectiveStep },
         }, client)
     }
 }
@@ -115,8 +115,14 @@ function recovery(store, engine) {
             if (prior?.receipt) return prior.receipt
             if (prior || !canExecute()) throw new Error('Pending reconciliation')
             try {
-                await engine.post('/swap', request, options(actor))
+                const config = options(actor)
+                config.headers['X-Gridium-Node'] = String(request.nodeId)
+                await engine.post('/swap', request, config)
             } catch (error) {
+                if (error.response?.status === 409) {
+                    await sync(runId)
+                    throw new ConflictError('Market or run changed')
+                }
                 if (error.response?.status !== 422) throw error
             }
             // Answer only from a committed database receipt. Never retry an economic operation here.

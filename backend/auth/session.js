@@ -1,5 +1,7 @@
 // Short-lived server-side sessions, scrypt credential hashing, revocation, Origin/CSRF checks, and rate limiting (Phase 7).
 const crypto = require('node:crypto')
+const { sealData, unsealData } = require('iron-session')
+const { ROLES } = require('./policy')
 
 const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -50,6 +52,8 @@ function createSessionManager({
     now = Date.now,
     onRevoke = null,
 } = {}) {
+    if (!Number.isSafeInteger(ttlMs) || ttlMs < 100 || ttlMs > DEFAULT_SESSION_TTL_MS) throw new Error('Invalid session lifetime')
+    const seal = { password: crypto.randomBytes(32).toString('hex'), ttl: Math.ceil(ttlMs / 1000) }
     const users = new Map()
     // Keyed by SHA-256 hash of raw bearer token so raw session secrets are never stored in memory maps.
     const sessions = new Map()
@@ -57,6 +61,12 @@ function createSessionManager({
     const allowedSet = new Set(allowedOrigins)
 
     function registerUser({ userId, username, password, role, nodeId = null }) {
+        if (![username, userId].every(x => typeof x === 'string' && /^[a-zA-Z0-9_.@-]{1,64}$/.test(x))
+            || users.has(username) || [...users.values()].some(u => u.userId === userId)
+            || !ROLES.includes(role) || typeof password !== 'string' || password.length < 8
+            || (role === 'prosumer' && (!Number.isInteger(nodeId) || nodeId < 0 || nodeId > 14))) {
+            throw new Error('Invalid lab identity')
+        }
         users.set(username, {
             userId,
             username,
@@ -66,13 +76,13 @@ function createSessionManager({
         })
     }
 
-    function authenticate(username, password) {
+    async function authenticate(username, password) {
         const user = users.get(username)
         if (!user || !verifyPassword(password, user.passwordHash)) return null
-        const token = crypto.randomBytes(32).toString('base64url')
+        const sessionId = crypto.randomUUID()
+        const token = await sealData({ sessionId }, seal)
         const csrfToken = crypto.randomBytes(16).toString('base64url')
         const tokenHash = hashToken(token)
-        const sessionId = crypto.randomUUID()
         const issuedAt = now()
         const record = {
             sessionId,
@@ -87,6 +97,8 @@ function createSessionManager({
             revoked: false,
         }
         sessions.set(tokenHash, record)
+        record.timer = setTimeout(() => revokeBySessionId(sessionId), ttlMs)
+        record.timer.unref()
         return {
             token,
             csrfToken,
@@ -98,16 +110,16 @@ function createSessionManager({
         }
     }
 
-    function verifyToken(rawToken) {
+    function active(record) {
+        return Boolean(record && !record.revoked && now() < record.expiresAt)
+    }
+
+    async function verifyToken(rawToken) {
         if (typeof rawToken !== 'string' || !rawToken) return null
         const record = sessions.get(hashToken(rawToken))
-        if (!record) return null
-        if (record.revoked) return null
-        if (now() >= record.expiresAt) {
-            record.revoked = true
-            return null
-        }
-        return record
+        if (!active(record)) return null
+        const { sessionId } = await unsealData(rawToken, seal)
+        return sessionId === record.sessionId && active(record) ? record : null
     }
 
     function extractToken(req) {
@@ -152,6 +164,8 @@ function createSessionManager({
         for (const rec of sessions.values()) {
             if (rec.sessionId === sessionId) {
                 rec.revoked = true
+                clearTimeout(rec.timer)
+                sessions.delete(rec.tokenHash)
                 found = true
             }
         }
@@ -174,6 +188,8 @@ function createSessionManager({
     }
 
     return {
+        active,
+        list: () => [...sessions.values()].filter(active).map(({ userId, role, sessionId }) => ({ userId, role, sessionId })),
         registerUser,
         authenticate,
         verifyToken,

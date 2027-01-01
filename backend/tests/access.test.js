@@ -59,10 +59,10 @@ test('password hashing, session expiry, and device Ed25519 enrollment/rotation/r
     const mgr = createSessionManager({ ttlMs: 1000, now: () => fakeNow })
     const testPass = crypto.randomBytes(8).toString('hex')
     mgr.registerUser({ userId: 'u0', username: 'p0', password: testPass, role: 'prosumer', nodeId: 0 })
-    const s = mgr.authenticate('p0', testPass)
-    assert.ok(mgr.verifyToken(s.token))
+    const s = await mgr.authenticate('p0', testPass)
+    assert.ok(await mgr.verifyToken(s.token))
     fakeNow += 1001
-    assert.equal(mgr.verifyToken(s.token), null)
+    assert.equal(await mgr.verifyToken(s.token), null)
 
     const store = createStore(dbUrl, { revision: 'phase7-dev' })
     await store.migrate()
@@ -143,6 +143,9 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         { userId: 'h0', username: 'home0', password: p0, role: 'prosumer', nodeId: 0 },
         { userId: 'h1', username: 'home1', password: p1, role: 'prosumer', nodeId: 1 },
         { userId: 'adm', username: 'admin', password: pAdm, role: 'admin' },
+        { userId: 'ops', username: 'operator', password: pAud, role: 'operator' },
+        { userId: 'runner', username: 'runner', password: pAud, role: 'lab_runner' },
+        { userId: 'analyst', username: 'analyst', password: pAud, role: 'analyst' },
         { userId: 'aud', username: 'auditor', password: pAud, role: 'auditor' },
     ]
     const pyBin = process.platform === 'win32'
@@ -197,6 +200,24 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         const sAdm = await login('admin', pAdm)
         const sAud = await login('auditor', pAud)
 
+        const ops = await login('operator', pAud)
+        const lab = await login('runner', pAud)
+        const analyst = await login('analyst', pAud)
+        const request = (user, route, body) => fetch(gwUrl + route, {
+            headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json',
+                Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': user.csrfToken },
+            ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+        })
+        for (const route of ['/market-state', '/market-ledger', '/policy-status', '/storage-status', '/swap/T17']) {
+            assert.equal((await fetch(gwUrl + route)).status, 401)
+        }
+        assert.equal((await request(ops, '/node/0')).status, 403)
+        assert.equal((await request(analyst, '/market-state')).status, 403)
+        assert.equal((await request(lab, '/policy-status')).status, 200)
+        assert.equal((await request(s0, '/identity')).status, 403)
+        assert.equal((await request(s0, '/market/pause', {})).status, 403)
+        assert.equal((await request(s0, '/history/runs')).status, 403)
+
         // Each prosumer reads its own node, is denied the other node and admin/operator routes.
         assert.equal((await fetch(gwUrl + '/node/0', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 200)
         assert.equal((await fetch(gwUrl + '/node/1', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 403)
@@ -226,17 +247,59 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         })).status, 403)
 
         // Open authenticated sockets for both households.
-        sock0 = io(gwUrl, { transports: ['websocket'], auth: { token: s0.token }, reconnection: false })
-        sock1 = io(gwUrl, { transports: ['websocket'], auth: { token: s1.token }, reconnection: false })
+        sock0 = io(gwUrl, { transports: ['websocket'], extraHeaders: { Origin: 'http://127.0.0.1:5173' }, auth: { token: s0.token }, reconnection: false })
+        sock1 = io(gwUrl, { transports: ['websocket'], extraHeaders: { Origin: 'http://127.0.0.1:5173' }, auth: { token: s1.token }, reconnection: false })
         await Promise.all([
             new Promise((resolve, reject) => { sock0.once('connect', resolve); sock0.once('connect_error', reject) }),
             new Promise((resolve, reject) => { sock1.once('connect', resolve); sock1.once('connect_error', reject) }),
         ])
 
+        const nextFrame = sock => new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('No household frame')), 8000)
+            sock.once('simulation_tick', data => { clearTimeout(timer); resolve(data) })
+        })
+        const [first, second] = await Promise.all([nextFrame(sock0), nextFrame(sock1)])
+        assert.deepEqual(first.nodes.map(n => n.nodeId), [0])
+        assert.deepEqual(second.nodes.map(n => n.nodeId), [1])
+        const run = first.runId
+        const terms = { side: 'energy_to_stable', amountIn: 100, minAmountOut: 0 }
+        assert.equal((await request(ops, '/market/pause', {})).status, 200)
+        assert.equal((await request(s0, '/quote', terms)).status, 409)
+        const paused = await (await request(ops, '/market-state')).json()
+        assert.equal(paused.paused, true)
+        assert.equal(paused.nodes, undefined)
+        assert.equal((await request(ops, '/market/resume', {})).status, 200)
+        await nextFrame(sock0)
+        const q = await (await request(s0, '/quote', terms)).json()
+        const trade = { ...terms, commandId: 'own-trade', quoteId: q.quoteId, nodeId: 0, expectedRunId: run, step: q.step }
+        assert.equal((await request(s1, '/execute-trade', trade)).status, 403)
+        const result = await request(s0, '/execute-trade', trade)
+        assert.equal(result.status, 200, await result.clone().text())
+        const fill = await result.json()
+        assert.equal(fill.nodeId, 0)
+        assert.equal((await (await request(s0, '/execute-trade', trade)).json()).deliveryId, fill.deliveryId)
+        assert.equal((await request(s1, '/swap/own-trade')).status, 404)
+        assert.equal((await request(s0, '/swap/own-trade')).status, 200)
+        const db = createStore(dbUrl)
+        const stored = await db.replayRun(run)
+        assert.equal(stored.orders.find(o => o.commandId === trade.commandId).actor, 'prosumer:h0')
+        assert.equal(stored.events.filter(e => e.type === 'MARKET_CONTROL' && e.actor === 'operator:ops').length, 2)
+        await db.close()
+        for (const route of ['/history/replay/' + run, '/history/ticks?runId=' + run, '/history/events?runId=' + run,
+            '/history/orders?runId=' + run, '/history/export?runId=' + run, '/history/export?format=csv&runId=' + run]) {
+            const audit = await request(sAud, route)
+            assert.equal(audit.status, 200)
+            assert.doesNotMatch(await audit.text(), /generationKW|loadKW|prosumer:h0|nodeId|wallets|own-trade/)
+        }
+
         // Prosumer cannot invoke chaos even while connected.
         const deniedAck = await sock0.timeout(2000).emitWithAck('chaos:cloud_cover', { commandId: 'bad', expectedRunId: 'x' })
         assert.equal(deniedAck.status, 'denied')
 
+        for (let i = 1; i <= 12; i++) {
+            const ack = await sock0.timeout(3000).emitWithAck('chaos:reset', { commandId: 'denied', expectedRunId: run })
+            if (i === 12) assert.equal(ack.reason, 'invalid_or_rate_limited')
+        }
         // Revoke home0's session while its socket is open -> disconnected; home1 stays alive!
         const revokedEvt = new Promise(resolve => sock0.once('auth_revoked', resolve))
         const revokeRes = await fetch(gwUrl + `/auth/sessions/${s0.sessionId}/revoke`, {
@@ -252,6 +315,9 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         assert.equal((await fetch(gwUrl + '/node/0', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 401)
         assert.equal((await fetch(gwUrl + '/node/1', { headers: { Authorization: `Bearer ${s1.token}` } })).status, 200)
         assert.equal(sock1.connected, true)
+        assert.equal((await nextFrame(sock1)).nodes[0].nodeId, 1)
+        const logs = await (await request(sAdm, '/identity')).json()
+        assert.ok(logs.events.some(e => e.type === 'SESSION_REVOKED' && e.actor === 'admin:adm'))
 
         // Auditor can read redacted security-audit denial logs with zero secrets exposed.
         const auditRes = await fetch(gwUrl + '/history/events?runId=security-audit', {
@@ -270,7 +336,7 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
 })
 
 test('TLS client rejects an untrusted self-signed certificate by default', async () => {
-    // Generate a disposable self-signed cert only if openssl is available locally.
+    // Generation errors must fail the check.
     const { execFileSync } = require('node:child_process')
     const fs = require('node:fs')
     const os = require('node:os')
@@ -281,11 +347,8 @@ test('TLS client rejects an untrusted self-signed certificate by default', async
     const keyPath = path.join(dir, 'k.pem')
     const certPath = path.join(dir, 'c.pem')
     try {
-        try {
-            execFileSync(openssl, ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath, '-days', '1', '-nodes', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore' })
-        } catch {
-            return // Skip cleanly only when openssl CLI is absent.
-        }
+        execFileSync(openssl, ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath,
+            '-days', '1', '-nodes', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore' })
         const srv = https.createServer({ key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) }, (_req, res) => {
             res.end('ok')
         })
@@ -293,9 +356,7 @@ test('TLS client rejects an untrusted self-signed certificate by default', async
         const port = srv.address().port
         try {
             await assert.rejects(
-                () => new Promise((resolve, reject) => {
-                    https.get(`https://127.0.0.1:${port}/`, resolve).on('error', reject)
-                }),
+                () => require('axios').get(`https://127.0.0.1:${port}/`, { proxy: false, maxRedirects: 0 }),
                 err => /DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY/.test(err.code || err.message),
             )
         } finally {
@@ -304,4 +365,18 @@ test('TLS client rejects an untrusted self-signed certificate by default', async
     } finally {
         fs.rmSync(dir, { recursive: true, force: true })
     }
+})
+
+test('a passive socket expires without sending another command', async () => {
+    const mgr = createSessionManager({ ttlMs: 150 })
+    const password = crypto.randomUUID()
+    mgr.registerUser({ userId: 'test', username: 'test', role: 'auditor', password })
+    const session = await mgr.authenticate('test', password)
+    let disconnected = false
+    const socket = new (require('node:events').EventEmitter)()
+    socket.disconnect = () => { disconnected = true }
+    mgr.attachSocket(session.sessionId, socket)
+    await new Promise(resolve => setTimeout(resolve, 275))
+    assert.equal(disconnected, true)
+    assert.equal(await mgr.verifyToken(session.token), null)
 })

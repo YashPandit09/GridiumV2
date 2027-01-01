@@ -88,7 +88,7 @@ def ready(jobs, children, timeout=90):
     for name, _, number, *_ in jobs:
         url = f"http://{LOCAL}:{number}"
         for route in (["/health"] if name == "engine" else
-                      ["/health", "/market-state"] if name == "gateway" else ["/"]):
+                      (["/health"] if os.getenv("AUTH_REQUIRED") == "1" else ["/health", "/market-state"]) if name == "gateway" else ["/"]):
             while True:
                 check_children(children)
                 try:

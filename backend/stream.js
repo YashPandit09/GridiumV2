@@ -75,7 +75,7 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
         return fault || timeFault(latest, now(), 1500, true)
     }
 
-    async function command(type, payload) {
+    async function command(type, payload, actor = null) {
         const { commandId, expectedRunId } = payload ?? {}
         const reject = reason => ({ status: 'rejected', reason, commandId })
         if (typeof commandId !== 'string' || !/^[\w-]{1,80}$/.test(commandId)) return reject('Invalid command ID')
@@ -84,7 +84,7 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
         const issuedOn = latest
         const priorFailures = failures
         try {
-            const { data } = await engine.post('/chaos', { type, expectedRunId, commandId }, { timeout: 1000 })
+            const { data } = await engine.post('/chaos', { type, expectedRunId, commandId }, { timeout: 1000, ...(actor ? { headers: { 'X-Gridium-Actor': actor } } : {}) })
             // A poll can lose the engine while this acknowledgement is in flight.
             if (stale() || failures !== priorFailures || timeFault(issuedOn, now(), 1500, true)) {
                 return reject(fault || 'Stale engine')

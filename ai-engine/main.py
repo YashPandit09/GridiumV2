@@ -126,7 +126,7 @@ class SwapRequest(BaseModel, strict=True, extra='forbid'):
     amountIn: int = Field(ge=1)
     minAmountOut: int = Field(ge=0)
     step: int = Field(ge=0)
-    nodeId: int = Field(ge=15, le=15)  # dedicated demo wallet, never a household
+    nodeId: int = Field(ge=0, le=15)
     quoteId: str = Field(min_length=1, max_length=80)
 
 
@@ -143,6 +143,7 @@ class Simulation:
         self.commands = OrderedDict()
         self.listeners = set()
         self.journal = None
+        self.env.market_paused = False
         self.observed_at = time.monotonic()
         self.status = policy_controller.status(online_learning_enabled=ENABLE_ONLINE_LEARNING)
         reference = (policy_controller.manifest or {}).get("validationResults", {}).get("reference")
@@ -191,6 +192,8 @@ class Simulation:
             listener.set()
 
     def quote(self, req: QuoteRequest):
+        if self.env.market_paused:
+            raise HTTPException(409, "Market paused")
         try:
             return self.env.market.create_quote(
                 req.side, req.amountIn, self.last_fee_bps,
@@ -203,6 +206,8 @@ class Simulation:
         if req.commandId.startswith("disp-"):
             raise HTTPException(400, "Reserved command prefix")
         prior = self.env.market.get_order(req.commandId)
+        if not prior and self.env.market_paused and not reconcile_only:
+            raise HTTPException(409, "Market paused")
         try:
             result = self.env.market.execute_swap(
                 command_id=req.commandId,
@@ -272,6 +277,8 @@ class Simulation:
 async def lifespan(application):
     simulation = Simulation()
     filename = os.environ.get("GRIDIUM_JOURNAL")
+    if (os.getenv("AUTH_REQUIRED") == "1" or os.getenv("RENDER") or os.getenv("IS_RENDER")) and len(ENGINE_SHARED_SECRET) < 32:
+        raise RuntimeError("Protected lab needs a service key")
     if filename or os.getenv("DATABASE_URL") or __name__ == "__main__":
         port = int(os.getenv("AI_PORT", "8001"))
         default = COMPARISON_PATH.parents[1] / "reports" / f"engine-{port}.sqlite"
@@ -297,6 +304,8 @@ ENGINE_SHARED_SECRET = os.getenv("ENGINE_SHARED_SECRET", "")
 @app.middleware("http")
 async def require_service_key(request: Request, call_next):
     # Phase 7: when ENGINE_SHARED_SECRET is configured, direct unauthenticated calls cannot bypass the gateway.
+    if request.headers.get("x-gridium-service-key") and not ENGINE_SHARED_SECRET:
+        return JSONResponse(status_code=503, content={"detail": "Engine service configuration mismatch"})
     if ENGINE_SHARED_SECRET and request.url.path != "/health":
         provided = request.headers.get("x-gridium-service-key", "")
         if not hmac.compare_digest(provided, ENGINE_SHARED_SECRET):
@@ -354,7 +363,7 @@ async def market_state():
     market = sim.env.market
     if not market.available():
         raise HTTPException(503, "Read-only ledger")
-    return dict(tick, k=market.k, spotPrice=market.spot_price, price=market.spot_price,
+    return dict(tick, paused=sim.env.market_paused, k=market.k, spotPrice=market.spot_price, price=market.spot_price,
                 marketRevision=len(market.fills), energyWh=market.energy_wh,
                 stableMinor=market.stable_minor, energyReserve=market.energy_wh / 1000,
                 stableReserve=market.stable_minor / 1_000_000,
@@ -370,6 +379,8 @@ async def post_quote(req: QuoteRequest):
 
 @app.post("/swap")
 async def post_swap(req: SwapRequest, request: Request):
+    if req.nodeId != 15 and (not ENGINE_SHARED_SECRET or request.headers.get("x-gridium-node") != str(req.nodeId)):
+        raise HTTPException(403, "Household binding required")
     return app.state.simulation.swap(req, request.headers.get("x-gridium-actor", "gateway"))
 
 
@@ -384,6 +395,8 @@ async def journal_page(after: int = 0):
 @app.post("/internal/reconcile")
 async def reconcile(req: SwapRequest, request: Request):
     # Never execute an unresolved intent. Seal absent IDs on the same writer as swaps.
+    if not app.state.simulation.journal or (req.nodeId != 15 and not ENGINE_SHARED_SECRET):
+        raise HTTPException(403, "Reconciliation unavailable")
     return app.state.simulation.swap(req, request.headers.get("x-gridium-actor", "gateway"), True)
 
 
@@ -412,17 +425,32 @@ async def clear(identity: CommandIdentity | None = None):
 
 
 @app.post("/chaos")
-async def chaos(req: Command):
-    return app.state.simulation.command(req)
+async def chaos(req: Command, request: Request):
+    return app.state.simulation.command(req, request.headers.get("x-gridium-actor", "operator"))
+
+
+@app.post("/internal/market/{action}")
+async def set_market(action: str, request: Request):
+    sim = app.state.simulation
+    if not ENGINE_SHARED_SECRET or action not in ("pause", "resume") or not sim.journal:
+        raise HTTPException(403, "Private market control")
+    sim.env.market_paused = action == "pause"
+    result = dict(status="recorded", event="market_" + action, commandId=str(uuid4()),
+                  runId=sim.run, effectiveStep=sim.step + 1)
+    sim.journal.save(sim, command=result, actor=request.headers["x-gridium-actor"])
+    return dict(result, paused=sim.env.market_paused)
 
 
 @app.post("/chaos/{event}")
 async def legacy_chaos(event: str, identity: CommandIdentity | None = None):
-    return await chaos(Command(type=event, **(identity.model_dump() if identity else {})))
+    return app.state.simulation.command(Command(type=event, **(identity.model_dump() if identity else {})))
 
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
+    if ENGINE_SHARED_SECRET and not hmac.compare_digest(ws.headers.get("x-gridium-service-key", ""), ENGINE_SHARED_SECRET):
+        await ws.close(code=1008)
+        return
     await ws.accept()
     sim = app.state.simulation
     changed = asyncio.Event()
