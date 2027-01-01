@@ -1,0 +1,24 @@
+{
+  "positive": [
+    "disputed",
+    "duplicate",
+    "stale",
+    "unknown",
+    "battery",
+    "oracle",
+    "unauthorized",
+    "volume",
+    "proof",
+    "delivery",
+    "outage"
+  ],
+  "interval": 24,
+  "negative": [
+    "normal",
+    "cloud",
+    "demand",
+    "noisy",
+    "withdrawal",
+    "price"
+  ]
+}

@@ -1,135 +1,52 @@
-const { ethers } = require("hardhat");
-
-async function main() {
-    console.log("Initiating Phase 2 Deployment Sequence...");
-
-    // ── 1. Fetch local testnet signers ──────────────────────────────
-    // Hardhat node pre-funds 20 wallets. We reserve index 1 for the Python DDPG Oracle.
-    const [deployer, oracleWallet, prosumer1, prosumer2] = await ethers.getSigners();
-    console.log(`[SYSTEM] Admin Deployer : ${deployer.address}`);
-    console.log(`[SYSTEM] Python AI Oracle: ${oracleWallet.address}`);
-    console.log(`[SYSTEM] Prosumer 1     : ${prosumer1.address}`);
-    console.log(`[SYSTEM] Prosumer 2     : ${prosumer2.address}`);
-
-    // ── 2. Deploy the Asset Layer (ERC-1155) ─────────────────────────
-    // EnergyToken constructor: (string memory uri_)
-    // The URI is a metadata template — {id} will be replaced by the token ID client-side
-    const EnergyToken = await ethers.getContractFactory("EnergyToken");
-    const energyToken = await EnergyToken.deploy(
-        "https://aegisgrid.local/api/token/{id}.json"
-    );
-    await energyToken.waitForDeployment();
-    const tokenAddress = await energyToken.getAddress();
-    console.log(`\n✅ [ASSET LAYER]  EnergyToken deployed at: ${tokenAddress}`);
-
-    // ── 3. Deploy Phase 4 zk-SNARK Verifier (mock until circuits/build.sh is run)
-    const EnergyProofVerifier = await ethers.getContractFactory("EnergyProofVerifier");
-    const verifier = await EnergyProofVerifier.deploy();
-    await verifier.waitForDeployment();
-    const verifierAddress = await verifier.getAddress();
-    console.log(`✅ [ZK LAYER]    EnergyProofVerifier at:  ${verifierAddress}`);
-
-    // ── 4. Deploy the Market Layer (AMM) ─────────────────────────────
-    // AegisAMM constructor: (tokenAddress, initialFeeBPS, zkVerifierAddress)
-    const AegisAMM = await ethers.getContractFactory("AegisAMM");
-    const aegisAMM = await AegisAMM.deploy(tokenAddress, 134, verifierAddress);
-    await aegisAMM.waitForDeployment();
-    const ammAddress = await aegisAMM.getAddress();
-    console.log(`✅ [MARKET LAYER] AegisAMM deployed at:    ${ammAddress}`);
-
-    // ── 5. Grant Oracle roles to the Python AI wallet ─────────────────
-    // EnergyToken: give oracle MINTER_ROLE (to mint LP shares) + ORACLE_ROLE
-    const MINTER_ROLE = ethers.id("MINTER_ROLE");
-    const ORACLE_ROLE = ethers.id("ORACLE_ROLE");
-
-    await energyToken.grantRole(MINTER_ROLE, oracleWallet.address);
-    await energyToken.grantRole(ORACLE_ROLE, oracleWallet.address);
-    // AegisAMM already grants RL_OPERATOR_ROLE and ORACLE_ROLE to deployer
-    // Grant them to the oracleWallet too so Python can call updateSwapFee()
-    const RL_OPERATOR_ROLE = ethers.id("RL_OPERATOR_ROLE");
-    await aegisAMM.grantRole(RL_OPERATOR_ROLE, oracleWallet.address);
-    await aegisAMM.grantRole(ORACLE_ROLE, oracleWallet.address);
-
-    console.log(`\n✅ [ROLES] Oracle wallet granted:`);
-    console.log(`   • EnergyToken.MINTER_ROLE`);
-    console.log(`   • EnergyToken.ORACLE_ROLE`);
-    console.log(`   • AegisAMM.RL_OPERATOR_ROLE  (DDPG fee updates)`);
-    console.log(`   • AegisAMM.ORACLE_ROLE       (slashing)`);
-
-    // ── 6. Seed the AMM with initial liquidity from the deployer ──────
-    // Mint tokens to deployer first, then add to pool
-    const ENERGY_ID = 1;
-    const STABLE_ID = 0;
-    const INITIAL_ENERGY = ethers.parseUnits("5000", 0);  // 5000 kWh tokens
-    const INITIAL_STABLE = ethers.parseUnits("421", 0);   // 421 USDC tokens
-
-    await energyToken.mint(deployer.address, ENERGY_ID, INITIAL_ENERGY, "0x");
-    await energyToken.mint(deployer.address, STABLE_ID, INITIAL_STABLE, "0x");
-    console.log(`\n✅ [MINT]  Seeded deployer with initial tokens`);
-
-    // Approve AMM to pull tokens from deployer, then add liquidity
-    await energyToken.setApprovalForAll(ammAddress, true);
-    const tx = await aegisAMM.addLiquidity(INITIAL_ENERGY, INITIAL_STABLE);
-    await tx.wait();
-    const [x, y, k] = await Promise.all([
-        aegisAMM.energyReserve(),
-        aegisAMM.stableReserve(),
-        aegisAMM.k(),
-    ]);
-    console.log(`✅ [POOL]  Liquidity seeded:`);
-    console.log(`   x (energy) = ${x.toString()} kWh`);
-    console.log(`   y (stable) = ${y.toString()} USDC`);
-    console.log(`   k          = ${k.toString()}`);
-    console.log(`   spot price = ${(Number(y) / Number(x)).toFixed(6)} USDC/kWh`);
-
-    // ── 7. Print deployment summary ───────────────────────────────────
-    console.log(`
-╔══════════════════════════════════════════════════════════════╗
-║  AEGISGRID PHASE 2 — DEPLOYMENT COMPLETE                     ║
-╠══════════════════════════════════════════════════════════════╣
-║  EnergyToken : ${tokenAddress}  ║
-║  AegisAMM   : ${ammAddress}  ║
-╠══════════════════════════════════════════════════════════════╣
-║  Oracle Wallet (Index 1):                                    ║
-║  ${oracleWallet.address}                    ║
-╠══════════════════════════════════════════════════════════════╣
-║  ⚠️  NEXT STEP: Paste AegisAMM address into physics_oracle.py ║
-╚══════════════════════════════════════════════════════════════╝
-`);
-
-    // ── 8. Write deployment info to JSON for Python to consume ────────
-    const fs = require("fs");
-    const deploymentInfo = {
-        network: "localhost",
-        chainId: 31337,
-        deployedAt: new Date().toISOString(),
-        contracts: {
-            EnergyToken: tokenAddress,
-            EnergyProofVerifier: verifierAddress,
-            AegisAMM: ammAddress,
-        },
-        wallets: {
-            deployer: deployer.address,
-            oracle: oracleWallet.address,
-            prosumer1: prosumer1.address,
-            prosumer2: prosumer2.address,
-        },
-        initialPool: {
-            energyReserve: x.toString(),
-            stableReserve: y.toString(),
-            k: k.toString(),
-        },
-    };
-
-    fs.writeFileSync(
-        "../ai-engine/deployment.json",
-        JSON.stringify(deploymentInfo, null, 2)
-    );
-    console.log("✅ [FILE]  deployment.json written to ai-engine/deployment.json");
-    console.log("           Python OracleBridge will auto-load this on next start.");
+const {ethers, artifacts} = require("hardhat")
+const fs = require("node:fs")
+const path = require("node:path")
+async function deploy(verifier=ethers.ZeroAddress) {
+    const [admin,oracle,lp,trader] = await ethers.getSigners()
+    if ((await ethers.provider.getNetwork()).chainId !== 31337n) throw Error("Expected local chain 31337")
+    const token = await ethers.deployContract("EnergyToken",[""])
+    await token.waitForDeployment()
+    const amm = await ethers.deployContract("AegisAMM",[token.target,134,verifier])
+    await amm.waitForDeployment()
+    const roles = [
+        [token,await token.SETTLEMENT_ROLE(),amm.target],[token,await token.ORACLE_ROLE(),oracle.address],
+        [amm,await amm.ORACLE_ROLE(),oracle.address],[amm,await amm.RL_OPERATOR_ROLE(),oracle.address]
+    ]
+    for (const [contract,role,owner] of roles) await (await contract.grantRole(role,owner)).wait()
+    for (const owner of [lp,trader]) {
+        await (await token.mintBatch(owner.address,[1,0],[10000000,842000000],"0x")).wait()
+        await (await token.connect(owner).setApprovalForAll(amm.target,true)).wait()
+    }
+    await (await amm.connect(lp).addLiquidity(5000000,421000000)).wait()
+    const deployment = await amm.deploymentTransaction().wait()
+    const manifest = {version:1,chainId:31337,block:deployment.blockNumber,blockHash:deployment.blockHash,
+        contracts:{EnergyToken:token.target,AegisAMM:amm.target},wallets:{admin:admin.address,oracle:oracle.address,lp:lp.address,trader:trader.address},
+        abi:{EnergyToken:(await artifacts.readArtifact("EnergyToken")).abi,AegisAMM:(await artifacts.readArtifact("AegisAMM")).abi},
+        ids:{energy:1,stable:0},verifier}
+    manifest.calls = {energy:amm.interface.encodeFunctionData("energyReserve"),stable:amm.interface.encodeFunctionData("stableReserve"),
+        fee:amm.interface.encodeFunctionData("swapFeeBPS"),energyBalance:token.interface.encodeFunctionData("balanceOf",[amm.target,1]),
+        stableBalance:token.interface.encodeFunctionData("balanceOf",[amm.target,0])}
+    manifest.topics = Object.fromEntries(amm.interface.fragments.filter(f=>f.type==="event").map(f=>[f.topicHash,f.name]))
+    manifest.checks = roles.map(([contract,role,owner])=>({
+        to:contract.target,data:contract.interface.encodeFunctionData("hasRole",[role,owner]),expected:"1"
+    }))
+    for (const [method,value] of [["ENERGY_TOKEN_ID",1],["STABLE_TOKEN_ID",0],["zkVerifier",verifier],["token",token.target]]) {
+        manifest.checks.push({to:amm.target,data:amm.interface.encodeFunctionData(method),expected:BigInt(value).toString()})
+    }
+    const sources = ["contracts/AegisAMM.sol","contracts/EnergyToken.sol","contracts/EnergyProofVerifier.sol",
+        "contracts/EvidenceRegistry.sol","contracts/IEnergyProofVerifier.sol","hardhat.config.js","package-lock.json"]
+    const hash = require("node:crypto").createHash("sha256")
+    for (const source of sources) hash.update(fs.readFileSync(path.join(__dirname,"..",source),"utf8").replaceAll("\r\n","\n"))
+    manifest.revision = hash.digest("hex")
+    if (await token.balanceOf(amm.target,1)!==5000000n || await token.balanceOf(amm.target,0)!==421000000n)
+        throw Error("Seed custody mismatch")
+    for (const check of manifest.checks) {
+        if (BigInt(await ethers.provider.call({to:check.to,data:check.data})).toString()!==check.expected)
+            throw Error("Deployment check failed")
+    }
+    return {token,amm,admin,oracle,lp,trader,manifest}
 }
-
-main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-});
+module.exports = {deploy}
+if(require.main === module) deploy().then(({manifest})=>{
+    fs.writeFileSync(path.join(__dirname,"../../ai-engine/deployment.json"),JSON.stringify(manifest,null,2))
+}).catch(e=>{console.error(e);process.exitCode=1})

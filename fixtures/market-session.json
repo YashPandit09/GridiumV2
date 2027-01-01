@@ -1,0 +1,151 @@
+{
+  "runId": "market-session",
+  "slot": "energy-1",
+  "step": 1,
+  "fills": [
+    {
+      "runId": "market-session",
+      "step": 1,
+      "nodeId": 0,
+      "commandId": "order-1",
+      "deliveryId": "fill-1",
+      "status": "filled",
+      "side": "stable_to_energy",
+      "amountIn": 4000000,
+      "amountOut": 1000,
+      "feeAmount": 0,
+      "feeBps": 0
+    },
+    {
+      "runId": "market-session",
+      "step": 1,
+      "nodeId": 1,
+      "commandId": "order-2",
+      "deliveryId": "fill-2",
+      "status": "filled",
+      "side": "energy_to_stable",
+      "amountIn": 2000,
+      "amountOut": 10000000,
+      "feeAmount": 0,
+      "feeBps": 0
+    },
+    {
+      "runId": "market-session",
+      "step": 1,
+      "nodeId": 2,
+      "commandId": "order-3",
+      "deliveryId": "fill-3",
+      "status": "filled",
+      "side": "stable_to_energy",
+      "amountIn": 3000000,
+      "amountOut": 1000,
+      "feeAmount": 0,
+      "feeBps": 0
+    },
+    {
+      "runId": "market-session",
+      "step": 1,
+      "nodeId": 3,
+      "commandId": "order-4",
+      "deliveryId": "fill-4",
+      "status": "filled",
+      "side": "energy_to_stable",
+      "amountIn": 1000,
+      "amountOut": 4000000,
+      "feeAmount": 0,
+      "feeBps": 0
+    },
+    {
+      "runId": "market-session",
+      "step": 1,
+      "nodeId": 4,
+      "commandId": "order-5",
+      "deliveryId": "fill-5",
+      "status": "filled",
+      "side": "stable_to_energy",
+      "amountIn": 18000000,
+      "amountOut": 3000,
+      "feeAmount": 0,
+      "feeBps": 0
+    }
+  ],
+  "accounting": {
+    "opening": {
+      "energyWh": 0,
+      "stableMinor": 0,
+      "costMinor": 0
+    },
+    "fills": [
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 0,
+        "commandId": "order-a",
+        "deliveryId": "fill-a",
+        "status": "filled",
+        "side": "stable_to_energy",
+        "amountIn": 6000000,
+        "amountOut": 2000,
+        "feeAmount": 0,
+        "feeBps": 0
+      },
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 0,
+        "commandId": "order-b",
+        "deliveryId": "fill-b",
+        "status": "filled",
+        "side": "stable_to_energy",
+        "amountIn": 10000000,
+        "amountOut": 2000,
+        "feeAmount": 0,
+        "feeBps": 0
+      },
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 0,
+        "commandId": "order-c",
+        "deliveryId": "fill-c",
+        "status": "filled",
+        "side": "energy_to_stable",
+        "amountIn": 1000,
+        "amountOut": 6000000,
+        "feeAmount": 0,
+        "feeBps": 0
+      },
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 1,
+        "commandId": "order-mark",
+        "deliveryId": "fill-mark",
+        "status": "filled",
+        "side": "stable_to_energy",
+        "amountIn": 5000000,
+        "amountOut": 1000,
+        "feeAmount": 0,
+        "feeBps": 0
+      }
+    ],
+    "postings": [
+      {
+        "nodeId": 0,
+        "runId": "market-session",
+        "slot": "energy-1",
+        "kind": "deposit",
+        "time": 946684799999,
+        "amount": 20000000
+      },
+      {
+        "nodeId": 0,
+        "runId": "market-session",
+        "slot": "energy-1",
+        "kind": "withdrawal",
+        "time": 946684800001,
+        "amount": 5000000
+      }
+    ]
+  }
+}

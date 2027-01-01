@@ -1,0 +1,363 @@
+{
+  "tx": "0x97749e58a39ef525e11a61f1e85d0afb102061966e83322dd58a4d9aed9368bb",
+  "missingArtifact": "unavailable",
+  "repeat": "blocked",
+  "original": "match",
+  "edited": "inconsistent",
+  "requests": [
+    {
+      "path": "/chain/proof",
+      "method": "GET"
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getBlockByNumber"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getCode",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_accounts",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/surplus-worker.js",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/snarkjs.min.js",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/energy.wasm",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/energy.zkey",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/key.json",
+      "method": "GET"
+    },
+    {
+      "path": "/chain/proof",
+      "method": "GET"
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getBlockByNumber"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getCode",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_accounts",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/surplus-worker.js",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/snarkjs.min.js",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/energy.wasm",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/energy.zkey",
+      "method": "GET"
+    },
+    {
+      "path": "/proof/key.json",
+      "method": "GET"
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_blockNumber"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_estimateGas"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_sendTransaction"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId",
+        "eth_getTransactionByHash"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId",
+        "eth_getTransactionReceipt"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/chain/proof",
+      "method": "GET"
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getBlockByNumber"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getCode",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_accounts",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/chain/proof",
+      "method": "GET"
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getBlockByNumber"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId",
+        "eth_getTransactionReceipt"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/chain/proof",
+      "method": "GET"
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_getBlockByNumber"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_chainId",
+        "eth_getTransactionReceipt"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    },
+    {
+      "path": "/",
+      "method": "POST",
+      "rpc": [
+        "eth_call",
+        "eth_chainId"
+      ]
+    }
+  ]
+}

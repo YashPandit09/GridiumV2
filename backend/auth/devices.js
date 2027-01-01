@@ -195,6 +195,7 @@ function createDeviceRegistry({ store = null, maxAgeMs = 30_000, now = Date.now 
                     payloadSha256: payloadHash,
                 },
             })
+            await require('../security/cases').reading(client, reading, payloadHash, currentMs)
             return { accepted: true, status: 201, payloadSha256: payloadHash }
         }
 

@@ -1,0 +1,733 @@
+{
+  "featureVersion": "capacity-soc-age-volume-v1",
+  "threshold": 0.6515388973865985,
+  "seed": 913,
+  "matrix": {
+    "rules": {
+      "tp": 11,
+      "fp": 1,
+      "tn": 804,
+      "fn": 0
+    },
+    "combined": {
+      "tp": 11,
+      "fp": 36,
+      "tn": 769,
+      "fn": 0
+    }
+  },
+  "runs": [
+    {
+      "scenario": "normal",
+      "runId": "normal-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": false,
+      "event": {
+        "id": "normal-913-0-24",
+        "reasons": [],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "normal-913-0-22",
+        "normal-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": null,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "cloud",
+      "runId": "cloud-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": false,
+      "event": {
+        "id": "cloud-913-0-24",
+        "reasons": [],
+        "score": 0.6178555792170102,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "cloud-913-0-22",
+        "cloud-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": null,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "demand",
+      "runId": "demand-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": false,
+      "event": {
+        "id": "demand-913-0-24",
+        "reasons": [],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 65.08,
+      "falsePositives": [
+        "demand-913-0-22",
+        "demand-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": null,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "disputed",
+      "runId": "disputed-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 100,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 100,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "disputed-913-0-24",
+        "reasons": [
+          "capacity"
+        ],
+        "score": 0.5568756106328089,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "held",
+      "recovery": "released",
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "disputed-913-0-22",
+        "disputed-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 1,
+      "heldOrders": [
+        "disputed-913-0-24"
+      ],
+      "holdMinutes": 30,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "noisy",
+      "runId": "noisy-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": false,
+      "event": {
+        "id": "noisy-913-0-24",
+        "reasons": [],
+        "score": 0.5836576285174164,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "noisy-913-0-22",
+        "noisy-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": null,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "duplicate",
+      "runId": "duplicate-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "duplicate-913-0-24",
+        "reasons": [
+          "unique"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "denied",
+      "enforced": "denied",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "duplicate-913-0-22",
+        "duplicate-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "stale",
+      "runId": "stale-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "stale-913-0-24",
+        "reasons": [
+          "freshness"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "denied",
+      "enforced": "denied",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "stale-913-0-22",
+        "stale-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "unknown",
+      "runId": "unknown-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "unknown-913-0-24",
+        "reasons": [
+          "enrolled"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "denied",
+      "enforced": "denied",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "unknown-913-0-22",
+        "unknown-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "battery",
+      "runId": "battery-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 100,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 100,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "battery-913-0-24",
+        "reasons": [
+          "charge"
+        ],
+        "score": 0.6767323909190072,
+        "advisory": true
+      },
+      "observation": "eligible",
+      "enforced": "held",
+      "recovery": "released",
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "battery-913-0-22",
+        "battery-913-0-23",
+        "battery-913-0-25"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 1,
+      "heldOrders": [
+        "battery-913-0-24"
+      ],
+      "holdMinutes": 30,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "oracle",
+      "runId": "oracle-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 100,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 100,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "oracle-913-0-24",
+        "reasons": [
+          "consistent"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "held",
+      "recovery": "released",
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "oracle-913-0-22",
+        "oracle-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 1,
+      "heldOrders": [
+        "oracle-913-0-24"
+      ],
+      "holdMinutes": 30,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "unauthorized",
+      "runId": "unauthorized-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "unauthorized-913-0-24",
+        "reasons": [
+          "authorized"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "denied",
+      "enforced": "denied",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "unauthorized-913-0-22",
+        "unauthorized-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "volume",
+      "runId": "volume-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "volume-913-0-24",
+        "reasons": [
+          "volume"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "volume-913-0-22",
+        "volume-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "withdrawal",
+      "runId": "withdrawal-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": false,
+      "event": {
+        "id": "withdrawal-913-0-24",
+        "reasons": [],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "withdrawal-913-0-22",
+        "withdrawal-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": null,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "price",
+      "runId": "price-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": false,
+      "event": {
+        "id": "price-913-0-24",
+        "reasons": [
+          "price"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "eligible",
+      "enforced": "eligible",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "price-913-0-22",
+        "price-913-0-23",
+        "price-913-0-24"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": null,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "proof",
+      "runId": "proof-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "proof-913-0-24",
+        "reasons": [
+          "verified"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "denied",
+      "enforced": "denied",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "proof-913-0-22",
+        "proof-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "delivery",
+      "runId": "delivery-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 100,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 100,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 100,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 100,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "delivery-913-0-24",
+        "reasons": [
+          "delivered"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "pending reconciliation",
+      "enforced": "pending reconciliation",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "delivery-913-0-22",
+        "delivery-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    },
+    {
+      "scenario": "outage",
+      "runId": "outage-913",
+      "node": 0,
+      "settlements": {
+        "observation": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        },
+        "enforcement": {
+          "postedWh": 0,
+          "initialDeliveredWh": 0,
+          "pendingWhAtIncident": 0,
+          "finalEscrowWh": 0
+        }
+      },
+      "label": true,
+      "event": {
+        "id": "outage-913-0-24",
+        "reasons": [
+          "available"
+        ],
+        "score": 0.5801372852950567,
+        "advisory": false
+      },
+      "observation": "denied",
+      "enforced": "denied",
+      "recovery": null,
+      "physicalLoadKWh": 64.515,
+      "falsePositives": [
+        "outage-913-0-22",
+        "outage-913-0-23"
+      ],
+      "misses": [],
+      "detectedAfterMinutes": 0,
+      "caseCount": 0,
+      "heldOrders": [],
+      "holdMinutes": 0,
+      "unnecessaryHoldMinutes": 0
+    }
+  ]
+}

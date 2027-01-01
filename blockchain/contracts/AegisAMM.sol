@@ -5,6 +5,7 @@ import "@openzeppelin/contracts/access/AccessControl.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./EnergyToken.sol";
 import "./IEnergyProofVerifier.sol";
+import "./EnergyProofVerifier.sol";
 
 /**
  * @title  AegisAMM
@@ -19,7 +20,7 @@ import "./IEnergyProofVerifier.sol";
  *
  * Key Functions:
  *   addLiquidity()             → Seed the pool with energy + stable (no proof)
- *   addLiquidityWithProof()   → Add energy + stable with zk-SNARK proof (Phase 4 privacy)
+ *   addLiquidityWithProof()   → Consume a surplus allocation on a proof-enabled pool
  *   swapStableForEnergy()  → Primary trade: pay USDC, receive kWh
  *   swapEnergyForStable()  → Reverse trade: sell kWh, receive USDC
  *   updateSwapFee()        → Called by Python DDPG agent (RL_OPERATOR_ROLE)
@@ -48,7 +49,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
     EnergyToken public immutable token;
     address public immutable zkVerifier; // Phase 4: address(0) = proof path disabled
 
-    uint256 public energyReserve;   // x  (kWh token units)
+    uint256 public energyReserve;   // x  (Wh)
     uint256 public stableReserve;   // y  (stablecoin units)
     uint256 public k;               // invariant:  x · y = k
     uint256 public swapFeeBPS;      // DDPG-controlled fee in basis points (default 134 = 1.34 %)
@@ -90,7 +91,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         uint256 collateralSeized,
         uint256 redistributedToPool
     );
-    event EnergyCommitted(address indexed node, uint256 amountKWh);
+    event EnergyCommitted(address indexed node, uint256 amountWh);
 
     // ── Constructor ───────────────────────────────────────────────────
     /**
@@ -106,16 +107,27 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         );
         token = EnergyToken(tokenAddress);
         swapFeeBPS = initialFeeBPS;
+        require(verifierAddress == address(0) || verifierAddress.codehash == keccak256(type(EnergyProofVerifier).runtimeCode), "Unexpected verifier");
         zkVerifier = verifierAddress;
 
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
-        _grantRole(RL_OPERATOR_ROLE, msg.sender);  // DDPG bridge
-        _grantRole(ORACLE_ROLE, msg.sender);        // Python oracle
     }
 
     // ════════════════════════════════════════════════════════════════
     //  LIQUIDITY
     // ════════════════════════════════════════════════════════════════
+
+    bool public paused;
+    event PauseChanged(bool paused);
+    function setPaused(bool value) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        paused = value;
+        emit PauseChanged(value);
+    }
+    modifier trading() {
+        require(!paused, "Pool paused");
+        require(token.balanceOf(address(this), 0) == stableReserve && token.balanceOf(address(this), 1) == energyReserve, "Custody mismatch");
+        _;
+    }
 
     /**
      * @notice Seed the AMM pool with initial liquidity.
@@ -125,10 +137,14 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
      * @param stableIn Amount of stablecoin (ID 0) to deposit
      */
     function addLiquidity(uint256 energyIn, uint256 stableIn)
-        external
+        external trading
         nonReentrant
         returns (uint256 shares)
     {
+        return _deposit(energyIn, stableIn);
+    }
+
+    function _deposit(uint256 energyIn, uint256 stableIn) private returns (uint256 shares) {
         require(energyIn > 0 && stableIn > 0, "AegisAMM: zero liquidity");
 
         // Transfer both token types in one gas-efficient batch call
@@ -160,58 +176,36 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         emit LiquidityAdded(msg.sender, energyIn, stableIn, shares);
     }
 
-    /**
-     * @notice Add liquidity with zk-SNARK proof (Phase 4 privacy).
-     *         Proves the prosumer has at least `amountToSell` excess energy
-     *         (amount_to_sell = total_solar - total_load) without revealing solar/load.
-     * @param amountToSell Energy (kWh) to add — must match the circuit's public output
-     * @param stableIn     Stablecoin to add
-     * @param proofA       Groth16 proof point A (uint256[2])
-     * @param proofB       Groth16 proof point B (uint256[2][2])
-     * @param proofC       Groth16 proof point C (uint256[2])
-     */
+    struct Allocation {
+        address owner;
+        uint64 expires;
+        uint16 amountWh;
+        bool used;
+    }
+    mapping(uint64 => Allocation) public allocations;
+    event SurplusDeposited(uint64 indexed record, address indexed owner, uint256 amountWh, uint256 shares);
+
+    /// One opaque record per accepted meter interval. The oracle checks outstanding sales.
+    function authorizeSurplus(uint64 record, address owner, uint16 amountWh, uint64 expires)
+        external onlyRole(ORACLE_ROLE) trading
+    {
+        require(record != 0 && allocations[record].owner == address(0), "Record already assigned");
+        require(owner != address(0) && amountWh > 0 && expires > block.timestamp, "Invalid allocation");
+        allocations[record] = Allocation(owner, expires, amountWh, false);
+    }
+
     function addLiquidityWithProof(
-        uint256 amountToSell,
-        uint256 stableIn,
-        uint256[2] calldata proofA,
-        uint256[2][2] calldata proofB,
-        uint256[2] calldata proofC
-    ) external nonReentrant returns (uint256 shares) {
-        require(zkVerifier != address(0), "AegisAMM: zk verifier not set");
-        require(amountToSell > 0 && stableIn > 0, "AegisAMM: zero liquidity");
-
-        uint256[1] memory pubSignals;
-        pubSignals[0] = amountToSell;
-        require(
-            IEnergyProofVerifier(zkVerifier).verifyProof(proofA, proofB, proofC, pubSignals),
-            "AegisAMM: invalid zk proof"
-        );
-
-        // Same liquidity logic as addLiquidity(amountToSell, stableIn)
-        uint256[] memory ids     = new uint256[](2);
-        uint256[] memory amounts = new uint256[](2);
-        ids[0] = ENERGY_TOKEN_ID; amounts[0] = amountToSell;
-        ids[1] = STABLE_TOKEN_ID; amounts[1] = stableIn;
-        token.safeBatchTransferFrom(msg.sender, address(this), ids, amounts, "");
-
-        if (totalLPShares == 0) {
-            shares = _sqrt(amountToSell * stableIn);
-        } else {
-            uint256 sharesByEnergy = (amountToSell * totalLPShares) / energyReserve;
-            uint256 sharesByStable = (stableIn * totalLPShares) / stableReserve;
-            shares = sharesByEnergy < sharesByStable ? sharesByEnergy : sharesByStable;
-        }
-
-        require(shares > 0, "AegisAMM: zero LP shares");
-
-        energyReserve += amountToSell;
-        stableReserve += stableIn;
-        k = energyReserve * stableReserve;
-
-        totalLPShares         += shares;
-        lpShares[msg.sender] += shares;
-
-        emit LiquidityAdded(msg.sender, amountToSell, stableIn, shares);
+        uint64 record, uint256 amountWh, uint256 stableIn,
+        uint256[2] calldata a, uint256[2][2] calldata b, uint256[2] calldata c
+    ) external trading nonReentrant returns (uint256 shares) {
+        require(zkVerifier != address(0), "Verifier disabled");
+        Allocation storage allocation = allocations[record];
+        require(allocation.owner == msg.sender && !allocation.used, "Unavailable allocation");
+        require(block.timestamp < allocation.expires && allocation.amountWh == amountWh, "Ineligible amount or expiry");
+        require(IEnergyProofVerifier(zkVerifier).verifyProof(a, b, c, [amountWh, uint256(record)]), "Invalid surplus proof");
+        allocation.used = true;
+        shares = _deposit(amountWh, stableIn);
+        emit SurplusDeposited(record, msg.sender, amountWh, shares);
     }
 
     /**
@@ -219,7 +213,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
      * @param shares Number of LP shares to redeem
      */
     function removeLiquidity(uint256 shares)
-        external
+        external trading
         nonReentrant
         returns (uint256 energyOut, uint256 stableOut)
     {
@@ -264,7 +258,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
      * @param minEnergyOut   Slippage guard — revert if energy received < this
      */
     function swapStableForEnergy(uint256 stableIn, uint256 minEnergyOut)
-        external
+        external trading
         nonReentrant
         returns (uint256 energyOut)
     {
@@ -277,7 +271,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
 
         // ── x · y = k  →  Δx = x - k / (y + Δy_net) ────────────────
         uint256 newStableReserve  = stableReserve + stableInNetFee;
-        uint256 newEnergyReserve  = k / newStableReserve;          // integer division (rounds down → user-safe)
+        uint256 newEnergyReserve  = energyReserve - energyReserve * stableInNetFee / newStableReserve;          // integer division (rounds down → user-safe)
         energyOut                 = energyReserve - newEnergyReserve;
 
         require(energyOut > 0,           "AegisAMM: zero output");
@@ -311,7 +305,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
      * @param minStableOut  Slippage guard
      */
     function swapEnergyForStable(uint256 energyIn, uint256 minStableOut)
-        external
+        external trading
         nonReentrant
         returns (uint256 stableOut)
     {
@@ -322,7 +316,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         uint256 energyInNetFee = energyIn - feeAmount;
 
         uint256 newEnergyReserve = energyReserve + energyInNetFee;
-        uint256 newStableReserve = k / newEnergyReserve;
+        uint256 newStableReserve = stableReserve - stableReserve * energyInNetFee / newEnergyReserve;
         stableOut                = stableReserve - newStableReserve;
 
         require(stableOut > 0,           "AegisAMM: zero output");
@@ -349,7 +343,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
      *         Fee bounded to [0.10%, 5.00%] to prevent runaway pricing.
      * @param newFeeBPS New fee in basis points (e.g. 134 = 1.34%)
      */
-    function updateSwapFee(uint256 newFeeBPS) external onlyRole(RL_OPERATOR_ROLE) {
+    function updateSwapFee(uint256 newFeeBPS) external trading onlyRole(RL_OPERATOR_ROLE) {
         require(
             newFeeBPS >= MIN_SWAP_FEE_BPS && newFeeBPS <= MAX_SWAP_FEE_BPS,
             "AegisAMM: fee out of range"
@@ -364,72 +358,38 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
     // ════════════════════════════════════════════════════════════════
 
     /**
-     * @notice Prosumer commits to delivering `amountKWh` of energy.
+     * @notice Prosumer commits to delivering `amountWh` of energy.
      *         Must lock collateral in EnergyToken before calling.
-     * @param amountKWh kWh units the prosumer guarantees to inject
+     * @param amountWh Wh units the prosumer guarantees to inject
      */
-    function commitEnergyDelivery(uint256 amountKWh) external {
-        require(amountKWh > 0, "AegisAMM: zero commitment");
+    function commitEnergyDelivery(uint256 amountWh) external trading {
+        require(!token.deliveryFailed(msg.sender), "Failure pending");
+        require(amountWh > 0, "AegisAMM: zero commitment");
         require(
             token.collateralLocked(msg.sender) > 0,
             "AegisAMM: lock collateral first"
         );
-        energyCommitments[msg.sender] += amountKWh;
-        emit EnergyCommitted(msg.sender, amountKWh);
+        energyCommitments[msg.sender] += amountWh;
+        emit EnergyCommitted(msg.sender, amountWh);
     }
 
     // ════════════════════════════════════════════════════════════════
     //  SLASH BAD ACTOR  (adversarial enforcement layer)
     // ════════════════════════════════════════════════════════════════
 
-    /**
-     * @notice Seize collateral from a node that failed to deliver committed energy.
-     *
-     * Mechanism:
-     *   1. Oracle calls EnergyToken.flagDeliveryFailure(node) → sets deliveryFailed[node] = true
-     *   2. Anyone (or oracle) then calls slashBadActor() on this contract
-     *   3. 50% of locked collateral is seized and injected into the stable reserve
-     *      (compensates LPs and restores pool balance)
-     *   4. Remaining 50% is returned to the node (partial mercy)
-     *
-     * @param node  Address of the misbehaving prosumer node
-     */
-    function slashBadActor(address node) external nonReentrant {
-        // ── Pre-conditions ────────────────────────────────────────────
-        require(node != address(0), "AegisAMM: zero address");
-        require(token.deliveryFailed(node), "AegisAMM: no delivery failure flagged");
+    function completeDelivery(address node) external onlyRole(ORACLE_ROLE) nonReentrant {
+        delete energyCommitments[node];
+        token.releaseCollateral(node);
+    }
 
-        uint256 collateral = token.collateralLocked(node);
-        require(collateral > 0, "AegisAMM: no collateral to slash");
-
-        // ── Calculate penalty ─────────────────────────────────────────
-        //    50% seized → redistributed to LP pool (stable reserve)
-        //    50% returned → partial mercy to discourage not full exit scam
-        uint256 penalty    = (collateral * SLASH_PCT_BPS) / FEE_DENOMINATOR;
-        uint256 _remainder = collateral - penalty; // returned to node via oracle releaseCollateral()
-        (_remainder); // silence unused-variable warning — value is logged off-chain
-
-        // ── Clear state before external calls (CEI pattern) ───────────
-        //    (EnergyToken.releaseCollateral zeroes collateralLocked internally)
-
-        // ── Transfer seized funds to stable reserve ───────────────────
-        //    The penalty stablecoin moves from EnergyToken escrow → AMM pool
-        //    We model this as a reserve injection (increases y, grows k)
+    /// @notice Resolve one failed commitment and book actual stable units received.
+    function slashBadActor(address node) external onlyRole(ORACLE_ROLE) trading nonReentrant {
+        require(totalLPShares > 0 && energyCommitments[node] > 0, "No eligible commitment");
+        delete energyCommitments[node];
+        uint256 penalty = token.resolveFailure(node);
         stableReserve += penalty;
-        k              = energyReserve * stableReserve;
-
-        // ── Clear the node's delivery failure flag + collateral ───────
-        //    Release remainder back to node via oracle-role burn+mint pattern
-        //    (requires ORACLE_ROLE on EnergyToken — AMM has it by admin grant)
-        //    In a production deployment, the oracle would call releaseCollateral
-        //    for exactly `remainder`. Here we emit the full accounting:
-        energyCommitments[node] = 0;
-
+        k = energyReserve * stableReserve;
         emit BadActorSlashed(node, penalty, penalty);
-
-        // Note: The actual token movement from EnergyToken custody is triggered
-        // by the oracle calling EnergyToken.releaseCollateral(node) for `remainder`
-        // after this function executes. This two-step process avoids circular calls.
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -451,7 +411,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         feeAmount          = (stableIn * swapFeeBPS) / FEE_DENOMINATOR;
         uint256 stableNet  = stableIn - feeAmount;
         uint256 newStable  = stableReserve + stableNet;
-        uint256 newEnergy  = k / newStable;
+        uint256 newEnergy  = energyReserve - energyReserve * stableNet / newStable;
         energyOut          = energyReserve - newEnergy;
     }
 
@@ -464,7 +424,7 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
         feeAmount          = (energyIn * swapFeeBPS) / FEE_DENOMINATOR;
         uint256 energyNet  = energyIn - feeAmount;
         uint256 newEnergy  = energyReserve + energyNet;
-        uint256 newStable  = k / newEnergy;
+        uint256 newStable  = stableReserve - stableReserve * energyNet / newEnergy;
         stableOut          = stableReserve - newStable;
     }
 
@@ -514,16 +474,22 @@ contract AegisAMM is AccessControl, ReentrancyGuard {
     }
 
     // ── ERC-1155 Receiver Hook ────────────────────────────────────────
-    function onERC1155Received(address, address, uint256, uint256, bytes calldata)
-        external pure returns (bytes4)
+    function supportsInterface(bytes4 id) public view override returns (bool) {
+        return id == 0x4e2312e0 || super.supportsInterface(id);
+    }
+
+    function onERC1155Received(address operator, address, uint256, uint256, bytes calldata)
+        external view returns (bytes4)
     {
+        require(msg.sender == address(token) && (operator == address(this) || operator == address(token)), "Unbooked deposit");
         return this.onERC1155Received.selector;
     }
 
-    function onERC1155BatchReceived(address, address, uint256[] calldata,
+    function onERC1155BatchReceived(address operator, address, uint256[] calldata,
         uint256[] calldata, bytes calldata)
-        external pure returns (bytes4)
+        external view returns (bytes4)
     {
+        require(msg.sender == address(token) && (operator == address(this) || operator == address(token)), "Unbooked deposit");
         return this.onERC1155BatchReceived.selector;
     }
 }

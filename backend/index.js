@@ -58,6 +58,12 @@ const DIST_DIR = path.join(__dirname, '..', 'frontend', 'dist')
 
 if (IS_PROD && fs.existsSync(DIST_DIR)) {
     app.use(express.static(DIST_DIR))
+    // Browser navigation and the JSON node endpoint share the same path.
+    app.get('/node/:id', (req, res, next) => {
+        res.vary('Accept')
+        if (req.accepts(['json', 'html']) !== 'html') return next()
+        res.sendFile(path.join(DIST_DIR, 'index.html'))
+    })
     console.log(`  📦  Serving static frontend from ${DIST_DIR}`)
 }
 
@@ -292,6 +298,11 @@ app.post('/devices/:deviceId/revoke', requireAccess('device:revoke'), async (req
     res.json({ deviceId: req.params.deviceId, status: 'revoked' })
 })
 
+if (AUTH_REQUIRED && store) require('./security/cases').mount(app, store, requireAccess,
+    () => !storageFault && feed.isStorageHealthy() && !feed.stale())
+
+require('./chain/events').mountChain(app,requireAccess)
+
 app.post('/readings', async (req, res) => {
     if (!checkRate(req.ip || 'local')) return res.status(429).json({ error: 'Rate limit exceeded' })
     let result
@@ -411,6 +422,8 @@ app.get('/swap/:commandId', requireAccess('order:read'), async (req, res) => {
     }
 })
 
+require('./market/terminal').mount(app,requireAccess,engine,store,()=>!feed.stale() && !storageFault)
+
 app.get('/market-ledger', requireAccess('market:read'), async (req, res) => {
     const rawLimit = Number(req.query.limit ?? 50)
     const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50
@@ -464,26 +477,7 @@ app.post('/api/generate-proof', async (req, res) => {
     if (!totalSolar || !totalLoad) {
         return res.status(400).json({ error: 'totalSolar and totalLoad required' })
     }
-    const circuitsDir = path.join(__dirname, '..', 'blockchain', 'circuits')
-    const wasmPath = path.join(circuitsDir, 'energy_proof_js', 'energy_proof.wasm')
-    const zkeyPath = path.join(circuitsDir, 'energy_proof_0001.zkey')
-    if (!fs.existsSync(wasmPath) || !fs.existsSync(zkeyPath)) {
-        return res.status(503).json({
-            error: 'Circuit artifacts not found. Run: cd blockchain/circuits && ./build.sh',
-        })
-    }
-    try {
-        const { groth16 } = await import('snarkjs')
-        const input = {
-            total_solar: String(totalSolar),
-            total_load: String(totalLoad),
-        }
-        const { proof, publicSignals } = await groth16.fullProve(input, wasmPath, zkeyPath)
-        res.json({ proof, publicSignals })
-    } catch (e) {
-        console.error('[ZK] Proof generation failed:', e)
-        res.status(500).json({ error: e?.message || 'Proof generation failed' })
-    }
+    return res.status(503).json({error:'Proof verifier disabled'})
 })
 
 // ── SPA fallback — must be LAST route ───────────────────────────────
@@ -498,7 +492,7 @@ async function boot() {
     if (store) {
         try {
             await store.migrate()
-            console.log('  🗄️  PostgreSQL event store ready (002_recovery)')
+            console.log('  🗄️  PostgreSQL event store ready (003_security)')
         } catch (err) {
             storageFault = err?.message || 'Storage initialization failed'
             console.error('[WARN] PostgreSQL unavailable — settlement requests on hold:', storageFault)

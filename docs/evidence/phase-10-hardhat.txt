@@ -1,0 +1,18 @@
+﻿
+> aegisgrid-blockchain@1.0.0 test
+> hardhat test
+
+Compiled 24 Solidity files successfully (evm target: cancun).
+
+
+  pool accounting over deterministic sequences
+    √ reconciles each reserve and share total across two providers (512ms)
+
+  local settlement
+    √ handles odd collateral, successful delivery, replay and authority boundaries
+    √ matches the six Phase 4 integer quotes and bounds fee authority
+    √ settles actual custody and resumes indexing the receipt (41ms)
+
+
+  4 passing (660ms)
+

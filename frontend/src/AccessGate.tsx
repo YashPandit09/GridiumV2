@@ -1,5 +1,10 @@
-import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type ReactNode, type FormEvent } from 'react'
+import SecurityPage from './pages/SecurityPage'
+import LabPage from './pages/LabPage'
 import { io, type Socket } from 'socket.io-client'
+import MarketTerminal from './components/MarketTerminal'
+import ChainExplorer from './pages/ChainExplorer'
+import { EvidenceCheck } from './pages/ZkTerminalPage'
 import ReplayPage from './pages/ReplayPage'
 import fixture from '../../fixtures/tick-v1.json'
 
@@ -67,6 +72,9 @@ function Administration({ session }: { session: Session }) {
 }
 
 function Workspace({ session, close }: { session: Session, close: () => void }) {
+    const request = useCallback(<T,>(path: string,data?: object)=>api<T>(path,session,data),[session])
+    const canReview = ['operator','analyst','auditor'].includes(session.role)
+    const [soc,setSoc] = useState(session.role==='analyst' || location.pathname==='/soc')
     const [frame, setFrame] = useState<Frame>()
     const [socket, setSocket] = useState<Socket>()
     const [notice, setNotice] = useState('')
@@ -122,15 +130,19 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
     return <div className="mx-auto max-w-6xl p-6 space-y-5">
         <header className="flex items-center gap-4 flex-wrap border-b border-slate-700 pb-5">
             <strong className="text-2xl">Gridium</strong>
+            {canReview && session.role!=='analyst' && <button onClick={()=>{
+                history.replaceState(null,'',soc?'/':'/soc')
+                setSoc(!soc)
+            }}>{soc?'Workspace':'Security operations'}</button>}
             <span className="text-sky-300">{session.role} · {session.userId}</span>
             <button className={button + ' ml-auto'} onClick={async () => {
                 try { await api('/auth/logout', session, {}) } catch { /* clear local session regardless */ }
                 close()
             }}>Sign out</button>
         </header>
-        {session.role === 'auditor' ? <ReplayPage token={session.token} /> :
+        {canReview && soc ? <SecurityPage role={session.role} request={request}/> :
+            session.role === 'auditor' ? <><ChainExplorer token={session.token}/><EvidenceCheck token={session.token}/><ReplayPage token={session.token}/></> :
             session.role === 'admin' ? <Administration session={session} /> :
-            session.role === 'analyst' ? <p>No assigned cases in this lab.</p> :
             <section className={panel}>
                 <h1 className="text-xl font-bold">{session.role === 'prosumer' ? 'Household ' + session.nodeId : 'Simulated market'}</h1>
                 <p className="font-mono text-slate-400">{frame ? 'Step ' + frame.step : 'Waiting for a live update'}</p>
@@ -155,6 +167,9 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
                         }}>{a.replaceAll('_', ' ')}</button>)}
                 </div>}
                 <p role="status">{notice}</p>
+                {frame && !soc && (session.role==='operator'||session.role==='prosumer') &&
+                    <MarketTerminal key={frame.runId} runId={frame.runId} token={session.token} nodeId={session.nodeId??undefined}/>}
+                {session.role === 'lab_runner' && <LabPage/>}
             </section>}
     </div>
 }

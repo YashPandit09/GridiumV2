@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "setup": "local development only",
+  "circom": "2.2.2",
+  "snarkjs": "0.7.6",
+  "circuit": "1ffa47637aacd0f9cde56f39ebdd6723773e80412b9a0d86749be4f39d97fe4c",
+  "verifier": "45e6d4985e562b79cc14a87bc5b0647c4975e3e78e38641c7f54069744742bb6",
+  "hashes": {
+    "energy.wasm": "6ff8a73ce98ca3ba0b7497ee620249879ea5cc92a888e77071a908b98dcece01",
+    "energy.zkey": "b88aebe1460d95e15213f8b69d300b96e7e8b28388a0fa4f53012a5ca330697b",
+    "key.json": "3d7712aa27f8724951ca5e7faada973952341d076791c3b5d1b9defe97d4ce23",
+    "snarkjs.min.js": "3f61bbd9ac0a10173902eaef65b510fa4e9a2c057f759c7f18a6d0446b20fd06"
+  }
+}

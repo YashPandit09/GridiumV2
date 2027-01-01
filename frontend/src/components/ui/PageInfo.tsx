@@ -13,7 +13,7 @@ export default function PageInfo({ title, description, diagramSrc }: PageInfoPro
   const [pos, setPos] = useState({ top: 0, left: 0 })
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
-  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const popoverId = useId()
 
   const openPopover = () => {

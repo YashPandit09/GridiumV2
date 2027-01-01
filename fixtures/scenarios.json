@@ -1,0 +1,59 @@
+{
+  "seed": 913,
+  "node": 0,
+  "interval": 24,
+  "recovery": 25,
+  "capacityKW": 6,
+  "scenarios": {
+    "normal": {},
+    "cloud": {
+      "weather": "cloud_cover"
+    },
+    "demand": {
+      "weather": "peak_demand"
+    },
+    "disputed": {
+      "weather": "cloud_cover",
+      "generationKW": 28
+    },
+    "noisy": {
+      "generationKW": 5.98
+    },
+    "duplicate": {
+      "unique": false
+    },
+    "stale": {
+      "age": 45
+    },
+    "unknown": {
+      "enrolled": false
+    },
+    "battery": {
+      "soc": 150
+    },
+    "oracle": {
+      "consistent": false
+    },
+    "unauthorized": {
+      "authorized": false
+    },
+    "volume": {
+      "volume": 32000
+    },
+    "withdrawal": {
+      "volume": 19000
+    },
+    "price": {
+      "priceRatio": 1.8
+    },
+    "proof": {
+      "verified": false
+    },
+    "delivery": {
+      "delivered": false
+    },
+    "outage": {
+      "available": false
+    }
+  }
+}

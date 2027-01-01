@@ -1,0 +1,175 @@
+{
+  "id": "9584222f-a087-49fc-afa9-01725bb24953",
+  "run_id": "calibration",
+  "node_id": 0,
+  "device": "roof",
+  "state": "closed",
+  "first_seen": "2027-01-01T10:44:28.674Z",
+  "last_seen": "2027-01-01T10:44:29.513Z",
+  "timeline": [
+    {
+      "seq": "1",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e",
+      "source": "reading:c56cf66e8bdcfbeda89497e5c68f9aa293a7b5c7010fb27fb8d2249c021d8390",
+      "at": "2027-01-01T10:44:28.676Z",
+      "actor": "system",
+      "action": "alert",
+      "revision": "soc-1",
+      "digest": "b24dae9d551f418b69b447b2a164123186bb64697b93a889d2e66d8770d202f8",
+      "observedAt": "2027-01-01T10:44:28.665Z",
+      "alerts": [
+        {
+          "rule": "capacity",
+          "severity": "high"
+        }
+      ]
+    },
+    {
+      "seq": "2",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "0991fbf1-d703-45c1-bc2c-04602f1e6fbb",
+      "source": null,
+      "at": "2027-01-01T10:44:28.691Z",
+      "actor": "analyst:a",
+      "action": "investigate",
+      "revision": "soc-1",
+      "digest": "eb224b8f0cd63520710b77f836b8890fa17881fee10897a01976bdd9a83da1ac",
+      "reason": "Check calibration",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e",
+      "orders": []
+    },
+    {
+      "seq": "3",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "0d0551ee-710b-4674-a6c3-34dcc6d45f78",
+      "source": null,
+      "at": "2027-01-01T10:44:28.693Z",
+      "actor": "operator:o",
+      "action": "hold",
+      "revision": "soc-1",
+      "digest": "ebaa9ee6809db7efe8305d093b30939b494b4e834be694d108328c13c48a435a",
+      "reason": "Pending verification",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e",
+      "orders": [],
+      "reviewAt": "2027-01-01T10:59:28.692Z"
+    },
+    {
+      "seq": "4",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "f1e13101-d36f-4c2f-9ce2-1ecb16e48edf",
+      "source": "blocked:blocked",
+      "at": "2027-01-01T10:44:29.471Z",
+      "actor": "gateway",
+      "action": "blocked",
+      "revision": "soc-1",
+      "digest": "6fbdb2e1cd22e5c54b11bfef2aea618712031bf640dfbf1e97cc71223b9e0694",
+      "reason": "Incident hold",
+      "orders": [
+        {
+          "command_id": "blocked",
+          "status": "rejected"
+        }
+      ]
+    },
+    {
+      "seq": "5",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "7ecfdbd8-24c4-45fe-ac9a-e8c2b4495b5d",
+      "source": null,
+      "at": "2027-01-01T10:44:29.474Z",
+      "actor": "operator:o",
+      "action": "denied",
+      "revision": "soc-1",
+      "digest": "bf1ba231cd9b4fa227c4a28948b4370591c8e6a9f08d3570e86dfe87016d7bea",
+      "reason": "release denied",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e"
+    },
+    {
+      "seq": "6",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "9278daf7-d81f-4a77-b34f-35763d4161ca",
+      "source": "reading:517932a13aa60bd8e4d295e3e4d9ecda98df9162dc8f5c7676e445dd4f576b5f",
+      "at": "2027-01-01T10:44:29.513Z",
+      "actor": "system",
+      "action": "follow-up",
+      "revision": "soc-1",
+      "digest": "3d194d4a13cb3706778823a725503b9f11c5dc588f3d50431e83dbb5830c7fd9",
+      "observedAt": "2027-01-01T10:44:29.509Z",
+      "alerts": []
+    },
+    {
+      "seq": "7",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "cb9e4cdf-d98a-4b94-bc63-07857daa8a33",
+      "source": null,
+      "at": "2027-01-01T10:44:29.517Z",
+      "actor": "operator:o",
+      "action": "denied",
+      "revision": "soc-1",
+      "digest": "bf1ba231cd9b4fa227c4a28948b4370591c8e6a9f08d3570e86dfe87016d7bea",
+      "reason": "release denied",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e"
+    },
+    {
+      "seq": "8",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "93625243-f338-4a2a-9901-4bc8da56a6d7",
+      "source": null,
+      "at": "2027-01-01T10:44:29.521Z",
+      "actor": "operator:o",
+      "action": "release",
+      "revision": "soc-1",
+      "digest": "a6045930e85a43fd38e909421126ff498e257741e151d31af82b03bcc2b3e061",
+      "reason": "Calibration verified",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e",
+      "orders": [],
+      "checks": "Fresh signed meter · no pending orders · initial reserves recorded, no fills"
+    },
+    {
+      "seq": "9",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "8cea312d-8906-4728-bc7e-9262d04db64f",
+      "source": null,
+      "at": "2027-01-01T10:44:29.524Z",
+      "actor": "analyst:a",
+      "action": "close",
+      "revision": "soc-1",
+      "digest": "7e6dc62c4271de78bbb2796b05896e52fb928e41b7994e4642603931387db4b5",
+      "reason": "Sensor fault",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e",
+      "orders": [],
+      "lesson": "Verify calibration before restoring service"
+    },
+    {
+      "seq": "10",
+      "incident": "9584222f-a087-49fc-afa9-01725bb24953",
+      "evidence": "1dcf7b00-31ff-4c6c-84d3-6f401bb29b0c",
+      "source": null,
+      "at": "2027-01-01T10:44:29.526Z",
+      "actor": "analyst:a",
+      "action": "correct",
+      "revision": "soc-1",
+      "digest": "acc253cce3e02ea12755fe3203bd09eaa5e357c409c6f0bcf3ed6f73a539fc63",
+      "reason": "Evidence clarification",
+      "reference": "4da7ec39-a953-4bdf-ab80-6b3c52d6659e",
+      "orders": []
+    }
+  ],
+  "classification": "redacted",
+  "analyst": "analyst:a",
+  "operator": "operator:o",
+  "severity": "high",
+  "impact": {
+    "blockedOrders": [
+      "blocked"
+    ],
+    "holdActive": false
+  },
+  "access": {
+    "id": "c6900bcf-74ab-4821-ab91-432294df8fe4",
+    "at": "2027-01-01T10:44:29.528Z",
+    "actor": "auditor:z",
+    "purpose": "incident review"
+  }
+}

@@ -1,23 +1,31 @@
-// AegisGrid Phase 4: Zero-Knowledge Energy Surplus Proof
-// Proves: amount_to_sell = total_solar - total_load
-// without revealing total_solar or total_load to the blockchain.
-//
-// Private: household solar generation and load (smart meter data).
-// Public:  amount of energy the prosumer is allowed to sell to the AMM.
+pragma circom 2.2.2;
 
-pragma circom 2.0.0;
-
-template EnergyProof() {
-    // Private inputs (never sent on-chain)
-    signal input total_solar;
-    signal input total_load;
-
-    // Public output (verified on-chain; prosumer sends this + proof)
-    signal output amount_to_sell;
-
-    // Constraint: excess energy equals solar minus load.
-    // (Hackathon: assume total_solar >= total_load; frontend only calls when surplus.)
-    amount_to_sell <== total_solar - total_load;
+template Unsigned(n) {
+    signal input value;
+    signal bits[n];
+    var sum = 0;
+    for (var i = 0; i < n; i++) {
+        bits[i] <-- (value >> i) & 1;
+        bits[i] * (bits[i] - 1) === 0;
+        sum += bits[i] * (1 << i);
+    }
+    value === sum;
 }
 
-component main = EnergyProof();
+template EnergyProof() {
+    signal input total_solar;
+    signal input total_load;
+    signal input allocation;
+    signal output surplus;
+    surplus <== total_solar - total_load;
+    component solar = Unsigned(16);
+    component load = Unsigned(16);
+    component amount = Unsigned(16);
+    component record = Unsigned(64);
+    solar.value <== total_solar;
+    load.value <== total_load;
+    amount.value <== surplus;
+    record.value <== allocation;
+}
+
+component main {public [allocation]} = EnergyProof();

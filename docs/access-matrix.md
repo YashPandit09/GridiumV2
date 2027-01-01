@@ -1,14 +1,14 @@
-# Phase 7 Access Matrix & Network Isolation
+# Access matrix and network isolation
 
 ## Role-based access matrix ([policy.js](../backend/auth/policy.js))
 
-Permissions are enforced at the gateway (`AUTH_REQUIRED=1`) and engine (`ENGINE_SHARED_SECRET`). Client-supplied role or wallet labels are ignored. A dash means deny. Case actions describe the future policy only. No case endpoint is active in Phase 7.
+Permissions are enforced at the gateway (`AUTH_REQUIRED=1`) and engine (`ENGINE_SHARED_SECRET`). Client-supplied role or wallet labels are ignored. A dash means deny. The [incident workspace](incident-playbook.md) requires PostgreSQL. Analysts and operators share the restricted lab queue. Auditors receive redacted copies.
 
 | Role | Read | Trade | Case action | Admin action |
 | --- | --- | --- | --- | --- |
-| `prosumer` | Own node (`node:read:own`) | Own orders (`trade:own`) | View own status | — |
+| `prosumer` | Own node (`node:read:own`) | Own orders (`trade:own`) | Own order outcome only | — |
 | `operator` | Market view | Pause or resume | Approve hold or release | — |
-| `analyst` | Scoped case | — | Investigate and propose | — |
+| `analyst` | Lab case queue | — | Investigate, correct and close | — |
 | `admin` | Identity logs | — | — | Enroll/revoke devices & revoke sessions |
 | `auditor` | Redacted history (`history:read`, `history:export`) | — | Read only | — |
 | `lab_runner` | Test run | — | — | Test fixtures only (`chaos:inject`, `chaos:reset`) |
@@ -49,6 +49,6 @@ The gateway checks scrypt password hashes, seals a session ID with iron-session 
 | Administrator | Register the next meter version, revoke meters or sessions, read identity activity. |
 | Auditor | Aggregate tick history, redacted events, replay, CSV and JSON. No wallets, raw nodes, command IDs or identified order actors. |
 | Lab runner | Synthetic simulation frames, policy endpoints and authorized chaos controls including reset. |
-| Analyst | Sign-in without household or market data. No cases exist in this scope. |
+| Analyst | Review a signed capacity alert and add evidence. Release attempts return 403 and appear in the identity log. |
 
 The gateway limits ordinary protected requests to 120 per minute per address and socket commands to 12 per minute per session. Socket messages have a 16 KiB ceiling. The signer and verifier use compact ordered JSON and binary64 numbers with JavaScript notation thresholds. The Python tests include 0.00001, 0.000001 and 0.0000001 kW. Enrollment starts at version 1. Rotation advances exactly one version on the same household. Revoked versions stay revoked. The database locks device state before checking freshness and accepting a reading. The protected ingestion route requires the active simulation run.

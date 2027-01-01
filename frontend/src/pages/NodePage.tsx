@@ -1,34 +1,4 @@
-/**
- * @module NodePage — Prosumer Terminal
- * @description
- * Individual telemetry dashboard for a single Prosumer Node within the Gridium
- * microgrid. A "Prosumer" is a residential unit that simultaneously **produces**
- * (via rooftop solar) and **consumes** electricity, acting as an autonomous agent
- * in the peer-to-peer energy market.
- *
- * @architecture
- * This page adopts a *route-parameter-driven* pattern: the node ID is read from
- * `useParams()` and used to slice the relevant agent state from the global Zustand
- * store. This enables deep-linking to any node (e.g., `/node/7`) without additional
- * API calls, keeping the component stateless with respect to data fetching.
- *
- * Sub-components (`HolographicCard`, `GaugeArc`, `MiniSparkline`) are co-located in
- * this file for cohesion — each is a pure function that receives only the props it
- * renders, making them trivially unit-testable in isolation.
- *
- * @best-practices
- * - All derived metrics (P&L, ZK ID, decision matrix) are computed with `useMemo`,
- *   preventing recalculation on every 500 ms WebSocket tick.
- * - The 3D holographic card effect uses CSS `perspective` and Framer Motion `rotateX/Y`
- *   driven by `onMouseMove`, achieving high-fidelity interaction with zero canvas overhead.
- * - The ZK proof ID is regenerated deterministically from node state, so it remains
- *   consistent across renders within the same tick.
- *
- * @param {string} nodeId — URL path parameter identifying the prosumer node (1-indexed)
- *
- * @see {@link https://github.com/YashPandit09/Live-Ai} Gridium Protocol Repository
- */
-
+import MarketTerminal from '../components/MarketTerminal'
 import { useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useGridStore } from '../store/useGridStore'
@@ -297,56 +267,14 @@ function AgentDecisionMatrix({ nodeGen, nodeLoad, batSoc, price, swapFee }: {
   )
 }
 
-// Mini Sparkline Chart
-function MiniSparkline({ data, color }: { data: number[]; color: string }) {
-  const min = Math.min(...data)
-  const max = Math.max(...data)
-  const range = max - min || 1
-  const points = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * 100
-    const y = 100 - ((v - min) / range) * 80 - 10
-    return `${x},${y}`
-  }).join(' ')
-
-  return (
-    <svg className="w-full h-10" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id={`gradient-${color}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <polygon points={`0,100 ${points} 100,100`} fill={`url(#gradient-${color})`} />
-      <polyline
-        points={points} fill="none" stroke={color} strokeWidth="3"
-        strokeLinecap="round" strokeLinejoin="round"
-        style={{ filter: `drop-shadow(0 0 4px ${color})` }}
-      />
-    </svg>
-  )
-}
-
 export default function NodePage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const nodeId = /^(?:[0-9]|1[0-4])$/.test(id ?? '') ? Number(id) : -1
-  const { swapFee, energyReserve, stableReserve, nodes, price, tick, source } = useGridStore()
+  const { swapFee, nodes, price, tick, source } = useGridStore()
   const node = nodes.find(item => item.nodeId === nodeId)
   if (!node || !tick) return <p className="p-8 text-amber-300">Node unavailable</p>
   const { generationKW: nodeGen, loadKW: nodeLoad, socPct: batSoc } = node
-
-  const usdcBal = (energyReserve / 100 * (0.5 + nodeId * 0.1)).toFixed(2)
-  const lpTokens = (stableReserve / 10 * (0.5 + nodeId * 0.08)).toFixed(2)
-  const collat = (parseFloat(usdcBal) * 1.5).toFixed(2)
-  const pnl = ((nodeGen - nodeLoad) * swapFee * 0.1)
-
-  const pnlHistory = Array.from({ length: 20 }, (_, i) => {
-      const t = i / 19
-      return pnl * (0.7 + t * 0.6 + Math.sin(t * Math.PI) * 0.3)
-    })
-
-
-  const zkId = `demo-node-${nodeId}`
 
   return (
     <motion.div {...fadeUp} className="min-h-full flex flex-col gap-6 p-6" style={{ perspective: '1200px' }}>
@@ -362,7 +290,7 @@ export default function NodePage() {
             </button>
             <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Prosumer Node #{nodeId}</h1>
             <p className="text-[11px] text-slate-500 uppercase tracking-wider">
-              Experimental prosumer · Verification unavailable
+              Experimental prosumer · Household telemetry
               <span data-testid="node-reading" className="ml-2 text-sky-300">{nodeGen.toFixed(2)} kW solar · {nodeLoad.toFixed(2)} kW load · {batSoc.toFixed(2)}% charge</span>
             </p>
           </div>
@@ -371,7 +299,7 @@ export default function NodePage() {
               title="Prosumer Terminal"
               description={[
                 "This panel reads the same household snapshot as the network view.",
-                "Surplus and deficit are illustrative signals. Trading, verification and portfolio accounting are unavailable."
+                "The portfolio uses confirmed fills and flags missing acquisition costs."
               ]}
             />
           </div>
@@ -444,65 +372,10 @@ export default function NodePage() {
           </HolographicCard>
         </div>
 
-        {source !== 'mock' ? (
-          <div className="col-span-8">
-            <HolographicCard delay={0.3} className="p-6">
-              <p className="text-xs uppercase tracking-wider text-slate-400">Household snapshot</p>
-              <p className="my-4 text-3xl font-semibold text-sky-300">{(nodeGen - nodeLoad).toFixed(2)} kW net power</p>
-              <p className="font-mono text-xs text-slate-400 break-all">Event {tick.eventId}</p>
-              <p className="mt-2 text-sm text-slate-400">Observed {tick.observedAt}</p>
-              <p className="mt-6 text-slate-400">Portfolio, trading and settlement unavailable</p>
-            </HolographicCard>
-          </div>
-        ) : (
-        <div className="col-span-8" style={{ height: '500px' }}>
-          <HolographicCard delay={0.3} className="h-full flex flex-col">
-            <div className="p-6 flex flex-col h-full">
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">DeFi Portfolio</p>
-                  <span className={`text-4xl font-bold tabular-nums ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {pnl >= 0 ? '+' : ''}{pnl.toFixed(3)}
-                    <span className="text-base font-normal ml-2 text-slate-400">USDC</span>
-                  </span>
-                </div>
-                <span className={`text-sm font-semibold px-3 py-1 rounded-full mt-1 ${pnl >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`}>
-                  {pnl >= 0 ? '▲' : '▼'} Net P&L
-                </span>
-              </div>
-              <div className="flex-1 min-h-0">
-                <MiniSparkline data={pnlHistory} color={pnl >= 0 ? '#00A152' : '#EF4444'} />
-              </div>
-              <div className="grid grid-cols-3 gap-3 mt-4">
-                {[
-                  { label: 'USDC Balance', value: `$${usdcBal}`, color: '#f8fafc' },
-                  { label: 'LP Tokens', value: lpTokens, color: '#60a5fa' },
-                  { label: 'Collateral', value: `$${collat}`, color: '#fbbf24' },
-                ].map(item => (
-                  <div key={item.label} className="flex flex-col gap-0.5 px-3 py-2.5 rounded-lg bg-slate-800/50">
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wide">{item.label}</span>
-                    <span className="text-lg font-bold tabular-nums" style={{ color: item.color }}>{item.value}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-4">
-                <div className="flex justify-between mb-1.5">
-                  <span className="text-xs text-slate-500 uppercase tracking-wide">Stake Health</span>
-                  <span className="text-sm font-semibold text-slate-200">{Math.min(100, batSoc * 0.8).toFixed(0)}%</span>
-                </div>
-                <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full"
-                    animate={{ width: `${Math.min(100, batSoc * 0.8)}%` }}
-                    style={{ background: 'linear-gradient(90deg, #3b82f6, #00A152)' }}
-                  />
-                </div>
-              </div>
-            </div>
-          </HolographicCard>
+        <div className="col-span-8">
+          {source==='engine' ? <MarketTerminal key={tick.runId+'-'+nodeId} runId={tick.runId} nodeId={nodeId}/> :
+            <p className="text-slate-400">Portfolio unavailable for this source</p>}
         </div>
-
-        )}
         {/* Right column */}
         <div className="col-span-4 flex flex-col gap-6">
           <HolographicCard delay={0.4} className="flex flex-col">
@@ -514,23 +387,7 @@ export default function NodePage() {
             </div>
           </HolographicCard>
 
-          <HolographicCard delay={0.5} className="flex-shrink-0">
-            <div className="p-6">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Simulation identity</p>
-              <div className="flex items-start gap-3 mb-4">
-                <span className="text-sm text-slate-500 font-mono flex-shrink-0 pt-0.5">zkID:</span>
-                <span className="text-sm font-mono font-semibold break-all leading-snug" style={{ color: '#EAE7DF' }}>{zkId}</span>
-              </div>
-              <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                <div className="w-2.5 h-2.5 rounded-full bg-amber-400 flex-shrink-0" />
-                <span className="text-sm font-bold text-amber-300 tracking-wider">PROVER UNAVAILABLE</span>
-              </div>
-              <div className="mt-4 pt-3 border-t border-slate-700/30 flex justify-between items-center">
-                <span className="text-sm text-slate-500">Privacy Layer</span>
-                <span className="text-sm font-bold text-slate-400 tracking-wider">UNAVAILABLE</span>
-              </div>
-            </div>
-          </HolographicCard>
+          <p className="text-xs text-slate-400 break-all">Telemetry event {tick.eventId} / {tick.observedAt}</p>
         </div>
       </div>
     </motion.div>

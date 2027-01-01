@@ -96,6 +96,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
             await client.query('SELECT pg_advisory_xact_lock(64002)')
             await client.query(sql)
             await client.query(fs.readFileSync(path.join(__dirname, '002_recovery.sql'), 'utf8'))
+            await client.query(fs.readFileSync(path.join(__dirname, '003_security.sql'), 'utf8'))
             await client.query("INSERT INTO schema_migrations(version) VALUES ('002_recovery') ON CONFLICT DO NOTHING")
             await client.query(
                 'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
@@ -349,6 +350,8 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 },
                 message: msg,
             }, topic)
+            if (status === 'filled') await require('../security/cases').fill(client,
+                { runId, nodeId, commandId, side, fill, eventId, obs })
             return { duplicate: false, sequence, event: evRes.event, outboxPayload: evRes.outboxPayload }
         }, tx)
     }

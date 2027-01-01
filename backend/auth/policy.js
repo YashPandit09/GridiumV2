@@ -11,6 +11,8 @@ const ALLOW = {
     lab_runner: new Set(['lab:read', 'chaos:inject', 'chaos:reset']),
 }
 
+for (const role of ['operator', 'analyst', 'auditor']) ALLOW[role].add('case:list')
+
 function authorize(subject, action, resource = {}) {
     if (!subject || typeof subject.role !== 'string' || !ROLES.includes(subject.role)) {
         return { allowed: false, reason: 'unauthenticated_or_unknown_role' }

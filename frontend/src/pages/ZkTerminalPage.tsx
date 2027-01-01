@@ -1,271 +1,115 @@
-/**
- * @module ZkTerminalPage — Cryptographic Settlement Terminal
- * @description
- * The live security checkpoint and cryptographic audit log for the Gridium Protocol.
- * This page visualises the real-time pipeline of Groth16 zk-SNARK proof generation,
- * on-chain verification, and the Slash Registry that penalises malicious or invalid
- * energy proofs submitted by compromised nodes.
- *
- * @architecture
- * Follows the *Bloomberg-terminal* design pattern: raw cryptographic data is surfaced
- * as a live event log with syntax-highlighted type tokens (SWAP / ZK_VERIFIED / SLASH).
- * The event stream is consumed directly from `useGridStore` (Zustand), which is
- * populated by the Socket.io Gateway — ensuring the UI reacts to backend events
- * within a single render cycle after the WebSocket message arrives.
- *
- * @best-practices
- * - `TYPE_COLOR` and `TYPE_LABEL` lookup maps are defined as module-level constants,
- *   preventing object allocation on each render and enabling O(1) token resolution.
- * - The proof-generation animation uses Framer Motion `AnimatePresence` so exiting
- *   proof entries are removed from the DOM gracefully without layout shift.
- * - A dedicated `ProofStatusBadge` component encapsulates the verification state logic,
- *   keeping the main render function clean and readable.
- *
- * @security
- * Proof verification is performed on-chain via the `EnergyMarket` Solidity contract.
- * This component surfaces the verification result; it never executes cryptographic
- * operations client-side, maintaining a strict separation between UI and trust layer.
- *
- * @see {@link https://github.com/YashPandit09/Live-Ai} Gridium Protocol Repository
- */
-import { motion } from 'framer-motion'
-import { useGridStore } from '../store/useGridStore'
-import PageInfo from '../components/ui/PageInfo'
+import {useState, type FormEvent} from 'react'
+import {Contract, JsonRpcProvider, keccak256, type InterfaceAbi, type Log} from 'ethers'
 
-const fadeUp = {
-    initial: { opacity: 0, y: 14 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.45, ease: [0.23, 1, 0.32, 1] as [number, number, number, number] },
+const base = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : location.origin)
+const button = 'rounded-lg bg-sky-300 px-4 py-2 text-slate-950 font-semibold disabled:opacity-50'
+type Deployment = {block:number,blockHash:string,verifier:string,contracts:{AegisAMM:string},wallets:{trader:string},
+    abi:{AegisAMM:InterfaceAbi},proof:{record:number,verifierHash:string,build:{hashes:Record<string,string>},
+        registry:string,reference:{transactionHash:string,digest:string,custodian:string,timestamp:string}}}
+
+async function deployment(token?:string):Promise<Deployment> {
+    const response = await fetch(base+'/chain/proof',{headers:token?{Authorization:'Bearer '+token}:{}})
+    if (!response.ok) throw Error()
+    return response.json()
 }
 
-/* ── Bloomberg-style syntax highlight tokens ─────────────────────── */
-const TYPE_COLOR: Record<string, string> = {
-    SWAP: '#4DA3FF',   // Info / blue
-    ZK_VERIFIED: '#00E676',   // Success / terminal green
-    SLASH: '#FF3D00',   // Error / hard red
-    CHAOS: '#FF9100',   // Warning / amber
-    LIQUIDITY: '#9C6FFF',   // Accent / purple
+function canonical(value:unknown):string {
+    if (Array.isArray(value)) return '['+value.map(canonical).join(',')+']'
+    if (value && typeof value==='object') {
+        const obj = value as Record<string,unknown>
+        return '{'+Object.keys(obj).sort().map(k=>JSON.stringify(k)+':'+canonical(obj[k])).join(',')+'}'
+    }
+    return JSON.stringify(value)
 }
 
-/* ── Reusable terminal card wrapper ──────────────────────────────── */
-function TermCard({
-    children,
-    className = '',
-    style,
-}: {
-    children: React.ReactNode
-    className?: string
-    style?: React.CSSProperties
-}) {
-    return (
-        <div
-            className={`rounded-md border flex flex-col ${className}`}
-            style={{ background: '#171A21', borderColor: '#2A2E39', ...style }}
-        >
-            {children}
-        </div>
-    )
-}
-
-/* ── Section heading inside a terminal card ──────────────────────── */
-function TermLabel({ children }: { children: React.ReactNode }) {
-    return (
-        <p
-            className="text-[10px] font-bold uppercase tracking-[0.12em] font-mono mb-3"
-            style={{ color: '#4DA3FF' }}   // blue accent for all section labels
-        >
-            &gt;&gt; {children}
-        </p>
-    )
+export function EvidenceCheck({token}:{token?:string}) {
+    const [result,setResult] = useState('')
+    async function verify(file:File) {
+        setResult('Checking local registry…')
+        const rpc = new JsonRpcProvider('http://127.0.0.1:8545')
+        try {
+            const {proof,block,blockHash} = await deployment(token)
+            const ref = proof.reference
+            if ((await rpc.getNetwork()).chainId!==31337n || (await rpc.getBlock(block))?.hash!==blockHash) throw Error()
+            const registry = new Contract(proof.registry,['function anchoredAt(bytes32) view returns(uint256)',
+                'function custodian() view returns(address)','event Anchored(bytes32 indexed digest,address indexed actor,uint256 timestamp)'],rpc)
+            const tx = await rpc.getTransactionReceipt(ref.transactionHash)
+            if (tx?.status!==1 || tx.to!==proof.registry || tx.from!==ref.custodian ||
+                await registry.custodian()!==ref.custodian || String(await registry.anchoredAt(ref.digest))!==ref.timestamp ||
+                !tx.logs.some(log=>log.address===proof.registry && registry.interface.parseLog(log)?.args.digest===ref.digest)) throw Error()
+            const copy = JSON.parse(await file.text())
+            const bytes = new TextEncoder().encode(canonical({version:1,scope:'gridium-case-export',records:[copy]}))
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+            const hex = '0x'+Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('')
+            setResult(hex===ref.digest?'Case export matches the anchor':'Case export inconsistent')
+        } catch { setResult('Evidence check unavailable') }
+        finally {rpc.destroy()}
+    }
+    return <section className="p-5 rounded-xl bg-slate-900 space-y-3">
+        <h2 className="text-xl font-semibold">Audit the anchored lab case</h2>
+        <label>Redacted case JSON <input type="file" accept=".json" onChange={e=>{
+            const file=e.target.files?.[0]
+            if (file) void verify(file)
+        }}/></label>
+        <p role="status">{result}</p>
+    </section>
 }
 
 export default function ZkTerminalPage() {
-    const { events, energyReserve, stableReserve } = useGridStore()
-    const slashEvents = events.filter(e => e.type === 'SLASH')
-    const verifiedEvents = events.filter(e => e.type === 'ZK_VERIFIED')
-
-    return (
-        /* ── Full-page deep terminal bg ────────────────────────────── */
-        <motion.div
-            {...fadeUp}
-            className="h-full flex flex-col gap-4"
-            style={{ background: '#0F1115' }}
-        >
-            {/* ── Page header ─────────────────────────────────────── */}
-            <div className="flex items-start gap-3">
-                <div>
-                    <h1
-                        className="text-xl font-bold tracking-tight font-mono"
-                        style={{ color: '#E6EDF3' }}
-                    >
-                        ZK Terminal
-                    </h1>
-                    <p
-                        className="text-[11px] uppercase tracking-wider font-mono mt-0.5"
-                        style={{ color: '#9DA7B3' }}
-                    >
-                        Simulation events · Proof verification unavailable
-                    </p>
-                </div>
-                <div className="mt-0.5">
-                    <PageInfo
-                        title="Cryptographic Settlement"
-                        description={[
-                            "Only acknowledged commands and simulation penalties appear here. This lab has no verified settlement feed."
-                        ]}
-                    />
-                </div>
-            </div>
-
-            {/* ── Main 3-col grid ─────────────────────────────────── */}
-            <div className="flex-1 grid grid-cols-3 gap-4 min-h-0">
-
-                {/* ── Session events (col-span-2) ───────────────── */}
-                <TermCard className="col-span-2 overflow-hidden p-4">
-                    <TermLabel>Session events</TermLabel>
-
-                    <div
-                        className="flex-1 overflow-y-auto space-y-1 pr-1"
-                        style={{
-                            /* dark custom scrollbar */
-                            scrollbarWidth: 'thin',
-                            scrollbarColor: '#2A2E39 transparent',
-                        }}
-                    >
-                        {events.length === 0 && (
-                            <p className="text-[11px] font-mono" style={{ color: '#9DA7B3' }}>
-                                awaiting events…
-                            </p>
-                        )}
-
-                        {events.map(e => {
-                            const col = TYPE_COLOR[e.type] ?? '#9DA7B3'
-                            return (
-                                <div
-                                    key={e.id}
-                                    className="flex items-start gap-2.5 py-1.5 px-2.5 rounded"
-                                    style={{ background: `${col}0D`, borderLeft: `2px solid ${col}` }}
-                                >
-                                    {/* badge */}
-                                    <span
-                                        className="mt-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded font-mono shrink-0"
-                                        style={{ color: col, background: `${col}1A` }}
-                                    >
-                                        {e.type}
-                                    </span>
-
-                                    {/* message + timestamp */}
-                                    <div className="min-w-0 flex-1">
-                                        <p
-                                            className="text-[11px] font-mono truncate"
-                                            style={{ color: '#E6EDF3' }}
-                                        >
-                                            {e.message}
-                                        </p>
-                                        <p className="text-[9px] font-mono mt-0.5" style={{ color: '#9DA7B3' }}>
-                                            {new Date(e.timestamp).toLocaleTimeString()}
-                                        </p>
-                                    </div>
-                                </div>
-                            )
-                        })}
-                    </div>
-                </TermCard>
-
-                {/* ── Right column ─────────────────────────────────── */}
-                <div className="flex flex-col gap-4 h-full">
-
-                    {/* AMM Reserves */}
-                    <TermCard className="p-6" style={{ minHeight: '14rem' }}>
-                        <TermLabel>AMM Reserves</TermLabel>
-                        {[
-                            { label: 'Energy (x)', value: energyReserve.toFixed(1), unit: 'kWh', color: '#4DA3FF', pct: Math.min(100, energyReserve / 90) },
-                            { label: 'Stable (y)', value: stableReserve.toFixed(1), unit: 'USDC', color: '#00E676', pct: Math.min(100, stableReserve / 20) },
-                        ].map(r => (
-                            <div key={r.label} className="mb-6 last:mb-0">
-                                <div className="flex justify-between items-center mb-3">
-                                    <span
-                                        className="text-sm font-mono uppercase tracking-wider"
-                                        style={{ color: '#9DA7B3' }}
-                                    >
-                                        {r.label}
-                                    </span>
-                                    <span
-                                        className="text-xl font-bold font-mono"
-                                        style={{ color: r.color }}
-                                    >
-                                        {r.value}{' '}
-                                        <span className="text-sm font-normal" style={{ color: `${r.color}99` }}>
-                                            {r.unit}
-                                        </span>
-                                    </span>
-                                </div>
-                                {/* progress bar — thicker */}
-                                <div
-                                    className="h-3 rounded-full overflow-hidden"
-                                    style={{ background: '#2A2E39' }}
-                                >
-                                    <motion.div
-                                        className="h-full rounded-full"
-                                        animate={{ width: `${r.pct}%` }}
-                                        style={{ background: r.color, opacity: 0.75 }}
-                                        transition={{ duration: 0.5, ease: 'easeOut' }}
-                                    />
-                                </div>
-                            </div>
-                        ))}
-                    </TermCard>
-
-                    {/* Slash Registry */}
-                    <TermCard className="p-4 overflow-hidden" style={{ flex: '2 1 0', minHeight: '16rem' }}>
-                        <TermLabel>Slash Registry</TermLabel>
-                        <div
-                            className="flex-1 overflow-y-auto space-y-1.5"
-                            style={{ scrollbarWidth: 'thin', scrollbarColor: '#2A2E39 transparent' }}
-                        >
-                            {slashEvents.length === 0 && (
-                                <p className="text-[10px] font-mono" style={{ color: '#9DA7B3' }}>
-                                    no slashes recorded
-                                </p>
-                            )}
-                            {slashEvents.map(e => (
-                                <div
-                                    key={e.id}
-                                    className="py-1.5 px-2.5 rounded"
-                                    style={{
-                                        background: 'rgba(255,61,0,0.07)',
-                                        borderLeft: '2px solid #FF3D00',
-                                    }}
-                                >
-                                    <p className="text-[10px] font-mono" style={{ color: '#FF3D00' }}>
-                                        {e.message}
-                                    </p>
-                                    <p className="text-[9px] font-mono mt-0.5" style={{ color: '#9DA7B3' }}>
-                                        {new Date(e.timestamp).toLocaleTimeString()}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
-                    </TermCard>
-
-                    {/* ZK Proofs Verified */}
-                    <TermCard className="p-4 flex-1" style={{ minHeight: '8rem' }}>
-                        <div className="flex flex-col items-center justify-center h-full gap-2">
-                            <TermLabel>ZK Proofs Verified</TermLabel>
-                            <p
-                                className="font-mono font-bold leading-none"
-                                style={{ fontSize: '4.5rem', color: '#00E676', lineHeight: 1 }}
-                            >
-                                {verifiedEvents.length}
-                            </p>
-                            <p className="text-[9px] font-mono" style={{ color: '#9DA7B3' }}>
-                                since session start
-                            </p>
-                        </div>
-                    </TermCard>
-
-                </div>
-            </div>
-        </motion.div>
-    )
+    const [result,setResult] = useState('')
+    const [busy,setBusy] = useState(false)
+    async function submit(event:FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const values=new FormData(event.currentTarget)
+        const solar=Number(values.get('solar')), load=Number(values.get('load'))
+        if (solar<=load) return setResult('A positive surplus is required.')
+        setBusy(true)
+        setResult('Checking deployment and proving in this browser…')
+        const rpc = new JsonRpcProvider('http://127.0.0.1:8545')
+        let worker:Worker|undefined
+        let submitted=false
+        try {
+            const m=await deployment()
+            if ((await rpc.getNetwork()).chainId!==31337n || (await rpc.getBlock(m.block))?.hash!==m.blockHash ||
+                keccak256(await rpc.getCode(m.verifier))!==m.proof.verifierHash) throw Error()
+            const signer=await rpc.getSigner(m.wallets.trader)
+            const amm=new Contract(m.contracts.AegisAMM,m.abi.AegisAMM,signer)
+            if (await amm.zkVerifier()!==m.verifier) throw Error()
+            const allocation=m.proof.record
+            const record=await amm.allocations(allocation)
+            if (record.used || record.owner!==m.wallets.trader || Number(record.amountWh)!==solar-load)
+                return setResult('Allocation already used or ineligible.')
+            const [a,b,c,signals]=await new Promise<[string[],string[][],string[],string[]]>((resolve,reject)=>{
+                worker=new Worker('/surplus-worker.js')
+                const timer=setTimeout(reject,45000)
+                worker.onerror=()=>{clearTimeout(timer);reject()}
+                worker.onmessage=e=>{clearTimeout(timer);if(e.data) resolve(e.data);else reject()}
+                worker.postMessage({hashes:m.proof.build.hashes,input:{total_solar:solar,total_load:load,allocation}})
+            })
+            if (Number(signals[0])!==solar-load || Number(signals[1])!==allocation) throw Error()
+            const tx=await amm.addLiquidityWithProof(allocation,solar-load,421,a,b,c)
+            submitted=true
+            const receipt=await tx.wait()
+            const eventLog=receipt.logs.find((log:Log)=>log.address===m.contracts.AegisAMM &&
+                log.topics[0]===amm.interface.getEvent('SurplusDeposited')?.topicHash)
+            const booked=eventLog && amm.interface.parseLog(eventLog)?.args
+            if (receipt.status!==1 || !booked || booked.owner!==m.wallets.trader ||
+                Number(booked.record)!==allocation || Number(booked.amountWh)!==solar-load ||
+                booked.shares<=0n || !(await amm.allocations(allocation)).used) throw Error()
+            setResult('Verified local deposit · '+receipt.hash)
+        } catch {setResult(submitted?'Receipt unconfirmed. Check the original transaction.':'Proof unavailable or rejected.')}
+        finally {worker?.terminate();rpc.destroy();setBusy(false)}
+    }
+    return <main className="space-y-6 p-6 text-slate-100">
+        <h1 className="text-3xl font-bold">Surplus proof · local lab</h1>
+        <form onSubmit={submit} className="space-y-4 rounded-xl bg-slate-900 p-5">
+            <p>Allocation 1 · one simulated interval · 5 Wh and 421 micro-USDC from the Hardhat trader</p>
+            <p>Prove integer subtraction locally. Meter authenticity requires separate checks.</p>
+            {['solar','load'].map(name=><label key={name} className="block">{name} Wh
+                <input className="ml-3 rounded bg-slate-800 p-2" name={name} required type="number" min="0" max="65535" step="1" /></label>)}
+            <button disabled={busy} className={button}>Prove and deposit locally</button>
+            <p className="break-all" role="status">{result}</p>
+        </form>
+        <EvidenceCheck/>
+    </main>
 }

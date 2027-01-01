@@ -8,7 +8,8 @@ import {
     ResponsiveContainer, ReferenceLine, CartesianGrid,
 } from 'recharts'
 import { useGridStore } from '../store/useGridStore'
-import { useGridiumAMM } from '../hooks/useGridiumAMM'
+import ChainExplorer from './ChainExplorer'
+import MarketTerminal from '../components/MarketTerminal'
 import SwapFeeChart from '../components/charts/SwapFeeChart'
 import PageInfo from '../components/ui/PageInfo'
 import { ENERGY_SCALE, STABLE_SCALE, quoteSwapInt } from '../../../shared/market.mjs'
@@ -98,8 +99,7 @@ function formatScaled(value: bigint | number, scale: bigint, decimals: number): 
 
 export default function AmmPage() {
     const { energyReserve, stableReserve, price, swapFee, tick, source, fresh } = useGridStore()
-    const { reserves, fetchReserves, executeZkSwap } = useGridiumAMM()
-    const [activeTab, setActiveTab] = useState<'chart' | 'execute'>('chart')
+    const [activeTab, setActiveTab] = useState<'chart' | 'execute' | 'chain' | 'worked'>('chart')
     const [side, setSide] = useState<'stable_to_energy' | 'energy_to_stable'>('stable_to_energy')
     const [payAmount, setPayAmount] = useState('10')
     const [slippageBps, setSlippageBps] = useState(100)
@@ -109,13 +109,10 @@ export default function AmmPage() {
     const [executing, setExecuting] = useState(false)
     const [swapResult, setSwapResult] = useState<{ ok: boolean; text: string } | null>(null)
     const [ledger, setLedger] = useState<LedgerOrder[]>([])
+    const [ledgerRun, setLedgerRun] = useState<string>()
+    const currentLedger = !!tick && ledgerRun === tick.runId && source === 'engine'
     const [ledgerError, setLedgerError] = useState<string | null>(null)
 
-    const [zkSolar, setZkSolar] = useState('10')
-    const [zkLoad, setZkLoad] = useState('5')
-    const [zkStable, setZkStable] = useState('20')
-    const [zkExecuting, setZkExecuting] = useState(false)
-    const [zkError, setZkError] = useState<string | null>(null)
 
     const energyReserveWh = tick?.energyWh ?? Math.round(energyReserve * 1000)
     const stableReserveMinor = tick?.stableMinor ?? Math.round(stableReserve * 1_000_000)
@@ -167,6 +164,8 @@ export default function AmmPage() {
             const resp = await fetch(`${GATEWAY_URL}/market-ledger?limit=12`)
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
             const data = await resp.json()
+            if (data.runId !== tick?.runId || data.runId !== useGridStore.getState().tick?.runId) return
+            setLedgerRun(data.runId)
             setLedger(Array.isArray(data.orders) ? data.orders : [])
             setWallet(data.demoWallet)
             setLedgerError(data.readOnly ? 'Read-only ledger' : null)
@@ -180,10 +179,10 @@ export default function AmmPage() {
             void loadLedger()
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeTab, source, fresh, tick?.step])
+    }, [activeTab, source, fresh, tick?.step, tick?.runId])
 
     const live = source === 'engine' && fresh && !!tick
-    const canSwap = !executing && live && (pending || ack || (quote.ok && !ledgerError &&
+    const canSwap = !executing && live && (pending || ack || (currentLedger && quote.ok && !ledgerError &&
         tick.settlementMode === 'simulated' && Number.isSafeInteger(Number(parsedIn))))
     const oldRun = pending && pending.expectedRunId !== tick?.runId
 
@@ -248,19 +247,9 @@ export default function AmmPage() {
         }
     }
 
-    const handleZkAddLiquidity = async () => {
-        const solar = parseFloat(zkSolar) || 0
-        const load = parseFloat(zkLoad) || 0
-        const stable = parseFloat(zkStable) || 0
-        if (solar <= 0 || load < 0 || stable <= 0) return
-        setZkExecuting(true); setZkError(null)
-        const result = await executeZkSwap(solar, load, stable)
-        setZkExecuting(false)
-        if (result.success && result.txHash) setSwapResult({ ok: true, text: `Proof tx ${result.txHash}` })
-        else if (result.error) setZkError(result.error)
-    }
-
     const TABS = [
+        { id: 'worked' as const, icon: '', label: 'Worked session', grad: '#1D4ED8', glow: 'transparent' },
+        { id: 'chain' as const, icon: '', label: 'Chain', grad: '#1D4ED8', glow: 'transparent' },
         { id: 'chart' as const, icon: '📈', label: 'Charts', grad: 'linear-gradient(135deg,#1565C0,#2563EB)', glow: 'rgba(37,99,235,0.40)' },
         { id: 'execute' as const, icon: '⚡', label: 'Execute', grad: 'linear-gradient(135deg,#B45309,#F59E0B)', glow: 'rgba(245,158,11,0.40)' },
     ]
@@ -280,7 +269,7 @@ export default function AmmPage() {
                             title="Simulated AMM"
                             description={[
                                 'Quotes use exact integer Wh (1 kWh = 1,000 Wh) and micro-USDC (1 USDC = 1,000,000) math matching the engine.',
-                                'Simulated swaps update the local in-memory ledger only. On-chain settlement arrives in Phase 10.'
+                                'Simulated swaps update the local in-memory ledger only. See Local chain settlement for confirmed receipts.'
                             ]}
                         />
                     </div>
@@ -315,11 +304,12 @@ export default function AmmPage() {
                 </div>
             </div>
 
+            {activeTab === 'chain' && <ChainExplorer/>}
+            {activeTab === 'worked' && <MarketTerminal worked runId="market-session"/>}
             {activeTab === 'chart' && (
                 <div className="flex-1 flex flex-col gap-4 min-h-0">
-                    <div className="flex items-center gap-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: '#5D7896' }}>Simulation snapshot</p>
-                    </div>
+                    {source==='engine' && tick ? <MarketTerminal key={tick.runId} runId={tick.runId}/> :
+                        <p className="text-slate-400">Live fills unavailable. Open Worked session for recorded calculations.</p>}
                     <div className="rounded-2xl overflow-hidden flex-shrink-0" style={{ height: '360px', border: '1px solid #2A2E39' }}>
                         <SwapFeeChart />
                     </div>
@@ -448,7 +438,7 @@ export default function AmmPage() {
                                         </select>
                                     </div>
                                 </div>
-                                {wallet && live && <p className="text-xs">Demo wallet · {formatScaled(wallet.energyWh, ENERGY_SCALE, 3)} kWh · {formatScaled(wallet.stableMinor, STABLE_SCALE, 6)} USDC</p>}
+                                {currentLedger && wallet && live && <p className="text-xs">Demo wallet · {formatScaled(wallet.energyWh, ENERGY_SCALE, 3)} kWh · {formatScaled(wallet.stableMinor, STABLE_SCALE, 6)} USDC</p>}
                                 {pending && <p className="text-xs break-all">{oldRun ? 'Run ended · result unknown. Cannot replay.' : 'Awaiting confirmation'} {pending.commandId}</p>}
                                 {live && tick.settlementMode !== 'simulated' && <p>Read-only physics · trading disabled</p>}
                                 <button type="button" onClick={handleSwap} disabled={!canSwap}
@@ -465,15 +455,11 @@ export default function AmmPage() {
                         </div>
                     </DarkCard>
 
-                    <div className="grid grid-cols-3 gap-4">
+                    <div className="grid grid-cols-2 gap-4">
                         <DarkCard className="p-5 flex flex-col">
                             <div className="flex justify-between items-center mb-4">
                                 <p className="text-[13px] font-bold" style={{ color: '#EAE7DF' }}>Pool Reserves</p>
-                                <button type="button" onClick={() => fetchReserves()} disabled={reserves.isLoading}
-                                    className="text-[9px] font-semibold px-2 py-1 rounded-lg"
-                                    style={{ color: '#4DA3FF', background: 'rgba(77,163,255,0.08)' }}>
-                                    {reserves.isLoading ? '…' : 'Refresh'}
-                                </button>
+
                             </div>
                             <div className="flex-1 flex flex-col justify-center gap-5">
                                 {[
@@ -498,34 +484,7 @@ export default function AmmPage() {
                             </div>
                         </DarkCard>
 
-                        <DarkCard className="p-5 flex flex-col">
-                            <p className="text-[13px] font-bold mb-1" style={{ color: '#EAE7DF' }}>ZK Add Liquidity</p>
-                            <p className="text-[9px] mb-4" style={{ color: '#5D7896' }}>Experimental legacy path (Phase 11 verifies proofs).</p>
-                            <div className="flex-1 flex flex-col gap-3">
-                                {[
-                                    { label: 'Total Solar (kW)', val: zkSolar, set: setZkSolar },
-                                    { label: 'Total Load (kW)', val: zkLoad, set: setZkLoad },
-                                    { label: 'Stable to Add (USDC)', val: zkStable, set: setZkStable },
-                                ].map(({ label, val, set }) => (
-                                    <div key={label}>
-                                        <label className="text-[9px] block mb-1" style={{ color: '#5D7896' }}>{label}</label>
-                                        <input type="number" value={val} onChange={e => set(e.target.value)}
-                                            className="w-full px-3 py-2 rounded-xl text-[13px] border outline-none"
-                                            style={{ background: 'rgba(255,255,255,0.03)', borderColor: '#2A2E39', color: '#EAE7DF' }} />
-                                    </div>
-                                ))}
-                            </div>
-                            <motion.button onClick={handleZkAddLiquidity} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                                disabled={zkExecuting}
-                                className="mt-4 w-full py-3 rounded-xl font-bold text-[13px] border-0 cursor-pointer"
-                                style={{
-                                    background: zkExecuting ? '#1E2531' : 'linear-gradient(135deg,#00A152,#00C878)',
-                                    color: zkExecuting ? '#5D7896' : '#fff',
-                                }}>
-                                {zkExecuting ? 'Generating proof…' : 'Execute ZK Add Liquidity'}
-                            </motion.button>
-                            {zkError && <p className="text-[9px] mt-2" style={{ color: '#FF4D6D' }}>{zkError}</p>}
-                        </DarkCard>
+
 
                         <DarkCard className="p-5 flex flex-col max-h-[340px]">
                             <div className="flex items-center justify-between mb-3">
@@ -540,7 +499,7 @@ export default function AmmPage() {
                                 {!ledgerError && ledger.length === 0 && (
                                     <p className="text-slate-400">No simulated orders recorded yet.</p>
                                 )}
-                                {ledger.map(order => (
+                                {currentLedger && ledger.map(order => (
                                     <div key={order.commandId} className="rounded-lg px-2.5 py-2 border border-slate-800 bg-slate-900/60">
                                         <div className="flex justify-between">
                                             <span className={order.status === 'filled' ? 'text-emerald-400' : 'text-amber-300'}>

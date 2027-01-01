@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useGridStore } from '../store/useGridStore'
+import MarketTerminal from '../components/MarketTerminal'
 import PageInfo from '../components/ui/PageInfo'
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : window.location.origin)
@@ -284,6 +285,8 @@ export default function ReplayPage({ token }: { token?: string }) {
                         )}
                     </Card>
 
+                    {currentTick && replay?.run.runId===selectedRun &&
+                        <MarketTerminal key={selectedRun+':'+currentTick.step} runId={selectedRun} step={currentTick.step} token={token}/>}
                     <Card>
                         <p className="text-sm font-bold text-slate-100 mb-3">Ordered Operational Events ({filteredEvents.length})</p>
                         <div className="max-h-96 overflow-y-auto">

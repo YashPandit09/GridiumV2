@@ -208,6 +208,12 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
                 Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': user.csrfToken },
             ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
         })
+        assert.equal((await request(s0,'/security')).status,403)
+        assert.equal((await request(s0,'/terminal/node/1')).status,403)
+        assert.equal((await request(s0,'/terminal')).status,403)
+        assert.equal((await request(ops,'/terminal/node/0')).status,403)
+        assert.equal((await request(analyst,'/security/'+crypto.randomUUID()+'/release',{})).status,403)
+        assert.equal((await request(sAud,'/security')).status,200)
         for (const route of ['/market-state', '/market-ledger', '/policy-status', '/storage-status', '/swap/T17']) {
             assert.equal((await fetch(gwUrl + route)).status, 401)
         }
@@ -323,6 +329,8 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         assert.equal(notices[1].length, 0)
         assert.equal((await nextFrame(sock1)).nodes[0].nodeId, 1)
         const logs = await (await request(sAdm, '/identity')).json()
+        assert.ok(logs.events.some(e => e.type === 'ACCESS_DENIED' && e.actor === 'analyst:analyst' &&
+            e.payload.action === 'case:approve_release'))
         assert.ok(logs.events.some(e => e.type === 'SESSION_REVOKED' && e.actor === 'admin:adm'))
 
         // Auditor can read redacted security-audit denial logs with zero secrets exposed.

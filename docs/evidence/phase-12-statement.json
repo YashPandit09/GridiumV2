@@ -1,0 +1,275 @@
+{
+  "runId": "market-session",
+  "clock": 946684800000,
+  "slot": "energy-1",
+  "candles": [
+    {
+      "time": 946684800000,
+      "open": 4,
+      "high": 6,
+      "low": 3,
+      "volumeWh": 8000,
+      "valueMinor": 39000000,
+      "close": 6
+    }
+  ],
+  "last": {
+    "price": 6,
+    "time": 946684800000
+  },
+  "fills": [
+    {
+      "runId": "market-session",
+      "slot": "energy-1",
+      "time": 946684800000,
+      "step": 1,
+      "commandId": "order-1",
+      "deliveryId": "fill-1",
+      "nodeId": 0,
+      "side": "stable_to_energy",
+      "energyWh": 1000,
+      "stableMinor": 4000000,
+      "feeAmount": 0,
+      "feeBps": 0,
+      "feeUnit": "micro-USDC",
+      "price": 4
+    },
+    {
+      "runId": "market-session",
+      "slot": "energy-1",
+      "time": 946684800000,
+      "step": 1,
+      "commandId": "order-2",
+      "deliveryId": "fill-2",
+      "nodeId": 1,
+      "side": "energy_to_stable",
+      "energyWh": 2000,
+      "stableMinor": 10000000,
+      "feeAmount": 0,
+      "feeBps": 0,
+      "feeUnit": "Wh",
+      "price": 5
+    },
+    {
+      "runId": "market-session",
+      "slot": "energy-1",
+      "time": 946684800000,
+      "step": 1,
+      "commandId": "order-3",
+      "deliveryId": "fill-3",
+      "nodeId": 2,
+      "side": "stable_to_energy",
+      "energyWh": 1000,
+      "stableMinor": 3000000,
+      "feeAmount": 0,
+      "feeBps": 0,
+      "feeUnit": "micro-USDC",
+      "price": 3
+    },
+    {
+      "runId": "market-session",
+      "slot": "energy-1",
+      "time": 946684800000,
+      "step": 1,
+      "commandId": "order-4",
+      "deliveryId": "fill-4",
+      "nodeId": 3,
+      "side": "energy_to_stable",
+      "energyWh": 1000,
+      "stableMinor": 4000000,
+      "feeAmount": 0,
+      "feeBps": 0,
+      "feeUnit": "Wh",
+      "price": 4
+    },
+    {
+      "runId": "market-session",
+      "slot": "energy-1",
+      "time": 946684800000,
+      "step": 1,
+      "commandId": "order-5",
+      "deliveryId": "fill-5",
+      "nodeId": 4,
+      "side": "stable_to_energy",
+      "energyWh": 3000,
+      "stableMinor": 18000000,
+      "feeAmount": 0,
+      "feeBps": 0,
+      "feeUnit": "micro-USDC",
+      "price": 6
+    }
+  ],
+  "basisExample": {
+    "opening": {
+      "energyWh": 0,
+      "stableMinor": 0,
+      "costMinor": 0
+    },
+    "fills": [
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 0,
+        "commandId": "order-a",
+        "deliveryId": "fill-a",
+        "status": "filled",
+        "side": "stable_to_energy",
+        "amountIn": 6000000,
+        "amountOut": 2000,
+        "feeAmount": 0,
+        "feeBps": 0
+      },
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 0,
+        "commandId": "order-b",
+        "deliveryId": "fill-b",
+        "status": "filled",
+        "side": "stable_to_energy",
+        "amountIn": 10000000,
+        "amountOut": 2000,
+        "feeAmount": 0,
+        "feeBps": 0
+      },
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 0,
+        "commandId": "order-c",
+        "deliveryId": "fill-c",
+        "status": "filled",
+        "side": "energy_to_stable",
+        "amountIn": 1000,
+        "amountOut": 6000000,
+        "feeAmount": 0,
+        "feeBps": 0
+      },
+      {
+        "runId": "market-session",
+        "step": 1,
+        "nodeId": 1,
+        "commandId": "order-mark",
+        "deliveryId": "fill-mark",
+        "status": "filled",
+        "side": "stable_to_energy",
+        "amountIn": 5000000,
+        "amountOut": 1000,
+        "feeAmount": 0,
+        "feeBps": 0
+      }
+    ],
+    "postings": [
+      {
+        "nodeId": 0,
+        "runId": "market-session",
+        "slot": "energy-1",
+        "kind": "deposit",
+        "time": 946684799999,
+        "amount": 20000000
+      },
+      {
+        "nodeId": 0,
+        "runId": "market-session",
+        "slot": "energy-1",
+        "kind": "withdrawal",
+        "time": 946684800001,
+        "amount": 5000000
+      }
+    ]
+  },
+  "account": {
+    "nodeId": 0,
+    "runId": "market-session",
+    "slot": "energy-1",
+    "clock": 946684800001,
+    "energyWh": 3000,
+    "stableMinor": 5000000,
+    "collateralMinor": 0,
+    "shares": 0,
+    "feeWh": 0,
+    "feeMinor": 0,
+    "cashFlowMinor": 15000000,
+    "costMinor": 12000000,
+    "average": 4,
+    "realizedMinor": 2000000,
+    "unrealizedMinor": 3000000,
+    "mark": 5,
+    "markAgeMs": 1,
+    "stale": false,
+    "opening": {
+      "energyWh": 0,
+      "stableMinor": 0,
+      "costMinor": 0
+    },
+    "movements": [
+      {
+        "nodeId": 0,
+        "runId": "market-session",
+        "slot": "energy-1",
+        "kind": "deposit",
+        "time": 946684799999,
+        "amount": 20000000
+      },
+      {
+        "nodeId": 0,
+        "runId": "market-session",
+        "slot": "energy-1",
+        "kind": "withdrawal",
+        "time": 946684800001,
+        "amount": 5000000
+      }
+    ],
+    "fills": [
+      {
+        "runId": "market-session",
+        "slot": "energy-1",
+        "time": 946684800000,
+        "step": 1,
+        "commandId": "order-a",
+        "deliveryId": "fill-a",
+        "nodeId": 0,
+        "side": "stable_to_energy",
+        "energyWh": 2000,
+        "stableMinor": 6000000,
+        "feeAmount": 0,
+        "feeBps": 0,
+        "feeUnit": "micro-USDC",
+        "price": 3
+      },
+      {
+        "runId": "market-session",
+        "slot": "energy-1",
+        "time": 946684800000,
+        "step": 1,
+        "commandId": "order-b",
+        "deliveryId": "fill-b",
+        "nodeId": 0,
+        "side": "stable_to_energy",
+        "energyWh": 2000,
+        "stableMinor": 10000000,
+        "feeAmount": 0,
+        "feeBps": 0,
+        "feeUnit": "micro-USDC",
+        "price": 5
+      },
+      {
+        "runId": "market-session",
+        "slot": "energy-1",
+        "time": 946684800000,
+        "step": 1,
+        "commandId": "order-c",
+        "deliveryId": "fill-c",
+        "nodeId": 0,
+        "side": "energy_to_stable",
+        "energyWh": 1000,
+        "stableMinor": 6000000,
+        "feeAmount": 0,
+        "feeBps": 0,
+        "feeUnit": "Wh",
+        "price": 6
+      }
+    ]
+  },
+  "stale": false
+}

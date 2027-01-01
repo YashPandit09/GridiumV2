@@ -111,7 +111,17 @@ function recovery(store, engine) {
             if (head?.run_id !== runId) throw new ConflictError('Run changed')
             await sync(runId)
             if (!canExecute()) throw new ConflictError('Trading permission changed')
-            const prior = await store.withTx(client => intent(client, request, actor))
+            const prior = await store.withTx(async client => {
+                const holds = await client.query(
+                    "SELECT id FROM incidents WHERE run_id=$1 AND node_id=$2 AND state='contained' ORDER BY id FOR SHARE",
+                    [runId, request.nodeId])
+                const existing = await intent(client, request, actor)
+                if (existing || !holds.rowCount) return existing
+                const receipt = { status: 'rejected', reason: 'Incident hold', commandId: request.commandId }
+                await intent(client, request, actor, receipt)
+                for (const hold of holds.rows) await require('../security/cases').blocked(client,hold.id,request.commandId)
+                return { receipt }
+            })
             if (prior?.receipt) return prior.receipt
             if (prior || !canExecute()) throw new Error('Pending reconciliation')
             try {

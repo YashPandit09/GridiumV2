@@ -1,0 +1,40 @@
+[
+    {
+        "fees":  [
+                     {
+                         "requested":  135,
+                         "confirmed":  135,
+                         "transactionHash":  "0x0a6da12c5563bd56342fb47ce2e5586320ed946aea513a6b771901ebbaabaae7"
+                     },
+                     {
+                         "requested":  134,
+                         "confirmed":  134,
+                         "transactionHash":  "0x9f948abfca12364a4579092f2706938f8e2086e17ed19ea2cccb01820d5acd11"
+                     }
+                 ],
+        "transactionHash":  "0x86e4e5cae41853113e1ed51f32c953861283a85f45621e78389eaa133e48331f",
+        "energyWh":  "4885510",
+        "stableMinor":  "431000000",
+        "blockHash":  "0xe64a2f8fffbc86f9828b2b80de54130ff5e273de6f55970654945c8ecbbfb416",
+        "revision":  "6f09a0faf2576c25ce478a5332c3617a8196708e49b9f8c8e305790c5c35e9eb"
+    },
+    {
+        "fees":  [
+                     {
+                         "requested":  135,
+                         "confirmed":  135,
+                         "transactionHash":  "0x0a6da12c5563bd56342fb47ce2e5586320ed946aea513a6b771901ebbaabaae7"
+                     },
+                     {
+                         "requested":  134,
+                         "confirmed":  134,
+                         "transactionHash":  "0x9f948abfca12364a4579092f2706938f8e2086e17ed19ea2cccb01820d5acd11"
+                     }
+                 ],
+        "transactionHash":  "0x86e4e5cae41853113e1ed51f32c953861283a85f45621e78389eaa133e48331f",
+        "energyWh":  "4885510",
+        "stableMinor":  "431000000",
+        "blockHash":  "0x4f8b27b4f2f60918b506034061a0871ab6db184e7199b2f3830906a557b2af99",
+        "revision":  "6f09a0faf2576c25ce478a5332c3617a8196708e49b9f8c8e305790c5c35e9eb"
+    }
+]

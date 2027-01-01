@@ -31,7 +31,7 @@ interface Bucket {
 /** Return value of useOhlcAggregator */
 export interface OhlcAggregator {
     /** Feed one price value (called by the chart component via Zustand subscribe) */
-    push: (priceValue: number) => { completed: OhlcCandle | null; live: OhlcCandle }
+    push: (priceValue: number, eventMs: number) => { completed: OhlcCandle | null; live: OhlcCandle }
     /** Reset state (e.g. on reconnect) */
     reset: () => void
 }
@@ -43,8 +43,8 @@ export function useOhlcAggregator(): OhlcAggregator {
         bucketRef.current = null
     }, [])
 
-    const push = useCallback((value: number): { completed: OhlcCandle | null; live: OhlcCandle } => {
-        const now = Date.now()
+    const push = useCallback((value: number, now: number): { completed: OhlcCandle | null; live: OhlcCandle } => {
+
         const bucketTs = Math.floor(now / BUCKET_MS) * BUCKET_MS   // snap to bucket boundary
 
         let completed: OhlcCandle | null = null

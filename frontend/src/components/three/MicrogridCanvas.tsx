@@ -173,7 +173,7 @@ export default function MicrogridCanvas() {
                 <div className="flex flex-col">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wider">Health</p>
                     <p className={`text-lg font-semibold leading-tight ${healthPercent > 90 ? 'text-emerald-400' : 'text-amber-400'}`}>{healthPercent}%</p>
-                    <p className="text-[10px] text-slate-600 mt-0.5">{healthPercent > 90 ? 'Optimal' : 'Degraded'}</p>
+                    <p className="text-[10px] text-slate-600 mt-0.5">{!activeNodes ? 'Unknown' : 'Telemetry only · check SOC for holds'}</p>
                 </div>
                 <div className="flex flex-col">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wider">Price</p>

@@ -1,0 +1,17 @@
+﻿{
+    "fees":  [
+                 {
+                     "requested":  135,
+                     "confirmed":  135,
+                     "transactionHash":  "0x3c6d2e4567040362fc8942156863ec6e4bd6862f06c994bccf8e55278b3c88cf"
+                 },
+                 {
+                     "requested":  134,
+                     "confirmed":  134,
+                     "transactionHash":  "0x7fe4a7855623a729319bca169848679ed9402a7ad209279b843bd35663df2c03"
+                 }
+             ],
+    "transactionHash":  "0xcecc13d1d0a1235f6e2b0522e9a68f7b1a6b1d7a0855666fe1b07b3904486d3e",
+    "energyWh":  "4885510",
+    "stableMinor":  "431000000"
+}

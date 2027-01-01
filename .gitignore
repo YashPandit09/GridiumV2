@@ -45,3 +45,6 @@ reports/
 *.zkey
 *.ptau
 .venv-checks/
+
+ai-engine/deployment.json.index*
+frontend/public/proof/

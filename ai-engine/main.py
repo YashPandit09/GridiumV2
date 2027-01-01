@@ -410,6 +410,21 @@ async def get_swap(command_id: str):
     return order
 
 
+@app.get("/internal/terminal")
+async def terminal_snapshot():
+    sim = app.state.simulation
+    tick = json.loads(completed())
+    market = sim.env.market
+    if not market.available() or (sim.journal and sim.journal.failed):
+        raise HTTPException(503, "Ledger unavailable")
+    fields = ("commandId", "deliveryId", "runId", "step", "nodeId", "status", "side",
+              "amountIn", "amountOut", "feeBps", "feeAmount", "priceImpactBps")
+    return dict(runId=sim.run, clock=tick["simTime"], feeBps=sim.last_fee_bps,
+                energyReserveWh=market.energy_wh, stableReserveMinor=market.stable_minor,
+                paused=sim.env.market_paused, accounts=market.accounts,
+                fills=[{key: fill[key] for key in fields} for fill in market.fills])
+
+
 @app.get("/market-ledger")
 async def get_market_ledger(limit: int = 50):
     return app.state.simulation.env.market.ledger_snapshot(limit=limit)

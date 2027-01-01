@@ -186,7 +186,7 @@ export default function SwapFeeChart() {
                         3s candles
                     </span>
                     <span className="text-[9px] px-2 py-0.5 rounded-full" style={{ background: 'rgba(255,77,109,0.12)', color: THEME.bear }}>
-                        6 ticks / candle
+                        Fee % · event time
                     </span>
                 </div>
             </div>

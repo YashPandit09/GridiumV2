@@ -85,7 +85,7 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 return
             }
             if (result.reset) reset()
-            const { completed } = push(tick.swapFee)
+            const { completed } = push(tick.swapFee, tick.timestamp)
             getState().applyTick(tick, Boolean(result.reset), result.gap ?? 0, completed)
         }
         if (source === 'replay') {

@@ -1,12 +1,14 @@
 # Gridium V2
 
-Gridium is a local simulator for a 15-household energy market. A FastAPI engine handles half-hour grid physics, an integer AMM, and a DDPG fee controller. A Node.js gateway validates snapshots, checks access, writes events to PostgreSQL, and pushes live updates over Socket.IO to a React and Three.js dashboard. Solidity contracts and Circom circuits sit separately in `blockchain/` and stay quarantined for now.
+Gridium is a local simulator for a 15-household energy market. A FastAPI engine handles half-hour grid physics, an integer AMM, and a DDPG fee controller. A Node.js gateway validates snapshots, checks access, writes events to PostgreSQL, and pushes live updates over Socket.IO to a React and Three.js dashboard. The optional [local settlement drill](docs/contracts.md) uses Hardhat chain 31337 and disposable test accounts.
 
 ![Gridium V2 architecture and trust boundaries](docs/assets/architecture.svg)
 
 Gridium uses synthetic readings and simulated balances. You can run the dashboard on loopback without a database, or enable PostgreSQL and sign in as one of six roles. In the protected lab, a household sees its own readings and can trade from its own account. An auditor can replay a day without seeing individual meter readings.
 
-Keep wallets disconnected. On-chain settlement and proof verification are outside Phase 7. See the [known issues](docs/checks.md) and [access matrix](docs/access-matrix.md).
+In the protected lab, open `/soc` as an analyst, operator or auditor to review incidents. See the [incident playbook](docs/incident-playbook.md), [detection rules](docs/detections.md) and [Phase 8 drill](docs/evidence/phase-8.md). Sign in as a lab runner to compare recorded rule decisions, advisory scores and settlement outcomes from the [Phase 9 detection study](experiments/detection.md).
+
+The auditor workspace and AMM Execute tab display confirmed local receipts. For a proof-enabled development pool, follow the [surplus proof and case integrity drill](docs/proof-scope.md). See the [known issues](docs/checks.md) and [access matrix](docs/access-matrix.md).
 
 ## How the local controls behave
 
@@ -89,6 +91,8 @@ npm run dev --prefix frontend -- --host 127.0.0.1 --port 5173 --strictPort
 On Windows, `ai-engine\start.bat` runs the first command. Set `AI_ENGINE_URL` for Node and `VITE_SOCKET_URL` / `VITE_GATEWAY_URL` for Vite if you change default ports.
 
 ## Documentation & evidence
+
+Open the AMM floor at `/amm` for executed prices, simulated quotes and household fills. The [Phase 12 accounting guide](docs/portfolio.md) includes a worked session, exports and receipt checks.
 
 - Baseline & security: [baseline.md](docs/baseline.md) · [001-baseline.md](docs/decisions/001-baseline.md) · [threat-model.md](docs/threat-model.md) · [checks.md](docs/checks.md) · [ci.yml](.github/workflows/ci.yml)
 - Specs: [energy-model.md](docs/energy-model.md) · [data.md](docs/data.md) · [market-rules.md](docs/market-rules.md) · [model-card.md](docs/model-card.md) · [recovery.md](docs/recovery.md) · [access-matrix.md](docs/access-matrix.md)

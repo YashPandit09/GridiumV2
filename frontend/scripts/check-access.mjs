@@ -1,7 +1,9 @@
 // Run from the repository root with a built frontend and the lab Python environment active.
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, generateKeyPairSync, sign } from 'node:crypto'
+import database from '../../backend/db/store.js'
+import meters from '../../backend/auth/devices.js'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -63,14 +65,27 @@ try {
     await page.getByRole('alert').waitFor()
     await page.getByText('Read-only sample').waitFor()
     assert.equal(await button('Sign out').count(), 0)
+    let followUp
     for (const { role, password } of users) {
         await login(role, password)
         await button('Sign out').waitFor()
         if (role === 'prosumer') {
             await page.getByText('Household 0').waitFor()
+            await page.getByText(/Node 0 · weighted average/).waitFor()
             await button('Simulate sale of 100 Wh').click()
             await page.getByText(/Filled ·/).waitFor()
         } else if (role === 'auditor') {
+            if (process.env.CHAIN_SWAP_HASH) {
+                await button('Read confirmed receipts').click()
+                await page.getByText('4885510 Wh · 431000000 micro-USDC').waitFor()
+                const swap = page.locator('li').filter({hasText:process.env.CHAIN_SWAP_HASH}).first()
+                await swap.getByText('Open confirmed receipt').click()
+                const receipt = JSON.parse(await swap.locator('pre:visible').innerText())
+                assert.equal(receipt.transactionHash,process.env.CHAIN_SWAP_HASH)
+                assert.equal(receipt.status,'0x1')
+                await page.getByText(/Contract tests ·/).click()
+                await page.getByText(/after penalty 431000050/).waitFor()
+            }
             await page.getByTestId('storage-badge').filter({ hasText: 'PostgreSQL Connected' }).waitFor()
             const download = page.waitForEvent('download')
             await button('Export JSON (redacted)').click()
@@ -84,15 +99,67 @@ try {
             await button('Refresh sessions and identity log').click()
             await button('Revoke session').first().waitFor()
         } else if (role === 'lab_runner') {
+            await page.getByText('Recorded resilience study').waitFor()
+            await page.getByLabel('Scenario').selectOption('cloud')
+            await button('Reveal fixture label').click()
+            await page.getByText('Control',{exact:true}).waitFor()
             await button('reset').click()
             await page.getByText('reset · cleared').waitFor()
         } else {
             await page.getByText(/No assigned cases/).waitFor()
+            const store = database.createStore(pg.connectionString)
+            try {
+                const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+                const deviceId = 'roof-01', nodeId = 0
+                await meters.createDeviceRegistry({ store }).enroll({ deviceId, nodeId,
+                    publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }) })
+                const { rows: [head] } = await store.pool.query('SELECT run_id FROM engine_cursor')
+                const r = { runId: head.run_id, nodeId, deviceId, sequence: 1, registrationVersion: 1,
+                    schemaVersion: 1, observedAt: new Date().toISOString(), generationKW: 28,
+                    loadKW: 1.5, socPct: 72, units: { power: 'kW', charge: '%' } }
+                r.signatureB64 = sign(null, meters.canonicalReadingBytes(r), privateKey).toString('base64')
+                assert.equal((await fetch(url+'/readings', { method: 'POST',
+                    headers: { 'Content-Type':'application/json' }, body: JSON.stringify(r) })).status, 201)
+                followUp = async () => {
+                    Object.assign(r,{sequence:2,generationKW:4,observedAt:new Date().toISOString()})
+                    r.signatureB64 = sign(null,meters.canonicalReadingBytes(r),privateKey).toString('base64')
+                    assert.equal((await fetch(url+'/readings',{method:'POST',
+                        headers:{'Content-Type':'application/json'},body:JSON.stringify(r)})).status,201)
+                }
+            } finally { await store.close() }
+            await button('Refresh cases').click()
+            await page.getByText(/28 kW solar/).waitFor()
+            await page.getByLabel('Private note').fill('Compare adjacent meters and inspect calibration history.')
+            await button('Record investigate').click()
+            await page.getByText(/Private note ·/).waitFor()
+            if (process.env.SOC_SCREENSHOT) await page.screenshot({ path: process.env.SOC_SCREENSHOT })
         }
         if (role !== 'analyst') await button('Sign out').click()
         await button('Sign in').waitFor({ timeout: 10000 })
         console.log('PASS protected browser', role)
     }
+    await page.goto(url+'/soc')
+    await login('operator',users.find(u=>u.role==='operator').password)
+    await page.getByLabel('Private note').fill('Check the disputed household sale.')
+    await button('Record hold').click()
+    await button('Record release').waitFor()
+    await followUp()
+    await page.getByLabel('Private note').fill('Meter recalibrated and ledger reviewed.')
+    await button('Record release').click()
+    await page.getByText(/release Calibration verified/).waitFor()
+    await button('Sign out').click()
+    await login('analyst',users.find(u=>u.role==='analyst').password)
+    await page.getByLabel('Private note').fill('Confirmed sensor fault. Review calibration schedule.')
+    await button('Record close').click()
+    await page.getByText(/close Sensor fault/).waitFor()
+    await button('Sign out').click()
+    await login('auditor',users.find(u=>u.role==='auditor').password)
+    await page.getByText(/close Sensor fault/).waitFor()
+    await page.getByText(/investigate Check calibration/).waitFor()
+    assert.equal(await page.getByText(/28 kW solar|Private note/).count(),0)
+    const report = page.waitForEvent('download')
+    await button('Export redacted case').click()
+    assert.equal(await (await report).failure(),null)
     assert.deepEqual(errors, [])
 } finally {
     await browser?.close()
