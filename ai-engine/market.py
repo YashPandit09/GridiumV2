@@ -278,6 +278,7 @@ class SimulatedMarket:
         node_id: int | None = None,
         quote_id: str | None = None,
         simulate_unknown: bool = False,
+        reconcile_only: bool = False,
     ) -> dict:
         """Execute a serialized swap with idempotent command IDs and balance checks."""
         if not command_id or not isinstance(command_id, str) or len(command_id) > 80:
@@ -318,6 +319,8 @@ class SimulatedMarket:
             }
             return self._record_order(command_id, rec)
 
+        if reconcile_only:
+            return reject("No committed receipt. Command closed during reconciliation")
         if not self.available():
             return reject("Read-only ledger")
         if req_step > current_step:

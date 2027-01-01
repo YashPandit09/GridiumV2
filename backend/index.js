@@ -62,7 +62,10 @@ const io = new Server(server, {
 
 
 let store = DATABASE_URL ? createStore(DATABASE_URL, { revision: GIT_REVISION }) : null
-let storageFault = ''
+const { recovery, validTrade } = require('./db/recovery')
+const journal = store && recovery(store, engine)
+let storageFault = store ? 'Recovery pending' : ''
+store?.pool.on('error', () => { storageFault = 'Connection lost' })
 const outbox = store ? createOutboxDispatcher(store, (topic, payload) => io.emit(topic, payload)) : null
 const sessionManager = createSessionManager({ allowedOrigins: ALLOWED_ORIGINS })
 const deviceRegistry = createDeviceRegistry({ store })
@@ -144,7 +147,7 @@ function authorizeHistoryRoute(req, res, action) {
 }
 
 const feed = require('./stream').stream(io, engine, Date.now, {
-    store,
+    store, recovery: journal,
     emitDirect: !store,
     onStorageFault: reason => { storageFault = reason },
 })
@@ -193,21 +196,11 @@ io.on('connection', socket => {
             const ack = await feed.command(type, payload)
             if (store && ack?.runId) {
                 try {
-                    await store.recordEvent({
-                        eventId: `${ack.runId}:command:${ack.commandId || Date.now()}`,
-                        runId: ack.runId,
-                        step: ack.effectiveStep || 0,
-                        actor: socket.data.sessionId ? `session:${socket.data.sessionId.slice(0, 8)}` : 'operator',
-                        source: 'operator',
-                        correlationId: ack.commandId || type,
-                        type: 'CHAOS',
-                        outcome: ack.status === 'cleared' ? 'cleared' : ack.status === 'injected' ? 'injected' : 'rejected',
-                        reason: ack.reason || null,
-                        payload: { command: type, effectiveStep: ack.effectiveStep || null },
-                    })
+                    await journal.sync(ack.runId)
                     await outbox.drainOnce()
                 } catch {
                     storageFault = 'Storage write failed'
+                    return acknowledge({ status: 'unknown', commandId: ack.commandId })
                 }
             }
             acknowledge(ack)
@@ -296,60 +289,26 @@ app.post('/quote', async (req, res) => {
 })
 
 app.post('/execute-trade', requireAccess('trade:execute', req => ({ nodeId: req.body?.nodeId })), async (req, res) => {
+    const hold = () => res.status(503).json({
+        status: 'hold', reason: 'Storage recovery pending', commandId: req.body?.commandId,
+    })
+    if ((REQUIRE_STORAGE && !store) || (store && (!feed.isStorageHealthy() || storageFault))) return hold()
     const reason = feed.stale()
-    if (reason) {
-        return res.status(503).json({ status: 'rejected', reason })
-    }
-    if ((REQUIRE_STORAGE && !store) || (store && (!feed.isStorageHealthy() || storageFault))) {
-        return res.status(503).json({
-            status: 'hold',
-            reason: 'Event storage unavailable; new settlement requests are on hold',
-            commandId: req.body?.commandId,
-        })
-    }
+    if (reason) return res.status(503).json({ status: 'rejected', reason })
     if (store) {
+        if (!validTrade(req.body) || req.body.nodeId !== 15) return res.sendStatus(422)
         try {
-            await store.healthCheck()
-            storageFault = ''
-        } catch {
-            storageFault = 'Storage unreachable'
-            return res.status(503).json({
-                status: 'hold',
-                reason: 'Event storage unavailable; new settlement requests are on hold',
-                commandId: req.body?.commandId,
-            })
+            const result = await journal.trade(req.body, 'gateway')
+            return result.status === 'filled' ? res.json(result) : res.status(422).json({ detail: result })
+        } catch (error) {
+            if (error instanceof ConflictError) return res.status(409).json({ status: 'rejected', reason: error.message })
+            storageFault = 'Settlement reconciliation required'
+            return hold()
         }
     }
     try {
         const { data } = await engine.post('/swap', req.body, { timeout: 1500 })
-        if (store && data?.runId && data?.commandId) {
-            try {
-                await store.recordOrderAndFill({
-                    runId: data.runId,
-                    commandId: data.commandId,
-                    termsDigest: data.termsDigest || null,
-                    side: data.side || req.body?.side,
-                    amountIn: data.amountIn ?? req.body?.amountIn,
-                    minAmountOut: data.minAmountOut ?? req.body?.minAmountOut ?? 0,
-                    feeBps: data.feeBps ?? 134,
-                    step: data.step ?? req.body?.step ?? 0,
-                    nodeId: data.nodeId ?? req.body?.nodeId ?? null,
-                    quoteId: data.quoteId ?? req.body?.quoteId ?? null,
-                    actor: 'gateway',
-                    status: data.status,
-                    reason: data.reason || null,
-                    fill: data.status === 'filled' ? data : null,
-                })
-                await outbox.drainOnce()
-            } catch (dbErr) {
-                if (dbErr instanceof ConflictError) {
-                    return res.status(409).json({ status: 'rejected', reason: dbErr.message })
-                }
-                storageFault = 'Storage write failed'
-                console.error('[PG] order/fill persist failed:', dbErr?.message || dbErr)
-                return res.status(503).json({ status: 'hold', reason: 'Event storage write failed', commandId: data.commandId })
-            }
-        } else if (data?.status === 'filled') {
+        if (data?.status === 'filled') {
             feed.recordSwapEvent(data)
         }
         res.json(data)
@@ -456,8 +415,7 @@ async function boot() {
     if (store) {
         try {
             await store.migrate()
-            await outbox.drainOnce()
-            console.log('  🗄️  PostgreSQL event store ready (001_core)')
+            console.log('  🗄️  PostgreSQL event store ready (002_recovery)')
         } catch (err) {
             storageFault = err?.message || 'Storage initialization failed'
             console.error('[WARN] PostgreSQL unavailable — settlement requests on hold:', storageFault)

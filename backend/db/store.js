@@ -93,7 +93,10 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
     async function migrate() {
         const sql = fs.readFileSync(MIGRATION_FILE, 'utf8')
         await withTx(async client => {
+            await client.query('SELECT pg_advisory_xact_lock(64002)')
             await client.query(sql)
+            await client.query(fs.readFileSync(path.join(__dirname, '002_recovery.sql'), 'utf8'))
+            await client.query("INSERT INTO schema_migrations(version) VALUES ('002_recovery') ON CONFLICT DO NOTHING")
             await client.query(
                 'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
                 ['001_core'],
@@ -185,7 +188,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         eventId, runId, step = 0, observedAt, receivedAt, actor = 'gateway',
         source = 'gateway', correlationId, type, outcome = 'recorded',
         reason = null, payload = {}, topic = 'grid_event', message = null,
-    }) {
+    }, tx = null) {
         const nowIso = new Date().toISOString()
         const obs = observedAt || nowIso
         const rcv = receivedAt || nowIso
@@ -199,7 +202,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 actor, source, correlationId: correlationId || eventId,
                 type, outcome, reason, payload, message,
             }, topic)
-        })
+        }, tx)
     }
 
     async function recordTick(tick, { actor = 'engine', correlationId = null } = {}, tx = null) {

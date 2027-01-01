@@ -4,12 +4,23 @@ Rollback point before Phase 6: `f3d3656`.
 
 ## Summary & Worksheet D handoff
 
-Phase 6 introduces durable **PostgreSQL 17** storage (`001_core.sql`), JSON schema validation for operational events (`schemas/event.v1.json`), transactional order/fill + event + outbox commits (`backend/db/store.js`, `backend/db/outbox.js`), portable local PostgreSQL 17 lifecycle management (`backend/db/pg_local.js`), cursor-paginated history/replay/redacted export routes (`backend/routes/history.js`), the `/replay` dashboard view (`ReplayPage.tsx`), and CI `postgres:17` integration.
+Phase 6 introduces durable **PostgreSQL 17** storage (`001_core.sql`), JSON schema validation for operational events (`schemas/event.v1.json`), transactional order/fill + event + outbox commits (`backend/db/store.js`, `backend/db/outbox.js`), portable local PostgreSQL 17 lifecycle management (`backend/db/pg_local.js`), cursor-paginated history/replay/redacted export routes (`backend/routes/history.js`), the `/replay` dashboard view (`ReplayPage.tsx`), and disposable PostgreSQL clusters in CI.
 
 - **Decision:** Ready to advance to Phase 7.
 - **Unresolved risks / next owner:** `P1-07` (auth/RBAC/device signing in Phase 7; chain P10; proofs P11), `P1-08` (Starlette httpx deprecation & Vite chunk warning, Phase 15), `P1-09` (quarantined `blockchain/package-lock.json`, review due `2027-01-30`).
 
-## Checklist verification
+## Recovery review after 6d6121b
+
+The first review found missing household postings, a 500-row cutoff, lost engine state and a snapshot-only drill. Migration 002 and the independent receipt log address the recovery boundary. The original results below describe the earlier build.
+
+| Worksheet D check | Repeated result |
+| --- | --- |
+| Recovery from post-cutoff loss | PostgreSQL 17.12 custom archive, cutoff sequence 348, backup age 2,174 ms, independent high-water 362, isolated restore through verified retry 606 ms, 48 ticks, 314 fills, zero missing, one T17 execution. An earlier trial recovered 335 through 349 in 572 ms. |
+| Reconciliation | All 720 node records, 16 wallets, both final reserves and ordered event IDs matched. The test stops and restarts PostgreSQL and injects a lost engine response. The measured interval covers isolated database recovery and verification only. |
+| Live services | Restarted gateway and then both processes. Same run and delivery ID, changed amount returned 409. Stopping PostgreSQL kept the gateway alive with 503 hold. Cold archive playback succeeded with the engine offline. |
+| Limits | One lab writer, surviving engine journal, isolated test databases. A simultaneous loss of both stores has no demonstrated recovery guarantee. See [recovery procedure](../recovery.md). |
+
+## Original checklist verification
 
 | Item | Status | Evidence |
 | --- | --- | --- |

@@ -10,13 +10,11 @@ const { createStore } = require('../db/store')
 const fixture = require('../../fixtures/tick-v1.json')
 
 let pgInfo = null
-let primaryUrl = process.env.TEST_DATABASE_URL || ''
+let primaryUrl
 
 before(async () => {
-    if (!primaryUrl) {
-        pgInfo = await startTempPostgres({ dbName: 'gridium_src' })
-        primaryUrl = pgInfo.connectionString
-    }
+    pgInfo = await startTempPostgres({ dbName: 'gridium_src' })
+    primaryUrl = pgInfo.connectionString
 })
 
 after(() => {
@@ -79,9 +77,6 @@ test('cross-run FK enforcement, redacted exports, CSV formula safety, and pg_dum
     await src.close()
 
     // Perform isolated pg_dump -Fc -> pg_restore drill (requires local PG binaries or pg_local helper).
-    if (!pgInfo) {
-        return
-    }
     const dumpFile = path.join(os.tmpdir(), `gridium-backup-${Date.now()}.dump`)
     const restoreDb = 'gridium_restore_isolated'
     const t0 = Date.now()

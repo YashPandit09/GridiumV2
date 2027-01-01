@@ -3,7 +3,7 @@ const addFormats = require('ajv-formats')
 const { adaptLegacy, cursor, timeFault } = require('../shared/telemetry.mjs')
 const validate = addFormats(new Ajv()).compile(require('../schemas/tick.v1.json'))
 
-function stream(io, engine, now = Date.now, { store = null, onStorageFault = null, emitDirect = true } = {}) {
+function stream(io, engine, now = Date.now, { store = null, recovery = null, onStorageFault = null, emitDirect = true } = {}) {
     const accept = cursor()
     const emitted = new Set()
     const swapIds = new Set()
@@ -45,6 +45,7 @@ function stream(io, engine, now = Date.now, { store = null, onStorageFault = nul
             const received = now()
             const timing = timeFault(tick, received)
             if (timing) return fail(timing)
+            if (recovery && !await persist(() => recovery.sync(tick.runId))) return fail('Storage recovery pending')
             const decision = accept(tick)
             if (!decision.accepted) {
                 if (decision.reason !== 'Duplicate or late step') fail(decision.reason)
@@ -56,7 +57,7 @@ function stream(io, engine, now = Date.now, { store = null, onStorageFault = nul
                 runId: tick.runId, from: tick.step - decision.gap, to: tick.step - 1,
             })
             io.emit('simulation_tick', latest)
-            if (store) {
+            if (store && !recovery) {
                 await persist(() => store.recordTick(latest))
             }
             tick.slashEvents.forEach((event, index) => io.emit('grid_event', {

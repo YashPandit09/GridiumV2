@@ -80,6 +80,14 @@ async function startTempPostgres({ dbName = 'gridium_test' } = {}) {
         execFileSync(pgRestore, ['-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', name, '--no-owner', '--no-acl', '--exit-on-error', dumpFile], { stdio: 'pipe', env })
     }
 
+    function suspend() {
+        execFileSync(pgCtl, ['-D', dataDir, '-m', 'fast', '-w', 'stop'], { stdio: 'ignore', env })
+    }
+
+    function resume() {
+        execFileSync(pgCtl, ['-D', dataDir, '-l', logFile, '-o', opts, '-w', 'start'], { stdio: 'ignore', env })
+    }
+
     function stop() {
         try {
             execFileSync(pgCtl, ['-D', dataDir, '-m', 'fast', '-w', 'stop'], { stdio: 'ignore', env })
@@ -103,7 +111,7 @@ async function startTempPostgres({ dbName = 'gridium_test' } = {}) {
         urlFor,
         createDatabase,
         dumpCustom,
-        restoreCustom,
+        restoreCustom, suspend, resume,
         stop,
     }
 }

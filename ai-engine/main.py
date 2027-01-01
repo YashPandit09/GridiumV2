@@ -21,6 +21,7 @@ from aegis_env import AegisEnv, BASELINE_FEE_BPS, MAX_STEPS, FEATURE_ORDER
 from policy_monitor import Monitor
 from ddpg_agent import DDPGAgent, fee_to_bps
 from market import MarketError
+from journal import Journal
 from model_registry import DEFAULT_MANIFEST_PATH, load_approved_policy
 
 TICK_INTERVAL = 0.5
@@ -141,6 +142,7 @@ class Simulation:
         self.record = None
         self.commands = OrderedDict()
         self.listeners = set()
+        self.journal = None
         self.observed_at = time.monotonic()
         self.status = policy_controller.status(online_learning_enabled=ENABLE_ONLINE_LEARNING)
         reference = (policy_controller.manifest or {}).get("validationResults", {}).get("reference")
@@ -183,6 +185,8 @@ class Simulation:
         self.record = snapshot(info, self.run, self.step, status)
         self.obs = self.env.reset(options={"run_id": self.run, "preserve_market": True})[0] if done else obs
         self.observed_at = time.monotonic()
+        if self.journal:
+            self.journal.save(self, tick=True)
         for listener in self.listeners:
             listener.set()
 
@@ -195,7 +199,7 @@ class Simulation:
         except MarketError as exc:
             raise HTTPException(exc.status_code, str(exc)) from exc
 
-    def swap(self, req: SwapRequest):
+    def swap(self, req: SwapRequest, actor="gateway", reconcile_only=False):
         if req.commandId.startswith("disp-"):
             raise HTTPException(400, "Reserved command prefix")
         prior = self.env.market.get_order(req.commandId)
@@ -210,17 +214,20 @@ class Simulation:
                 current_step=self.step,
                 step=req.step,
                 node_id=req.nodeId,
-                quote_id=req.quoteId,
+                quote_id=req.quoteId, reconcile_only=reconcile_only,
             )
         except MarketError as exc:
             raise HTTPException(exc.status_code, str(exc)) from exc
-        if result["status"] == "filled":
-            if prior is None:
+        if prior is None:
+            if result["status"] == "filled":
                 self.obs = self.env.refresh_market_observation()
+            if self.journal:
+                self.journal.save(self, actor=actor, request=req.model_dump())
+        if result["status"] == "filled" or reconcile_only:
             return result
         raise HTTPException(422, detail=result)
 
-    def command(self, req):
+    def command(self, req, actor="operator"):
         if (req.expectedRunId is None) != (req.commandId is None):
             raise HTTPException(400, "Supply commandId and expectedRunId together")
         if req.expectedRunId is not None and req.expectedRunId != self.run:
@@ -247,11 +254,15 @@ class Simulation:
         self.commands[command_id] = result
         if len(self.commands) > 512:
             self.commands.popitem(last=False)
+        if self.journal:
+            self.journal.save(self, command=result, actor=actor)
         return result
 
     async def loop(self):
         clock = asyncio.get_running_loop()
         while True:
+            if self.journal and self.journal.failed:
+                return
             start = clock.time()
             self.advance()
             await asyncio.sleep(max(0, TICK_INTERVAL - (clock.time() - start)))
@@ -260,6 +271,11 @@ class Simulation:
 @asynccontextmanager
 async def lifespan(application):
     simulation = Simulation()
+    filename = os.environ.get("GRIDIUM_JOURNAL")
+    if filename or os.getenv("DATABASE_URL") or __name__ == "__main__":
+        port = int(os.getenv("AI_PORT", "8001"))
+        default = COMPARISON_PATH.parents[1] / "reports" / f"engine-{port}.sqlite"
+        simulation.journal = Journal(filename or default, simulation)
     application.state.simulation = simulation
     task = None if application.state.paused else asyncio.create_task(simulation.loop())
     try:
@@ -269,6 +285,8 @@ async def lifespan(application):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        if simulation.journal:
+            simulation.journal.db.close()
 
 
 app = FastAPI(title="Gridium engine", lifespan=lifespan)
@@ -283,6 +301,9 @@ async def require_service_key(request: Request, call_next):
         provided = request.headers.get("x-gridium-service-key", "")
         if not hmac.compare_digest(provided, ENGINE_SHARED_SECRET):
             return JSONResponse(status_code=401, content={"detail": "Engine service authentication required"})
+    journal = getattr(getattr(request.app.state, "simulation", None), "journal", None)
+    if journal and journal.failed:
+        return JSONResponse(status_code=503, content={"detail": "Journal fault. Restart from checkpoint"})
     return await call_next(request)
 
 
@@ -348,8 +369,22 @@ async def post_quote(req: QuoteRequest):
 
 
 @app.post("/swap")
-async def post_swap(req: SwapRequest):
-    return app.state.simulation.swap(req)
+async def post_swap(req: SwapRequest, request: Request):
+    return app.state.simulation.swap(req, request.headers.get("x-gridium-actor", "gateway"))
+
+
+@app.get("/internal/journal")
+async def journal_page(after: int = 0):
+    sim = app.state.simulation
+    if not sim.journal:
+        raise HTTPException(503, "Receipt journal disabled")
+    return dict(runId=sim.run, latest=sim.journal.seq, items=sim.journal.page(after))
+
+
+@app.post("/internal/reconcile")
+async def reconcile(req: SwapRequest, request: Request):
+    # Never execute an unresolved intent. Seal absent IDs on the same writer as swaps.
+    return app.state.simulation.swap(req, request.headers.get("x-gridium-actor", "gateway"), True)
 
 
 @app.get("/swap/{command_id}")
