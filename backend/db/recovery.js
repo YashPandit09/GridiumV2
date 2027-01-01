@@ -71,7 +71,7 @@ function recovery(store, engine) {
                 (!data.items.length && cursor !== data.latest)) throw new Error('Missing engine history')
             if (!data.items.length) return
             await store.withTx(async client => {
-                await store.ensureRunTx(client, { runId })
+                await store.ensureRunTx(client, { runId, seed: data.seed })
                 await client.query('INSERT INTO engine_cursor(run_id) VALUES ($1) ON CONFLICT DO NOTHING', [runId])
                 const locked = await client.query(
                     'SELECT seq FROM engine_cursor WHERE run_id=$1 AND seq=$2 FOR UPDATE', [runId, cursor])

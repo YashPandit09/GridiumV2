@@ -24,7 +24,7 @@ test('recover a complete day plus a lost response from a pre-settlement archive'
     let latest = 47, calls = 0
     const engine = {
         get: async (_, { params: { after } }) => ({ data: {
-            runId: run, latest, items: items.slice(after, Math.min(latest, after + 10)),
+            runId: run, seed: truth.seed, latest, items: items.slice(after, Math.min(latest, after + 10)),
         } }),
         post: async (route, body) => {
             assert.equal(route, '/swap')
@@ -59,6 +59,7 @@ test('recover a complete day plus a lost response from a pre-settlement archive'
     await recovered.sync(run)
     const replay = await dst.replayRun(run)
     const state = replay.reconstructed
+    assert.equal(replay.run.seed, truth.seed)
     assert.deepEqual(state, before.reconstructed)
     assert.deepEqual(replay.ticks.map(x => x.payload.nodes), items.slice(0, 48).map(i => i.tick.nodes))
     assert.deepEqual(replay.sequenceGaps, [])

@@ -456,7 +456,10 @@ app.get('/node/:id', requireAccess('node:read', req => ({ nodeId: Number(req.par
 
 // ── Phase 5: zk-SNARK proof generation (for addLiquidityWithProof) ───
 app.post('/api/generate-proof', async (req, res) => {
-    if (AUTH_REQUIRED) return res.sendStatus(403)
+    if (AUTH_REQUIRED) {
+        await logAuthDenial('restricted', 'proof:create', 'unavailable_in_protected_profile')
+        return res.sendStatus(403)
+    }
     const { totalSolar, totalLoad } = req.body || {}
     if (!totalSolar || !totalLoad) {
         return res.status(400).json({ error: 'totalSolar and totalLoad required' })

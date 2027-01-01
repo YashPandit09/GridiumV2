@@ -2,7 +2,7 @@
 
 ## Role-based access matrix ([policy.js](../backend/auth/policy.js))
 
-Permissions are enforced at the gateway (`AUTH_REQUIRED=1`) and engine (`ENGINE_SHARED_SECRET`). Client-supplied role or wallet labels are ignored. A dash (`—`) means **deny by default** and logs a redacted `ACCESS_DENIED` event.
+Permissions are enforced at the gateway (`AUTH_REQUIRED=1`) and engine (`ENGINE_SHARED_SECRET`). Client-supplied role or wallet labels are ignored. A dash means deny. Case actions describe the future policy only. No case endpoint is active in Phase 7.
 
 | Role | Read | Trade | Case action | Admin action |
 | --- | --- | --- | --- | --- |
@@ -34,4 +34,21 @@ flowchart LR
 
 ## Fallback
 
-On authentication failure, restricted routes return `401`/`403` and the UI remains restricted to offline `Mock`/`Replay` sample views. The gateway never falls back to unrestricted commands.
+On authentication failure the sign-in screen shows a static sample. The original dashboard mounts only after the gateway explicitly reports that authentication is disabled. The gateway never falls back to unrestricted commands.
+
+## Protected lab settings
+
+Use one loopback gateway with a dedicated PostgreSQL database and engine journal. Set AUTH_REQUIRED=1 on both processes and share a random service key of at least 32 characters. Use ALLOWED_ORIGINS for exact browser origins, including the port. The launcher shares these settings. The default session lifetime is 15 minutes. SESSION_TTL_MS may shorten it for tests. Use a private local environment for LAB_USERS_JSON, an array of records with unique userId and username, a disposable password of at least eight characters, a role from the table, and integer nodeId 0–14 for each prosumer. Never save credentials in source or browser storage.
+
+The gateway checks scrypt password hashes, seals a session ID with iron-session and keeps a revocable server record. Restarting the gateway invalidates the sessions. The browser keeps bearer and CSRF values in memory, submits the CSRF header on writes, and sends the bearer in the Socket.IO handshake. Socket connections require a trusted Origin. A timer closes idle sessions. Revocation disconnects every socket for that session. Each command checks the active record again. External access would also need network isolation and a trusted TLS terminator. The local Chrome exercise uses loopback HTTP.
+
+| Role | Implemented controls and data |
+| --- | --- |
+| Prosumer | One live node, quotes, own simulated sales or purchases by API, own receipt lookup, own settlement notifications. The protected browser offers a fixed 100 Wh sale. |
+| Operator | Aggregate pool and price, pause and resume dispatch and manual trading. Physical simulation continues. |
+| Administrator | Register the next meter version, revoke meters or sessions, read identity activity. |
+| Auditor | Aggregate tick history, redacted events, replay, CSV and JSON. No wallets, raw nodes, command IDs or identified order actors. |
+| Lab runner | Synthetic simulation frames, policy endpoints and authorized chaos controls including reset. |
+| Analyst | Sign-in without household or market data. No cases exist in this scope. |
+
+The gateway limits ordinary protected requests to 120 per minute per address and socket commands to 12 per minute per session. Socket messages have a 16 KiB ceiling. The signer and verifier use compact ordered JSON and binary64 numbers with JavaScript notation thresholds. The Python tests include 0.00001, 0.000001 and 0.0000001 kW. Enrollment starts at version 1. Rotation advances exactly one version on the same household. Revoked versions stay revoked. The database locks device state before checking freshness and accepting a reading. The protected ingestion route requires the active simulation run.

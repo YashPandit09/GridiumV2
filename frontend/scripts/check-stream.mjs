@@ -46,6 +46,7 @@ try {
       assert.equal(node.eventId, tick.runId + ':' + node.step)
     }
     assert.equal((await fetch(url + '/node/15')).status, 404)
+    await sequence(1) // request immediately after a fresh market step
     const quoteResp = await fetch(url + '/quote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

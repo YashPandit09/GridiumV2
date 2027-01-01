@@ -4,11 +4,13 @@ Gridium is a local simulator for a 15-household energy market. A FastAPI engine 
 
 ![Gridium V2 architecture and trust boundaries](docs/assets/architecture.svg)
 
-Through **Phase 7**, the lab runs strictly on synthetic data on a trusted machine. Manual swaps settle against an in-memory ledger, not a blockchain. When you turn on `AUTH_REQUIRED=1` and `ENGINE_SHARED_SECRET`, the gateway enforces six-role RBAC, short-lived `scrypt` sessions, CSRF and Origin checks, private engine calls, and Ed25519-signed meter readings. Keep wallets disconnected; on-chain settlement (Phase 10) and verified ZK proofs (Phase 11) are still pending. See [known issues](docs/checks.md) and the [access matrix](docs/access-matrix.md).
+Gridium uses synthetic readings and simulated balances. You can run the dashboard on loopback without a database, or enable PostgreSQL and sign in as one of six roles. In the protected lab, a household sees its own readings and can trade from its own account. An auditor can replay a day without seeing individual meter readings.
+
+Keep wallets disconnected. On-chain settlement and proof verification are outside Phase 7. See the [known issues](docs/checks.md) and [access matrix](docs/access-matrix.md).
 
 ## How the local controls behave
 
-Manual swaps use a dedicated funded demo wallet (`nodeId: 15`) and a server quote bound to the current reserves. If a response drops mid-flight, check the original order from the same browser tab before submitting anything else. Full rounding and state rules live in [market-rules.md](docs/market-rules.md).
+The local demo uses a separate funded wallet (`nodeId: 15`). Protected accounts use the node assigned at sign-in. Each quote depends on the current reserves. If the response drops, check the original order before submitting another. The [market rules](docs/market-rules.md) explain rounding and settlement.
 
 Training creates a candidate checkpoint rather than pushing directly to live serving. Follow [model-card.md](docs/model-card.md) to approve or roll back a model bundle. Without an approved manifest, the engine explicitly falls back to a fixed **134 bps** fee. On `/intelligence`, the frozen [432-step evaluation](fixtures/policy-comparison.json) is shown separately from the live step decision; new runs write to `reports/policy-comparison.json`.
 
@@ -58,16 +60,19 @@ python app.py --prod
 
 Open the gateway URL in `--prod` mode. Leave `RENDER` and `IS_RENDER` unset locally—those flags switch the gateway to a network-facing static bind.
 
-### Optional Phase 6–7 flags
+### Durable storage and protected access
 
-- **`DATABASE_URL`**: PostgreSQL 17 connection string enabling durable event storage, transactional outbox delivery, `/replay`, and redacted JSON/CSV exports (see [recovery.md](docs/recovery.md)). Set `REQUIRE_STORAGE=1` to put new swaps on `503` hold whenever storage is unavailable.
-- **`AUTH_REQUIRED=1` & `ENGINE_SHARED_SECRET`**: Turns on session auth, RBAC, CSRF/Origin checks, and blocks direct unauthenticated engine calls (see [access-matrix.md](docs/access-matrix.md)).
+For replay and restart recovery, set `DATABASE_URL` to a dedicated PostgreSQL database and `REQUIRE_STORAGE=1`. Set `GRIDIUM_JOURNAL` to a private, persistent file outside the checkout. Keep the database and journal together across launches. The [recovery guide](docs/recovery.md) explains the restore drill.
+
+For sign-in, also set `AUTH_REQUIRED=1`, a random `ENGINE_SHARED_SECRET` of at least 32 characters, the exact browser origin in `ALLOWED_ORIGINS`, and disposable identities in `LAB_USERS_JSON`. See the [protected lab settings](docs/access-matrix.md). Launch with `python app.py --prod` after building the frontend. Use loopback on a trusted machine.
 
 ## Running checks
 
+The full test suite needs PostgreSQL tools (`initdb`, `pg_ctl`, `createdb`, `psql`, `pg_dump`, `pg_restore`) in PATH or `PG_BIN_DIR`, plus OpenSSL for the disposable certificate test. Leave `TEST_DATABASE_URL` unset. The tests create their own databases.
+
 Build the frontend, stop any running launcher, and run `npm test` from the repo root with `.venv` active. That runs the Python engine, Node gateway/PostgreSQL/auth, and startup suites. Individual commands and security scanners are listed in [checks.md](docs/checks.md).
 
-For browser verification, run `python scripts/check_browser.py` after building. It spins up an isolated lab on ports `18100` / `18101` (overridable via `PORT` and `AI_PORT`), walks the UI in Chrome or Edge (`CHROME_PATH` overrides detection), checks 48 consecutive live steps, and verifies reset deduplication across reconnect.
+Run `node frontend/scripts/check-access.mjs` for a disposable sign-in test across all six roles. For the original dashboard, run `python scripts/check_browser.py` after building. It spins up an isolated lab on ports `18100` / `18101` (overridable via `PORT` and `AI_PORT`), walks the UI in Chrome or Edge (`CHROME_PATH` overrides detection), checks 48 consecutive live steps, and verifies reset deduplication across reconnect.
 
 Against a running disposable lab, use `pwsh -NoProfile -File scripts/e2e-flight-check.ps1` (or `powershell.exe` on Windows PowerShell 5.1). Pass `-Gateway` / `-Engine` for custom URLs. Missing ZK circuit files skip proving unless `-RequireProof` is set.
 

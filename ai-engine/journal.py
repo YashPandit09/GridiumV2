@@ -25,7 +25,7 @@ def encode(value):
 def checkpoint(sim):
     env = sim.env
     return encode(dict(
-        version=1, run=sim.run, step=sim.step, record=sim.record, commands=sim.commands,
+        version=1, run=sim.run, seed=sim.seed, step=sim.step, record=sim.record, commands=sim.commands,
         status=sim.status, fee=sim.last_fee_bps, obs=sim.obs,
         env={k: getattr(env, k) for k in ("_amm_x", "_amm_y", "_prev_price", "_step_count", "_market_step", "market_paused")},
         physics={k: v for k, v in vars(env.physics).items() if k != "last_truth"},
@@ -38,6 +38,7 @@ def restore(sim, data):
     if data["version"] != 1 or data["run"] != data["market"]["run_id"]:
         raise ValueError("Incompatible checkpoint")
     sim.run, sim.step, sim.record = data["run"], data["step"], data["record"]
+    sim.seed = data.get("seed", int(sim.run[:8], 16) % (2**31))
     sim.status, sim.last_fee_bps = data["status"], data["fee"]
     sim.commands = OrderedDict(data["commands"])
     sim.monitor.samples = data["monitor"]["samples"]

@@ -13,4 +13,5 @@ CREATE TABLE IF NOT EXISTS trade_intents (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (run_id, command_id)
 );
+CREATE INDEX IF NOT EXISTS unresolved_orders ON orders(run_id) WHERE status IN ('unknown','hold','accepted');
 CREATE INDEX IF NOT EXISTS pending_intents ON trade_intents(run_id) WHERE receipt IS NULL;

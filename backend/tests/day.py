@@ -20,7 +20,7 @@ items = []
 while len(items) < sim.journal.seq:
     items.extend(sim.journal.page(len(items)))
 (root / "oracle.json").write_text(json.dumps(dict(
-    run=sim.run, items=items, receipt=receipt, accounts=list(market.accounts.values()),
+    run=sim.run, seed=sim.seed, items=items, receipt=receipt, accounts=list(market.accounts.values()),
     energy=market.energy_wh, stable=market.stable_minor, fills=len(market.fills),
 )), encoding="utf8")
 sim.journal.db.close()

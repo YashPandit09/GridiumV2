@@ -339,6 +339,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 reason,
                 payload: {
                     commandId,
+                    nodeId,
                     side,
                     amountIn: Number(amountIn),
                     feeBps: Number(feeBps),

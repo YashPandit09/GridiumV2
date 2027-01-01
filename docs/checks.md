@@ -19,9 +19,10 @@ npm run lint
 npm run build
 cd ..
 python -m pytest -qs ai-engine/tests
-node --test backend/test/gateway.test.cjs backend/tests/stream.test.js
+node --test backend/test/gateway.test.cjs backend/tests/*.test.js
 python -m pytest -qs tests
 python scripts/check_browser.py
+node frontend/scripts/check-access.mjs
 ```
 
 The frontend lint script includes `--max-warnings=0`. In Windows PowerShell 5.1, use `npm.cmd --prefix frontend run lint` from the root to avoid npm argument forwarding. The integration tests prefer PowerShell 7 and use Windows PowerShell 5.1 if necessary. For a focused rerun, use `python -m pytest -qs tests -k "missing_engine_report or live_stack_and_shutdown"` with the lab environment active.
@@ -50,8 +51,8 @@ See the [Phase 7 evidence](evidence/phase-7.md), [Phase 6 evidence](evidence/pha
 |---|---|
 |App and Node TypeScript projects|Both pass independently with no emit (`shared/market.d.mts` added). Production build succeeds with a large bundle advisory.|
 |Frontend lint|Zero warnings allowed. Passes.|
-|Gateway, PostgreSQL 17 & Auth|Node syntax, `check-gateway.mjs` and 23 Node tests pass across gateway/stream, real portable PostgreSQL 17.12 (`pg_dump -Fc` → `pg_restore`, T17 crash/outbox/retry/409, replay, redacted exports, outage hold), exhaustive 6-role RBAC matrix, `AUTH_REQUIRED=1` + `ENGINE_SHARED_SECRET` + live Socket.IO revocation + Ed25519 device signing + TLS self-signed rejection. CI runs a `postgres:17` service container.|
-|Python|107 engine tests pass covering Phases 1–5 plus cross-language Python `DeviceClient` → Node `devices.js` Ed25519 signature verification.|
+|Gateway, PostgreSQL 17 & Auth|Node syntax, `check-gateway.mjs` and 26 Node tests pass across gateway/stream, real portable PostgreSQL 17.12 (`pg_dump -Fc` → `pg_restore`, T17 crash/outbox/retry/409, replay, redacted exports, outage hold), exhaustive 6-role RBAC matrix, `AUTH_REQUIRED=1` + `ENGINE_SHARED_SECRET` + live Socket.IO revocation + Ed25519 device signing + TLS self-signed rejection. CI runs isolated PostgreSQL clusters and executes both restore drills.|
+|Python|109 engine tests pass covering Phases 1–5 plus cross-language Python `DeviceClient` → Node `devices.js` Ed25519 signature verification.|
 |Startup|7 tests cover occupied port survival, invalid configuration, partial spawn cleanup, absent services, connected stream and engine loss, second launch and static mode.|
 |Browser E2E (`frontend/scripts/check-ui.mjs`)|Playwright + Chrome passed in Phase 6 against live PostgreSQL 17 (`137` ticks, `142` events, `2` fills, `0` outbox pending, `/replay` scrubber, 48 consecutive live steps, reset deduplication across reconnect).|
 |Security|Ruff E9 and F and both active npm audits report zero issues locally. `detect-secrets`, `bandit`, and `pip-audit` run on Linux CI after push.|
@@ -91,4 +92,4 @@ The [combined evidence](evidence/review-2-3.md) records observation-age and cloc
 
 Use the individual startup commands in the README for diagnostics. To compare against the original source safely, create a separate worktree with `git worktree add --detach ../Gridium-baseline a3a0f66`. Inspect it offline. The legacy launcher may clear unrelated ports. For a working Phase 1 rollback use the tested revision in the transcript. Re-run the smoke test and check the original listener before and after. No shared history rewrite is needed.
 
-Phases 6 and 7 are complete and verified. The next planned stage is Phase 8 (security operations and investigation). Chain deployment, ZK proving and public hosting remain outside Phase 7.
+The [Phase 6](evidence/phase-6.md) and [Phase 7](evidence/phase-7.md) evidence covers the local lab. Phase 8 remains closed. Chain deployment, ZK proving and public hosting remain outside Phase 7.

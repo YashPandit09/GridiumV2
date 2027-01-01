@@ -1,6 +1,6 @@
 # Gridium trust boundaries and STRIDE register
 
-Current lab flow: browser ↔ Vite / gateway (Socket.IO) ↔ FastAPI loop. The browser can also reach local chain tooling separately. The existing routes lack authentication and permit cross-origin access. Use only synthetic data on a trusted local machine, keep wallets disconnected and avoid untrusted sites during testing. No public deployment.
+Current lab flow: browser ↔ Vite / gateway (Socket.IO) ↔ FastAPI loop. The browser can also reach local chain tooling separately. The default loopback demo is open. The [protected profile](access-matrix.md) checks sessions, filters outbound data and authenticates the engine on HTTP and WebSocket connections. Use only synthetic data on a trusted local machine, keep wallets disconnected and avoid untrusted sites during testing. No public deployment.
 
 ## Current local boundaries
 
@@ -14,13 +14,15 @@ flowchart LR
         V["Vite 5173"] -->|assets| UI
         UI <-->|"HTTP and Socket.IO"| G["Gateway 8000"]
         G <-->|"Local HTTP, direct"| E["FastAPI 8001"]
-        E <--> S["In-memory simulation"]
+        E <--> S["Simulation + private receipt journal"]
+        G <-->|"Durable intents, history, outbox"| DB["PostgreSQL"]
+        G --> A["Role projections and session revocation"]
         G -.->|optional proving| P["Circuit files"]
     end
     UI -.->|optional wallet RPC| H["Local chain and mock verifier"]
 ```
 
-The local process boundary provides no user identity check. A gateway health response alone cannot establish that the simulation advances. The proof path and local chain are outside Phase 1 verification.
+The open demo provides no user identity check. A gateway health response alone cannot establish that the simulation advances. The proof path and local chain are outside Phase 1 verification.
 
 ## Target flows
 

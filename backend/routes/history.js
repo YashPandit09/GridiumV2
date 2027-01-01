@@ -50,7 +50,7 @@ function createHistoryRouter(getStore, { authorize = null } = {}) {
                 source: req.query.source ? String(req.query.source) : null,
                 type: req.query.type ? String(req.query.type) : null,
             })
-            if (req.session) data.items = data.items.map(req.path.endsWith('/events') ? eventView : tickView)
+            if (req.session) data.items = data.items.map(eventView)
             res.json(data)
         } catch {
             res.status(503).json({ error: 'Event storage unavailable' })
@@ -70,7 +70,7 @@ function createHistoryRouter(getStore, { authorize = null } = {}) {
                 limit: Number(req.query.limit || 200),
                 source: req.query.source ? String(req.query.source) : null,
             })
-            if (req.session) data.items = data.items.map(req.path.endsWith('/events') ? eventView : tickView)
+            if (req.session) data.items = data.items.map(tickView)
             res.json(data)
         } catch {
             res.status(503).json({ error: 'Event storage unavailable' })

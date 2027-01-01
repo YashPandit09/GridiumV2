@@ -375,12 +375,24 @@ async function runLiveChecks(browser, url) {
     let submissions = 0
     await page.route('**/swap/*', route => route.fulfill({ json: { status: 'unknown' } }), { times: 1 })
     await page.route('**/execute-trade', async route => {
-      submissions++
       const server = await route.fetch()
-      assert.equal((await server.json()).status, 'filled')
+      const body = await server.json()
+      if (server.status() === 422 && body.detail?.status === 'rejected' &&
+          body.detail.reason === 'Quote terms changed, request a new quote') {
+        return route.fulfill({ response: server })
+      }
+      assert.equal(body.status, 'filled', JSON.stringify(body))
+      submissions++
       await route.fulfill({ status: 200, json: { status: 'unknown' } })
     })
-    await page.getByRole('button', { name: /Execute Simulated Swap/i }).click()
+    // Dispatch can change reserves during the browser round trip. Only a confirmed
+    // stale quote permits a fresh submission. Never resubmit a lost acknowledgement.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const trade = page.waitForResponse(r => r.url().endsWith('/execute-trade'), { timeout: 8000 })
+      await page.getByRole('button', { name: /Execute Simulated Swap/i }).click()
+      if ((await trade).status() !== 422) break
+      await page.getByRole('status').filter({ hasText: 'Rejected · Quote terms changed' }).waitFor()
+    }
     await page.getByRole('status').filter({ hasText: 'Confirmation unknown' }).waitFor({ timeout: 8000 })
     await page.getByText('FILLED ·').first().waitFor({ timeout: 5000 })
     await page.reload({ waitUntil: 'domcontentloaded' })

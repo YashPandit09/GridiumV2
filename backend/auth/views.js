@@ -5,6 +5,13 @@ function marketView({ runId, step, timestamp, feeBps, energyWh, stableMinor, pri
 
 function socketView(session, topic, data) {
     if (topic === 'feed_status' || topic === 'stream_gap') return data
+    if (topic === 'grid_event') {
+        const { eventId, type, outcome, step, runId, commandId, deliveryId } = data
+        if (session.role === 'prosumer' && type === 'SWAP' && data.actor === 'prosumer:' + session.userId
+            && data.nodeId === session.nodeId) return { eventId, runId, type, step, outcome, commandId, deliveryId }
+        if (session.role === 'operator' && type === 'MARKET_CONTROL') return { eventId, type, runId, step, outcome }
+        if (session.role === 'lab_runner' && type === 'CHAOS') return { eventId, type, runId, step, outcome }
+    }
     if (topic !== 'simulation_tick') return null
     if (session.role === 'lab_runner') return data
     if (session.role === 'operator') return marketView(data)

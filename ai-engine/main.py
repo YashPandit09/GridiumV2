@@ -136,7 +136,8 @@ class Simulation:
     def __init__(self):
         self.run = str(uuid4())
         self.env = AegisEnv()
-        self.obs, _ = self.env.reset(options={"run_id": self.run})
+        self.seed = int(self.run[:8], 16) % (2**31)
+        self.obs, _ = self.env.reset(seed=self.seed, options={"run_id": self.run})
         self.step = 0
         self.last_fee_bps = 134
         self.record = None
@@ -184,7 +185,8 @@ class Simulation:
         )
         self.status = status
         self.record = snapshot(info, self.run, self.step, status)
-        self.obs = self.env.reset(options={"run_id": self.run, "preserve_market": True})[0] if done else obs
+        self.obs = self.env.reset(seed=self.seed + self.step // MAX_STEPS,
+                                  options={"run_id": self.run, "preserve_market": True})[0] if done else obs
         self.observed_at = time.monotonic()
         if self.journal:
             self.journal.save(self, tick=True)
@@ -389,7 +391,7 @@ async def journal_page(after: int = 0):
     sim = app.state.simulation
     if not sim.journal:
         raise HTTPException(503, "Receipt journal disabled")
-    return dict(runId=sim.run, latest=sim.journal.seq, items=sim.journal.page(after))
+    return dict(runId=sim.run, seed=sim.seed, latest=sim.journal.seq, items=sim.journal.page(after))
 
 
 @app.post("/internal/reconcile")

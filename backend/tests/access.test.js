@@ -273,6 +273,9 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         const q = await (await request(s0, '/quote', terms)).json()
         const trade = { ...terms, commandId: 'own-trade', quoteId: q.quoteId, nodeId: 0, expectedRunId: run, step: q.step }
         assert.equal((await request(s1, '/execute-trade', trade)).status, 403)
+        const notices = [[], []]
+        sock0.on('grid_event', event => notices[0].push(event))
+        sock1.on('grid_event', event => notices[1].push(event))
         const result = await request(s0, '/execute-trade', trade)
         assert.equal(result.status, 200, await result.clone().text())
         const fill = await result.json()
@@ -282,10 +285,11 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         assert.equal((await request(s0, '/swap/own-trade')).status, 200)
         const db = createStore(dbUrl)
         const stored = await db.replayRun(run)
+        assert.ok(Number.isInteger(stored.run.seed))
         assert.equal(stored.orders.find(o => o.commandId === trade.commandId).actor, 'prosumer:h0')
         assert.equal(stored.events.filter(e => e.type === 'MARKET_CONTROL' && e.actor === 'operator:ops').length, 2)
         await db.close()
-        for (const route of ['/history/replay/' + run, '/history/ticks?runId=' + run, '/history/events?runId=' + run,
+        for (const route of ['/history/replay/' + run, '/history/ticks?runId=' + run, '/history/events?runId=' + run, '/history/events/?runId=' + run,
             '/history/orders?runId=' + run, '/history/export?runId=' + run, '/history/export?format=csv&runId=' + run]) {
             const audit = await request(sAud, route)
             assert.equal(audit.status, 200)
@@ -315,6 +319,8 @@ test('protected gateway + engine: two households, live socket revocation, CSRF, 
         assert.equal((await fetch(gwUrl + '/node/0', { headers: { Authorization: `Bearer ${s0.token}` } })).status, 401)
         assert.equal((await fetch(gwUrl + '/node/1', { headers: { Authorization: `Bearer ${s1.token}` } })).status, 200)
         assert.equal(sock1.connected, true)
+        assert.ok(notices[0].some(e => e.deliveryId === fill.deliveryId))
+        assert.equal(notices[1].length, 0)
         assert.equal((await nextFrame(sock1)).nodes[0].nodeId, 1)
         const logs = await (await request(sAdm, '/identity')).json()
         assert.ok(logs.events.some(e => e.type === 'SESSION_REVOKED' && e.actor === 'admin:adm'))
