@@ -12,17 +12,19 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-engine"))
 
 from aegis_env import AegisEnv  # noqa: E402
+from ddpg_agent import DEVICE  # noqa: E402
 from evaluate import run_policy_episode  # noqa: E402
 from evaluate_security import paired_cases  # noqa: E402
 from model_registry import approve_candidate, load_approved_policy  # noqa: E402
 from train_agent import train  # noqa: E402
 
-OUT = ROOT / "experiments/results/v1"
+OUT = ROOT / "experiments/results/v2"
 SCENARIOS = ("ordinary", "cloud", "peak", "combined")
 POLICIES = ("fixed_134bps", "rule_based", "ddpg")
 SEEDS = list(range(14001, 14011))
@@ -58,7 +60,8 @@ def episodes(env, controller, scenario, seeds):
     for seed in seeds:
         digests = None
         for policy in POLICIES:
-            episode = run_policy_episode(env, policy, controller, seed=seed, scenario=scenario)
+            episode = run_policy_episode(env, policy, controller, seed=seed, scenario=scenario,
+                                         enforce_deadline=False)
             current = [step["scenarioSha256"] for step in episode["trace"]]
             if digests is not None and current != digests:
                 raise RuntimeError(f"Inputs diverged: {scenario} seed {seed} {policy}")
@@ -115,7 +118,8 @@ def main():
 
     first = next(r for r in rows if r["scenario"] == "combined" and r["seed"] == SEEDS[0]
                  and r["policy"] == "ddpg")
-    again = run_policy_episode(env, "ddpg", controller, seed=SEEDS[0], scenario="combined")
+    again = run_policy_episode(env, "ddpg", controller, seed=SEEDS[0], scenario="combined",
+                               enforce_deadline=False)
     rerun_matches = comparable(dict(again, scenario="combined", policy="ddpg")) == comparable(first)
 
     write_rows(raw, rows)
@@ -123,11 +127,14 @@ def main():
     sources = ["experiments/protocol.md", "experiments/run.py", "experiments/admission.cjs",
                "fixtures/scenarios.json", "ai-engine/evaluate.py", "ai-engine/evaluate_security.py",
                "ai-engine/market.py", "ai-engine/aegis_env.py", "backend/security/response.js"]
+    dirty = subprocess.check_output(["git", "-c", f"safe.directory={ROOT.as_posix()}", "status", "--porcelain", "--", *sources],
+                                    cwd=ROOT, text=True).strip()
     manifest = {
-        "version": 1,
+        "version": 2,
         "revision": subprocess.check_output(["git", "-c", f"safe.directory={ROOT.as_posix()}", "rev-parse", "HEAD"],
                                             cwd=ROOT, text=True).strip(),
-        "workingTree": "Uncommitted changes present; file digests identify what ran",
+        "workingTree": "Uncommitted changes present; file digests identify what ran" if dirty else "clean",
+        "enforceDeadline": False,
         "sourceSha256": {s: hashlib.sha256((ROOT / s).read_bytes()).hexdigest() for s in sources},
         "environments": list(SCENARIOS), "controllers": list(POLICIES),
         "seeds": SEEDS, "extensionSeeds": EXTENSION, "extendedEnvironments": extended,
@@ -139,7 +146,8 @@ def main():
         "rerun": {"environment": "combined", "seed": SEEDS[0], "policy": "ddpg",
                   "matches": rerun_matches, "excluded": list(TIMING)},
         "host": {"platform": platform.platform(), "processor": platform.processor(),
-                 "python": platform.python_version(), "numpy": np.__version__},
+                 "python": platform.python_version(), "numpy": np.__version__,
+                 "torch": torch.__version__, "device": str(DEVICE), "cuda": torch.cuda.is_available()},
     }
     (ROOT / "experiments/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print("rerun matches:", rerun_matches)

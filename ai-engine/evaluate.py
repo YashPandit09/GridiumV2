@@ -37,6 +37,7 @@ def run_policy_episode(
     seed: int,
     inject_chaos: bool = True,
     scenario: str | None = None,
+    enforce_deadline: bool = True,
 ) -> dict:
     if scenario is None:
         scenario = "combined" if inject_chaos else "ordinary"
@@ -69,7 +70,7 @@ def run_policy_episode(
             mode = "rule_based"
             reason = None
         else:
-            decision = controller.select_fee(obs)
+            decision = controller.select_fee(obs, enforce_deadline=enforce_deadline)
             fee = decision["feeFraction"]
             mode = decision["mode"]
             reason = decision["reason"]

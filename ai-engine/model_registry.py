@@ -188,8 +188,9 @@ class PolicyController:
         self.last_decision = event
         return event
 
-    def select_fee(self, obs: np.ndarray, *, simulated_delay_ms: float = 0.0, age_ms: float = 0.0) -> dict:
-        """Select a fee fraction safely with input validation and latency fallback."""
+    def select_fee(self, obs: np.ndarray, *, simulated_delay_ms: float = 0.0, age_ms: float = 0.0,
+                   enforce_deadline: bool = True) -> dict:
+        """Select a fee fraction safely with input validation and optional live latency fallback."""
         start = time.perf_counter()
         if not 0 <= age_ms < 1500:
             return self._record_fallback("stale_observation", 0.0, [])
@@ -220,23 +221,31 @@ class PolicyController:
         if self.actor is None or self.policy_mode != "pretrained":
             return self._record_fallback(self.fallback_reason or "no_approved_model",
                                          (time.perf_counter() - start) * 1000, clipped)
-        # Single writer. Never enqueue a backlog or use a late output on another step.
-        if self.inflight is not None and not self.inflight.done():
-            return self._record_fallback("inference_busy", 0.0, clipped)
-        try:
-            self.inflight = self.worker.submit(_infer, self.actor, arr.copy())
-            remaining = self.latency_budget_ms / 1000 - (time.perf_counter() - start)
-            raw_out = self.inflight.result(timeout=max(0, remaining))
-        except TimeoutError:
-            return self._record_fallback("inference_latency_exceeded", (time.perf_counter() - start) * 1000, clipped)
-        except Exception:
-            return self._record_fallback("inference_failed", (time.perf_counter() - start) * 1000, clipped)
-        elapsed_ms = (time.perf_counter() - start) * 1000.0 + simulated_delay_ms
+        if not enforce_deadline:
+            # Offline deterministic evaluation runs synchronously without wall-clock fallback drops.
+            try:
+                raw_out = _infer(self.actor, arr.copy())
+            except Exception:
+                return self._record_fallback("inference_failed", (time.perf_counter() - start) * 1000, clipped)
+            elapsed_ms = (time.perf_counter() - start) * 1000.0 + simulated_delay_ms
+        else:
+            # Single writer. Never enqueue a backlog or use a late output on another step.
+            if self.inflight is not None and not self.inflight.done():
+                return self._record_fallback("inference_busy", 0.0, clipped)
+            try:
+                self.inflight = self.worker.submit(_infer, self.actor, arr.copy())
+                remaining = self.latency_budget_ms / 1000 - (time.perf_counter() - start)
+                raw_out = self.inflight.result(timeout=max(0, remaining))
+            except TimeoutError:
+                return self._record_fallback("inference_latency_exceeded", (time.perf_counter() - start) * 1000, clipped)
+            except Exception:
+                return self._record_fallback("inference_failed", (time.perf_counter() - start) * 1000, clipped)
+            elapsed_ms = (time.perf_counter() - start) * 1000.0 + simulated_delay_ms
         if not np.isfinite(raw_out):
             return self._record_fallback("invalid_nonfinite_output", elapsed_ms, clipped)
         if not 0 <= raw_out <= 1:
             return self._record_fallback("invalid_action_range", elapsed_ms, clipped)
-        if elapsed_ms > self.latency_budget_ms:
+        if enforce_deadline and elapsed_ms > self.latency_budget_ms:
             return self._record_fallback("inference_latency_exceeded", elapsed_ms, clipped)
 
         fee_fraction = action_to_fee(raw_out)

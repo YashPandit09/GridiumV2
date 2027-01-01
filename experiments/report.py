@@ -232,18 +232,24 @@ def markdown(summary):
 
 def build():
     rows = read_rows(OUT / "controller.ndjson.gz")
-    chain = OUT / "chain.json"
+    fallback = OUT.parent / "v1"
+    def asset(name):
+        path = OUT / name
+        return path if path.exists() else fallback / name
+    chain = asset("chain.json")
+    load_log = asset("load.ndjson")
+    load_recheck = asset("load-recheck.ndjson")
     train_log = OUT / "sandbox/train.csv"
     with train_log.open(encoding="utf-8") as handle:
         training = [{"episode": int(r["episode"]), "totalReward": float(r["total_reward"])}
                     for r in csv.DictReader(handle)]
     return {
-        "version": 1,
+        "version": 2,
         "controllers": controller_summary(rows),
         "security": security_summary(read_rows(OUT / "security.ndjson.gz")),
-        "load": load_summary(OUT / "load.ndjson"),
+        "load": load_summary(load_log),
         # Repeat of the endurance stage after the consistency check was corrected.
-        "loadRecheck": load_summary(OUT / "load-recheck.ndjson") if (OUT / "load-recheck.ndjson").exists() else None,
+        "loadRecheck": load_summary(load_recheck) if load_recheck.exists() else None,
         "chain": json.loads(chain.read_text(encoding="utf-8")) if chain.exists() else None,
         "training": training,
         "replay": replay_trace(rows),
