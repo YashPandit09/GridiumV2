@@ -16,7 +16,9 @@ export default function LabPage() {
         <p>Model score · {run.event.score?.toFixed(3) ?? 'Unavailable'} · {run.event.advisory?'Review requested':'Rules apply'}</p>
         <p>Disputed interval · Observation {run.observation} · Enforcement {run.enforced}</p>
         <p>Household demand {run.physicalLoadKWh.toFixed(2)} kWh · Hold {run.holdMinutes} minutes</p>
-        {run.recovery && <p>Operator decision at recovery interval 25 · {run.recovery}</p>}
+        <p>Order {run.order.amountIn} Wh · Enforced posted {run.settlements.enforcement.postedWh} Wh · Delivered {run.settlements.enforcement.deliveredWh} Wh · Final escrow {run.settlements.enforcement.finalEscrowWh} Wh · {run.settlements.enforcement.reconciled?'Reconciled':'Unreconciled'}</p>
+        {run.recovery && <p>Recovery decision · {run.recovery} ({run.recoveryMode})</p>}
+        <p className="text-xs text-slate-400">Held-out multi-day ({report.multiDay.dayCount} days) · Rules {report.multiDay.aggregateMatrix.rules.tp} TP / {report.multiDay.aggregateMatrix.rules.fp} FP / {report.multiDay.aggregateMatrix.rules.fn} FN · Rules + Isolation Forest {report.multiDay.aggregateMatrix.combined.tp} TP / {report.multiDay.aggregateMatrix.combined.fp} FP / {report.multiDay.aggregateMatrix.combined.fn} FN</p>
         <button className="underline text-sky-300" onClick={()=>setReveal(!reveal)}>{reveal?'Hide label':'Reveal fixture label'}</button>
         {reveal && <p>{run.label?'Incident':'Control'}</p>}
     </section>

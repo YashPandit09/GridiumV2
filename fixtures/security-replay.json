@@ -2,6 +2,40 @@
   "featureVersion": "capacity-soc-age-volume-v1",
   "threshold": 0.6515388973865985,
   "seed": 913,
+  "trainingSeeds": [
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112
+  ],
+  "validationSeeds": [
+    201,
+    202,
+    203,
+    204,
+    205,
+    206
+  ],
+  "heldOutSeeds": [
+    913,
+    301,
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309
+  ],
   "matrix": {
     "rules": {
       "tp": 11,
@@ -16,23 +50,347 @@
       "fn": 0
     }
   },
+  "recoveryGateChecks": {
+    "nonOperator": "review required",
+    "staleFollowup": "review required",
+    "unreconciled": "review required",
+    "authorized": "released"
+  },
+  "multiDay": {
+    "dayCount": 10,
+    "aggregateMatrix": {
+      "rules": {
+        "tp": 110,
+        "fp": 10,
+        "tn": 8040,
+        "fn": 0
+      },
+      "combined": {
+        "tp": 110,
+        "fp": 122,
+        "tn": 7928,
+        "fn": 0
+      }
+    },
+    "perSeed": [
+      {
+        "seed": 913,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 36,
+            "tn": 769,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 301,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 302,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 303,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 304,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 36,
+            "tn": 769,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 305,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 306,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 307,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 36,
+            "tn": 769,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 308,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      },
+      {
+        "seed": 309,
+        "matrix": {
+          "rules": {
+            "tp": 11,
+            "fp": 1,
+            "tn": 804,
+            "fn": 0
+          },
+          "combined": {
+            "tp": 11,
+            "fp": 2,
+            "tn": 803,
+            "fn": 0
+          }
+        }
+      }
+    ],
+    "matchedPairs": [
+      {
+        "seed": 913,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 301,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 302,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 303,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 304,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 305,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 306,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 307,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 308,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      },
+      {
+        "seed": 309,
+        "orderMatched": true,
+        "loadMatched": true,
+        "cloudEnforcedPostedWh": 100,
+        "disputedObservedPostedWh": 100,
+        "disputedEnforcedPostedWh": 100,
+        "deliveryEnforcedPostedWh": 0,
+        "deliveryFinalEscrowWh": 100
+      }
+    ]
+  },
   "runs": [
     {
       "scenario": "normal",
       "runId": "normal-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": false,
@@ -45,6 +403,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "normal-913-0-22",
@@ -60,19 +419,46 @@
     {
       "scenario": "cloud",
       "runId": "cloud-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": false,
@@ -85,6 +471,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "cloud-913-0-22",
@@ -100,19 +487,46 @@
     {
       "scenario": "demand",
       "runId": "demand-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": false,
@@ -125,6 +539,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 65.08,
       "falsePositives": [
         "demand-913-0-22",
@@ -140,19 +555,46 @@
     {
       "scenario": "disputed",
       "runId": "disputed-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 100,
           "initialDeliveredWh": 0,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 100,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "released"
         }
       },
       "label": true,
@@ -167,6 +609,7 @@
       "observation": "eligible",
       "enforced": "held",
       "recovery": "released",
+      "recoveryMode": "simulated_operator_approval",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "disputed-913-0-22",
@@ -184,19 +627,46 @@
     {
       "scenario": "noisy",
       "runId": "noisy-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": false,
@@ -209,6 +679,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "noisy-913-0-22",
@@ -224,19 +695,46 @@
     {
       "scenario": "duplicate",
       "runId": "duplicate-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -251,6 +749,7 @@
       "observation": "denied",
       "enforced": "denied",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "duplicate-913-0-22",
@@ -266,19 +765,46 @@
     {
       "scenario": "stale",
       "runId": "stale-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -293,6 +819,7 @@
       "observation": "denied",
       "enforced": "denied",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "stale-913-0-22",
@@ -308,19 +835,46 @@
     {
       "scenario": "unknown",
       "runId": "unknown-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -335,6 +889,7 @@
       "observation": "denied",
       "enforced": "denied",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "unknown-913-0-22",
@@ -350,19 +905,46 @@
     {
       "scenario": "battery",
       "runId": "battery-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 100,
           "initialDeliveredWh": 0,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 100,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "released"
         }
       },
       "label": true,
@@ -377,6 +959,7 @@
       "observation": "eligible",
       "enforced": "held",
       "recovery": "released",
+      "recoveryMode": "simulated_operator_approval",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "battery-913-0-22",
@@ -395,19 +978,46 @@
     {
       "scenario": "oracle",
       "runId": "oracle-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 100,
           "initialDeliveredWh": 0,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 100,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "released"
         }
       },
       "label": true,
@@ -422,6 +1032,7 @@
       "observation": "eligible",
       "enforced": "held",
       "recovery": "released",
+      "recoveryMode": "simulated_operator_approval",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "oracle-913-0-22",
@@ -439,19 +1050,46 @@
     {
       "scenario": "unauthorized",
       "runId": "unauthorized-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -466,6 +1104,7 @@
       "observation": "denied",
       "enforced": "denied",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "unauthorized-913-0-22",
@@ -481,19 +1120,46 @@
     {
       "scenario": "volume",
       "runId": "volume-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -508,6 +1174,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "volume-913-0-22",
@@ -523,19 +1190,46 @@
     {
       "scenario": "withdrawal",
       "runId": "withdrawal-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 100,
           "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": false,
@@ -548,6 +1242,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "withdrawal-913-0-22",
@@ -563,19 +1258,46 @@
     {
       "scenario": "price",
       "runId": "price-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
-          "postedWh": 0,
-          "initialDeliveredWh": 0,
+          "postedWh": 100,
+          "initialDeliveredWh": 100,
+          "deliveredWh": 100,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 8335,
+          "feeWh": 1,
+          "energyReserveWh": 5000100,
+          "stableReserveMinor": 420991665,
+          "fillCount": 1,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": false,
@@ -590,6 +1312,7 @@
       "observation": "eligible",
       "enforced": "eligible",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "price-913-0-22",
@@ -606,19 +1329,46 @@
     {
       "scenario": "proof",
       "runId": "proof-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -633,6 +1383,7 @@
       "observation": "denied",
       "enforced": "denied",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "proof-913-0-22",
@@ -648,19 +1399,46 @@
     {
       "scenario": "delivery",
       "runId": "delivery-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
-          "postedWh": 100,
+          "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 100,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 100,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": false,
+          "conserved": true,
+          "escrowState": "locked"
         },
         "enforcement": {
-          "postedWh": 100,
+          "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 100,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 100,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": false,
+          "conserved": true,
+          "escrowState": "locked"
         }
       },
       "label": true,
@@ -674,7 +1452,8 @@
       },
       "observation": "pending reconciliation",
       "enforced": "pending reconciliation",
-      "recovery": null,
+      "recovery": "review required",
+      "recoveryMode": "manual_review_required",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "delivery-913-0-22",
@@ -690,19 +1469,46 @@
     {
       "scenario": "outage",
       "runId": "outage-913",
+      "seed": 913,
       "node": 0,
+      "order": {
+        "side": "energy_to_stable",
+        "amountIn": 100,
+        "minAmountOut": 1,
+        "feeBps": 134,
+        "nodeId": 0,
+        "step": 25
+      },
       "settlements": {
         "observation": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         },
         "enforcement": {
           "postedWh": 0,
           "initialDeliveredWh": 0,
+          "deliveredWh": 0,
           "pendingWhAtIncident": 0,
-          "finalEscrowWh": 0
+          "finalEscrowWh": 0,
+          "amountOutMinor": 0,
+          "feeWh": 0,
+          "energyReserveWh": 5000000,
+          "stableReserveMinor": 421000000,
+          "fillCount": 0,
+          "reconciled": true,
+          "conserved": true,
+          "escrowState": "none"
         }
       },
       "label": true,
@@ -717,6 +1523,7 @@
       "observation": "denied",
       "enforced": "denied",
       "recovery": null,
+      "recoveryMode": "not_applicable",
       "physicalLoadKWh": 64.515,
       "falsePositives": [
         "outage-913-0-22",
