@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 /**
  * BootSplash.tsx
  * Web3-style loading screen shown while WebSocket + AI backend are booting.
@@ -28,6 +29,7 @@ function SkeletonRow({ width = 'w-full' }: { width?: string }) {
 }
 
 export default function BootSplash() {
+    const archived = useLocation().pathname === '/replay'
     const connected = useGridStore(s => !!s.tick)
     // Start hidden — only show if backend hasn't connected after 3.5s
     const [visible, setVisible] = useState(false)
@@ -60,7 +62,7 @@ export default function BootSplash() {
 
     return (
         <AnimatePresence>
-            {visible && (
+            {visible && !archived && (
                 <motion.div
                     role="status"
                     aria-live="polite"

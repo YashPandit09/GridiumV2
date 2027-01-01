@@ -162,6 +162,10 @@ test('48-step day replay reproduces exact balances, deduplicates ticks, and flag
 
     // Development retention purge removes old non-held events.
     const futureIso = new Date(Date.UTC(2030, 0, 1)).toISOString()
+    assert.equal((await store.pruneOlderThan(futureIso)).ticksDeleted, 0)
+    assert.deepEqual((await store.listTicks({ runId: gapRun, cursor: 2 })).gaps, [{ from: 3, to: 4 }])
+    const dispatcher = createOutboxDispatcher(store, () => {})
+    while (await dispatcher.drainOnce()) { /* deliver before purging */ }
     const pruned = await store.pruneOlderThan(futureIso)
     assert.ok(pruned.eventsDeleted >= 48)
     await store.close()
@@ -173,4 +177,30 @@ test('storage outage fails healthCheck and causes gateway to hold new settlement
     })
     await assert.rejects(() => deadStore.healthCheck())
     await deadStore.close()
+})
+
+test('reconcile once, reject conflicting receipts, replay beyond one page including a trailing fill', async t => {
+    const store = createStore(dbUrl)
+    t.after(() => store.close())
+    const runId = 'long-run'
+    for (let step = 1; step <= 505; step++) {
+        await store.recordTick({ ...makeTick(runId, step), episodeStep: 1 + (step - 1) % 48 })
+    }
+    const order = { runId, commandId: 'T17', step: 505, side: 'stable_to_energy', nodeId: 0,
+        feeBps: 134, minAmountOut: 0, amountIn: 10000000 }
+    await store.recordOrderAndFill({ ...order, status: 'unknown' })
+    const fill = { deliveryId: 'dlv-long', amountIn: order.amountIn, amountOut: 114490,
+        feeAmount: 134000, newEnergyReserveWh: 4885510, newStableReserveMinor: 431000000 }
+    const settle = receipt => store.recordOrderAndFill({ ...order, status: 'filled', fill: receipt })
+    const results = await Promise.all(Array.from({ length: 6 }, () => settle(fill)))
+    assert.equal(results.filter(r => !r.duplicate).length, 1)
+    await assert.rejects(settle({ ...fill, amountOut: 1 }), ConflictError)
+    const { reconstructed: state, sequenceGaps } = await store.replayRun(runId)
+    assert.equal(state.tickCount, 505)
+    assert.equal(state.fillCount, 1)
+    assert.equal(state.finalEnergyWh, fill.newEnergyReserveWh)
+    assert.equal(state.finalStableMinor, fill.newStableReserveMinor)
+    assert.deepEqual(state.wallets[0], { energyWh: 214490, stableMinor: 90000000 })
+    assert.deepEqual(sequenceGaps, [])
+    assert.equal(JSON.parse((await store.exportRedacted({ runId })).body).events.length, 507)
 })

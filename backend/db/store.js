@@ -71,7 +71,11 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         ...poolOptions,
     })
 
-    async function withTx(fn) {
+    // pg emits idle connection failures outside the query promise.
+    pool.on('error', () => console.warn('[PG] Idle connection lost'))
+
+    async function withTx(fn, existing = null) {
+        if (existing) return fn(existing)
         const client = await pool.connect()
         try {
             await client.query('BEGIN')
@@ -187,6 +191,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         const rcv = receivedAt || nowIso
         return withTx(async client => {
             await ensureRunTx(client, { runId })
+            await client.query('SELECT run_id FROM runs WHERE run_id=$1 FOR UPDATE', [runId])
             const existing = await client.query('SELECT sequence FROM events WHERE event_id = $1', [eventId])
             const sequence = existing.rowCount > 0 ? Number(existing.rows[0].sequence) : await nextSeqTx(client, runId)
             return insertEventAndOutboxTx(client, {
@@ -197,7 +202,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         })
     }
 
-    async function recordTick(tick, { actor = 'engine', correlationId = null } = {}) {
+    async function recordTick(tick, { actor = 'engine', correlationId = null } = {}, tx = null) {
         const receivedAt = tick.receivedAt || new Date().toISOString()
         const observedAt = tick.observedAt || new Date(tick.timestamp).toISOString()
         return withTx(async client => {
@@ -244,19 +249,20 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 message: `Tick ${tick.step} · fee ${Math.round(tick.feeBps)} bps`,
             }, 'simulation_event')
             return { duplicate: false, sequence }
-        })
+        }, tx)
     }
 
     async function recordOrderAndFill({
         runId, commandId, side, amountIn, minAmountOut, feeBps, step, nodeId = null,
         quoteId = null, actor = 'gateway', correlationId = null, status, reason = null,
         termsDigest = null, fill = null, observedAt = null, topic = 'grid_event',
-    }) {
+    }, tx = null) {
         const digest = termsDigest || computeTermsDigest({ runId, side, amountIn, minAmountOut, feeBps, step, nodeId })
         const nowIso = new Date().toISOString()
         const obs = observedAt || nowIso
         return withTx(async client => {
             await ensureRunTx(client, { runId })
+            await client.query('SELECT run_id FROM runs WHERE run_id=$1 FOR UPDATE', [runId])
             const existing = await client.query(
                 `SELECT o.*, f.delivery_id, f.amount_out AS fill_amount_out, f.fee_amount,
                         f.new_energy_wh, f.new_stable_minor, f.filled_at
@@ -267,13 +273,25 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
             )
             if (existing.rowCount > 0) {
                 const row = existing.rows[0]
-                if (row.terms_digest !== digest) {
+                if (row.terms_digest !== digest || row.actor !== actor || row.quote_id !== quoteId
+                    || row.side !== side || Number(row.amount_in) !== amountIn || Number(row.min_amount_out) !== minAmountOut
+                    || row.node_id !== nodeId || row.step !== step || row.fee_bps !== feeBps) {
                     throw new ConflictError('Command ID conflict: different order terms')
                 }
-                return { duplicate: true, order: row }
-            }
-
-            await client.query(
+                if (row.status === status) {
+                    if (status === 'filled' && (row.delivery_id !== fill?.deliveryId
+                        || Number(row.fill_amount_out) !== fill.amountOut || Number(row.fee_amount) !== (fill.feeAmount ?? 0)
+                        || Number(row.new_energy_wh) !== fill.newEnergyReserveWh
+                        || Number(row.new_stable_minor) !== fill.newStableReserveMinor || amountIn !== fill.amountIn)) {
+                        throw new ConflictError('Conflicting settlement receipt')
+                    }
+                    return { duplicate: true, order: row }
+                }
+                if (!['unknown', 'hold', 'accepted'].includes(row.status)
+                    || !['filled', 'rejected', 'expired'].includes(status)) throw new ConflictError('Invalid transition')
+                await client.query('UPDATE orders SET status=$3, reason=$4 WHERE run_id=$1 AND command_id=$2',
+                    [runId, commandId, status, reason])
+            } else await client.query(
                 `INSERT INTO orders (
                     run_id, command_id, terms_digest, side, amount_in, min_amount_out,
                     fee_bps, step, node_id, quote_id, actor, status, reason
@@ -282,7 +300,8 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                  Number(feeBps), Number(step), nodeId, quoteId, actor, status, reason],
             )
 
-            if (status === 'filled' && fill) {
+            if (status === 'filled') {
+                if (!fill || fill.amountIn !== amountIn) throw new ConflictError('Missing or inconsistent receipt')
                 await client.query(
                     `INSERT INTO fills (
                         delivery_id, run_id, command_id, amount_in, amount_out,
@@ -295,7 +314,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
 
             const sequence = await nextSeqTx(client, runId)
             const outcome = ['filled', 'rejected', 'expired', 'unknown', 'hold', 'accepted'].includes(status) ? status : 'recorded'
-            const eventId = `${runId}:swap:${commandId}`
+            const eventId = `${runId}:swap:${commandId}${existing.rowCount ? ':final' : ''}`
             const msg = status === 'filled' && fill
                 ? `Simulated swap · ${side === 'stable_to_energy'
                     ? `${(Number(fill.amountIn) / 1e6).toFixed(2)} USDC → ${(Number(fill.amountOut) / 1000).toFixed(3)} kWh`
@@ -327,7 +346,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 message: msg,
             }, topic)
             return { duplicate: false, sequence, event: evRes.event, outboxPayload: evRes.outboxPayload }
-        })
+        }, tx)
     }
 
     async function listRuns() {
@@ -343,8 +362,8 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         return rows
     }
 
-    async function listEvents({ runId, cursor = 0, limit = 100, source = null, type = null }) {
-        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 100))
+    async function listEvents({ runId, cursor = 0, limit = 100, source = null, type = null }, snapshot = null) {
+        const safeLimit = snapshot ? null : Math.max(1, Math.min(500, Number(limit) || 100))
         const params = [runId, Number(cursor) || 0]
         const where = ['run_id = $1', 'sequence > $2']
         if (source && source !== 'all') {
@@ -356,7 +375,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
             where.push(`type = $${params.length}`)
         }
         params.push(safeLimit)
-        const { rows } = await pool.query(
+        const { rows } = await (snapshot || pool).query(
             `SELECT event_id AS "eventId", run_id AS "runId", sequence, step,
                     observed_at AS "observedAt", received_at AS "receivedAt",
                     actor, source, correlation_id AS "correlationId",
@@ -371,13 +390,13 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         const nextCursor = items.length === safeLimit ? items[items.length - 1].sequence : null
         // Check gaps on unfiltered sequence stream for the requested window.
         const gaps = (!source || source === 'all') && (!type || type === 'all')
-            ? findSequenceGaps(items.map(r => r.sequence))
+            ? findSequenceGaps([Number(cursor), ...items.map(r => r.sequence)])
             : []
         return { items, nextCursor, gaps }
     }
 
-    async function listTicks({ runId, cursor = 0, limit = 200, source = null }) {
-        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 200))
+    async function listTicks({ runId, cursor = 0, limit = 200, source = null }, snapshot = null) {
+        const safeLimit = snapshot ? null : Math.max(1, Math.min(500, Number(limit) || 200))
         const params = [runId, Number(cursor) || 0]
         const where = ['run_id = $1', 'step > $2']
         if (source && source !== 'all') {
@@ -385,7 +404,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
             where.push(`source = $${params.length}`)
         }
         params.push(safeLimit)
-        const { rows } = await pool.query(
+        const { rows } = await (snapshot || pool).query(
             `SELECT step, episode, episode_step AS "episodeStep", event_id AS "eventId",
                     sim_time AS "simTime", observed_at AS "observedAt", received_at AS "receivedAt",
                     source, energy_wh AS "energyWh", stable_minor AS "stableMinor",
@@ -402,13 +421,13 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
             stableMinor: Number(r.stableMinor),
         }))
         const nextCursor = items.length === safeLimit ? items[items.length - 1].step : null
-        const gaps = findSequenceGaps(items.map(r => r.step))
+        const gaps = findSequenceGaps([Number(cursor), ...items.map(r => r.step)])
         return { items, nextCursor, gaps }
     }
 
-    async function listOrders({ runId, limit = 100 }) {
-        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 100))
-        const { rows } = await pool.query(
+    async function listOrders({ runId, limit = 100 }, snapshot = null) {
+        const safeLimit = snapshot ? null : Math.max(1, Math.min(500, Number(limit) || 100))
+        const { rows } = await (snapshot || pool).query(
             `SELECT o.command_id AS "commandId", o.terms_digest AS "termsDigest", o.side,
                     o.amount_in AS "amountIn", o.min_amount_out AS "minAmountOut",
                     o.fee_bps AS "feeBps", o.step, o.node_id AS "nodeId", o.actor,
@@ -435,13 +454,39 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
     }
 
     async function replayRun(runId) {
-        const runRes = await pool.query('SELECT run_id AS "runId", seed, revision, mode, started_at AS "startedAt" FROM runs WHERE run_id = $1', [runId])
+        return withTx(async client => {
+            await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+            return readSnapshot(client, runId)
+        })
+    }
+
+    async function readSnapshot(client, runId) {
+        const runRes = await client.query('SELECT run_id AS "runId", seed, revision, mode, started_at AS "startedAt" FROM runs WHERE run_id = $1', [runId])
         if (runRes.rowCount === 0) return null
-        const [ticks, events, orders] = await Promise.all([
-            listTicks({ runId, cursor: 0, limit: 500 }),
-            listEvents({ runId, cursor: 0, limit: 500 }),
-            listOrders({ runId, limit: 500 }),
-        ])
+        // LIMIT NULL within the same snapshot only. Public cursor pages remain capped.
+        const ticks = await listTicks({ runId }, client)
+        const events = await listEvents({ runId }, client)
+        const orders = await listOrders({ runId }, client)
+        const wallets = Array.from({ length: 16 }, () => ({ energyWh: 100000, stableMinor: 100000000 }))
+        const deliveries = new Map(orders.filter(o => o.deliveryId).map(o => [o.deliveryId, o]))
+        let energy = null, stable = null
+        for (const e of events.items) {
+            if (e.type === 'TICK') {
+                energy = e.payload.energyWh
+                stable = e.payload.stableMinor
+            }
+            if (e.type !== 'SWAP' || e.outcome !== 'filled') continue
+            const order = deliveries.get(e.payload.deliveryId)
+            if (!order) throw new Error('Missing settlement receipt')
+            energy = order.newEnergyWh
+            stable = order.newStableMinor
+            const wallet = wallets[order.nodeId]
+            if (wallet) {
+                const buy = order.side === 'stable_to_energy'
+                wallet.energyWh += buy ? order.amountOut : -order.amountIn
+                wallet.stableMinor += buy ? -order.amountIn : order.amountOut
+            }
+        }
         const lastTick = ticks.items.at(-1) || null
         const filledOrders = orders.filter(o => o.status === 'filled')
         return {
@@ -456,8 +501,9 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 eventCount: events.items.length,
                 lastSequence: events.items.at(-1)?.sequence ?? 0,
                 fillCount: filledOrders.length,
-                finalEnergyWh: lastTick?.energyWh ?? null,
-                finalStableMinor: lastTick?.stableMinor ?? null,
+                wallets,
+                finalEnergyWh: energy,
+                finalStableMinor: stable,
                 finalFeeBps: lastTick?.feeBps ?? null,
                 orderedEventIds: events.items.map(e => e.eventId),
             },
@@ -534,10 +580,14 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
     async function pruneOlderThan(cutoffIso) {
         return withTx(async client => {
             const delEvents = await client.query(
-                "DELETE FROM events WHERE received_at < $1 AND outcome NOT IN ('hold', 'unknown')",
+                `DELETE FROM events e WHERE received_at < $1 AND type = 'TICK'
+                 AND outcome = 'recorded'
+                 AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id=e.event_id AND sent_at IS NULL)
+                 AND NOT EXISTS (SELECT 1 FROM orders a WHERE a.run_id=e.run_id AND a.status IN ('hold','unknown','accepted'))`,
                 [cutoffIso],
             )
-            const delTicks = await client.query('DELETE FROM ticks WHERE received_at < $1', [cutoffIso])
+            const delTicks = await client.query(`DELETE FROM ticks t WHERE received_at < $1 AND NOT EXISTS
+                (SELECT 1 FROM events e WHERE e.run_id=t.run_id AND e.step=t.step AND e.type='TICK')`, [cutoffIso])
             return { eventsDeleted: delEvents.rowCount, ticksDeleted: delTicks.rowCount }
         })
     }
