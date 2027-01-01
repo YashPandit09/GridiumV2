@@ -6,7 +6,7 @@ import database from '../../backend/db/store.js'
 import meters from '../../backend/auth/devices.js'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -55,6 +55,10 @@ try {
     page.on('pageerror', err => errors.push(err.message))
     await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
     await page.goto(url + '/replay')
+    async function capture(name) {
+        if (!process.env.DEMO_FRAMES) return
+        await page.screenshot({ path: path.join(process.env.DEMO_FRAMES, name+'.png') })
+    }
     const button = name => page.getByRole('button', { name, exact: true })
     async function login(username, password) {
         await page.getByLabel('Username').fill(username)
@@ -72,6 +76,7 @@ try {
         if (role === 'prosumer') {
             await page.getByText('Household 0').waitFor()
             await page.getByText(/Node 0 Â· weighted average/).waitFor()
+            await capture('household')
             await button('Simulate sale of 100 Wh').click()
             await page.getByText(/Filled Â·/).waitFor()
         } else if (role === 'auditor') {
@@ -141,6 +146,7 @@ try {
             await page.getByLabel('Private note').fill('Compare adjacent meters and inspect calibration history.')
             await button('Record investigate').click()
             await page.getByText(/Private note Â·/).waitFor()
+            await capture('investigate')
             if (process.env.SOC_SCREENSHOT) await page.screenshot({ path: process.env.SOC_SCREENSHOT })
         }
         if (role !== 'analyst') await button('Sign out').click()
@@ -152,10 +158,26 @@ try {
     await page.getByLabel('Private note').fill('Check the disputed household sale.')
     await button('Record hold').click()
     await button('Record release').waitFor()
+    await capture('hold')
+    await button('Sign out').click()
+    await login('prosumer', users.find(u=>u.role==='prosumer').password)
+    await button('Simulate sale of 100 Wh').click()
+    const rejection = page.getByText(/^Rejected · Incident hold · /)
+    await rejection.waitFor()
+    const blockedId = (await rejection.innerText()).split(' · ').at(-1)
+    assert.ok(blockedId)
+    await capture('rejected')
+    await button('Sign out').click()
+    await login('operator', users.find(u=>u.role==='operator').password)
+    await page.getByText('Rejected during hold · '+blockedId).waitFor()
     await followUp()
+    await button('Refresh cases').click()
+    await page.getByText(/4 kW solar/).waitFor()
+    await capture('reading')
     await page.getByLabel('Private note').fill('Meter recalibrated and ledger reviewed.')
     await button('Record release').click()
     await page.getByText(/release Calibration verified/).waitFor()
+    await capture('release')
     await button('Sign out').click()
     await login('analyst',users.find(u=>u.role==='analyst').password)
     await page.getByLabel('Private note').fill('Confirmed sensor fault. Review calibration schedule.')
@@ -169,6 +191,17 @@ try {
     const report = page.waitForEvent('download')
     await button('Export redacted case').click()
     assert.equal(await (await report).failure(),null)
+    const exported = JSON.parse(readFileSync(await (await report).path(), 'utf8'))
+    assert.deepEqual(exported.impact.blockedOrders, [blockedId])
+    assert.equal(exported.impact.holdActive, false)
+    await capture('auditor')
+    if (process.env.DEMO_FRAMES) {
+        await button('Sign out').click()
+        await login('lab_runner', users.find(u=>u.role==='lab_runner').password)
+        await page.getByText(/Security replay:/).evaluate(el=>el.scrollIntoView({block:'center'}))
+        await capture('comparison')
+    }
+    console.log('PASS hold, rejected household sale, reconciliation, release and redacted order ID')
     assert.deepEqual(errors, [])
 } finally {
     await browser?.close()

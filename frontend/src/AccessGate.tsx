@@ -19,6 +19,11 @@ type Session = { userId: string, token: string, csrfToken: string, expiresAt: st
 type Frame = { step: number, runId: string, feeBps?: number, nodes?: typeof fixture.nodes, energyWh?: number, stableMinor?: number }
 type Identity = { sessions: { userId: string, role: string, sessionId: string }[], events: { eventId: string, type: string, actor: string }[] }
 
+class RejectedOrder extends Error {
+    readonly commandId: string
+    constructor(commandId: string, reason: string) { super(reason); this.commandId = commandId }
+}
+
 async function api<T>(path: string, session?: Session, data?: object): Promise<T> {
     const response = await fetch(base + path, {
         method: data ? 'POST' : 'GET',
@@ -29,6 +34,12 @@ async function api<T>(path: string, session?: Session, data?: object): Promise<T
         body: data ? JSON.stringify(data) : undefined,
         signal: AbortSignal.timeout(6000),
     })
+    if (path === '/execute-trade' && response.status === 422) {
+        const { detail } = await response.json()
+        if (detail?.status === 'rejected' && detail.commandId === (data as { commandId: string }).commandId) {
+            throw new RejectedOrder(detail.commandId, detail.reason)
+        }
+    }
     if (!response.ok) throw new Error('Request failed')
     return response.json()
 }
@@ -76,7 +87,7 @@ function Administration({ session }: { session: Session }) {
 function Workspace({ session, close }: { session: Session, close: () => void }) {
     const request = useCallback(<T,>(path: string,data?: object)=>api<T>(path,session,data),[session])
     const canReview = ['operator','analyst','auditor'].includes(session.role)
-    const [soc,setSoc] = useState(session.role==='analyst' || location.pathname==='/soc')
+    const [soc,setSoc] = useState(session.role==='analyst' || (canReview && location.pathname==='/soc'))
     const [frame, setFrame] = useState<Frame>()
     const [socket, setSocket] = useState<Socket>()
     const [notice, setNotice] = useState('')
@@ -107,7 +118,12 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
             })
             setPending(undefined)
             setNotice('Filled · ' + fill.deliveryId)
-        } catch { setNotice('Trade unconfirmed. Check the original order before submitting another.') }
+        } catch (error) {
+            if (error instanceof RejectedOrder) {
+                setPending(undefined)
+                setNotice('Rejected � ' + error.message + ' � ' + error.commandId)
+            } else setNotice('Trade unconfirmed. Check the original order before submitting another.')
+        }
         finally { setBusy(false) }
     }
 

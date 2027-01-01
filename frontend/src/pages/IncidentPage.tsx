@@ -4,7 +4,7 @@ type Entry = { evidence:string, at:string, action:string, actor:string, reason?:
     observedAt?:string, reviewAt?:string, checks?:string, recovery?:{checks:string},
     alerts?:{rule:string,severity:string,expected?:unknown,observed?:unknown}[] }
 export type Incident = { id:string, state:string, run_id:string, device:string|null, node_id:number, last_seen:string,
-    recoveryAlert?:boolean,
+    impact?:{blockedOrders:string[]}, recoveryAlert?:boolean,
     timeline:Entry[], readings?:{observed_at:string,freshness:string,device_id:string,generation_kw:number,load_kw:number,soc_pct:number}[],
     orders?:{command_id:string,status:string,reason:string}[] }
 export type RequestCase = <T>(path:string,data?:object)=>Promise<T>
@@ -39,6 +39,7 @@ export default function IncidentPage({item,role,request,reasons,refresh,recommen
             <button disabled={busy} className={button} onClick={()=>submit('export',{})}>Export redacted case</button>
         </div>
         <p className="font-mono text-xs text-slate-400">Run {item.run_id} / Case {item.id}</p>
+        {item.impact?.blockedOrders.map(id=><p key={id} className="text-amber-300">Rejected during hold � {id}</p>)}
         {item.readings && <details open><summary>Latest signed readings · UTC</summary>
             {item.readings.length===0 && <p>Freshness unknown</p>}
             {item.readings.map((r,i)=><p key={i} className="text-sm font-mono text-sky-200">{r.observed_at} · {r.freshness} · {r.device_id} · {r.generation_kw} kW solar · {r.load_kw} kW load · {r.soc_pct}% charge</p>)}
