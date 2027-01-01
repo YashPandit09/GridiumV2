@@ -58,6 +58,7 @@ jobs:
           test -x "$bindir/initdb"
           echo "$bindir" >> "$GITHUB_PATH"
       - run: node --check backend/index.js
+      - run: npm run build --prefix frontend && node frontend/scripts/check-access.mjs
       - run: mkdir -p reports && node --test --test-reporter=junit --test-reporter-destination=reports/gateway.xml backend/test/gateway.test.cjs backend/tests/*.test.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

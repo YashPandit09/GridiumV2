@@ -72,8 +72,24 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
     )
 }
 
-export default function ReplayPage() {
-    const { source } = useGridStore()
+export default function ReplayPage({ token }: { token?: string }) {
+    const selected = useGridStore(s => s.source)
+    const source = token ? 'engine' : selected
+    const [exportError, setExportError] = useState(false)
+
+    async function download(format: string) {
+        try {
+            const res = await fetch(GATEWAY_URL + '/history/export?runId=' + encodeURIComponent(selectedRun) + '&format=' + format,
+                { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+            if (!res.ok) throw new Error()
+            const link = document.createElement('a')
+            link.href = URL.createObjectURL(await res.blob())
+            link.download = 'gridium-' + selectedRun + '-redacted.' + format
+            link.click()
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+            setExportError(false)
+        } catch { setExportError(true) }
+    }
     const [storageState, setStorageState] = useState<'loading' | 'ready' | 'unconfigured' | 'offline'>('loading')
     const [runs, setRuns] = useState<RunSummary[]>([])
     const [selectedRun, setSelectedRun] = useState<string>('')
@@ -86,7 +102,7 @@ export default function ReplayPage() {
     useEffect(() => {
         if (source !== 'engine') return
         let cancelled = false
-        fetch(`${GATEWAY_URL}/storage-status`)
+        fetch(`${GATEWAY_URL}/storage-status`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
             .then(async res => res.json())
             .then(data => {
                 if (cancelled) return
@@ -96,7 +112,7 @@ export default function ReplayPage() {
                     setStorageState('offline')
                 } else {
                     setStorageState('ready')
-                    return fetch(`${GATEWAY_URL}/history/runs`)
+                    return fetch(`${GATEWAY_URL}/history/runs`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
                         .then(r => r.json())
                         .then(d => {
                             if (cancelled) return
@@ -108,12 +124,12 @@ export default function ReplayPage() {
             })
             .catch(() => { if (!cancelled) setStorageState('offline') })
         return () => { cancelled = true }
-    }, [source])
+    }, [source, token])
 
     useEffect(() => {
         if (source !== 'engine' || storageState !== 'ready' || !selectedRun) return
         let cancelled = false
-        fetch(`${GATEWAY_URL}/history/replay/${encodeURIComponent(selectedRun)}`)
+        fetch(`${GATEWAY_URL}/history/replay/${encodeURIComponent(selectedRun)}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
             .then(res => (res.ok ? res.json() : null))
             .then((data: ReplayBundle | null) => {
                 if (cancelled || !data) return
@@ -123,7 +139,7 @@ export default function ReplayPage() {
             })
             .catch(() => { if (!cancelled) setReplay(null) })
         return () => { cancelled = true }
-    }, [source, storageState, selectedRun])
+    }, [source, storageState, selectedRun, token])
 
     useEffect(() => {
         if (!playing || !replay || replay.ticks.length === 0) return
@@ -228,16 +244,17 @@ export default function ReplayPage() {
                                     <option value="device">device</option>
                                 </select>
                             </div>
+                            {exportError && <p role="alert">Export unavailable</p>}
                             {selectedRun && (
                                 <div className="flex gap-2">
-                                    <a href={`${GATEWAY_URL}/history/export?runId=${encodeURIComponent(selectedRun)}&format=json`}
+                                    <button onClick={() => download('json')}
                                         className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 text-sky-300 bg-slate-900">
                                         Export JSON (redacted)
-                                    </a>
-                                    <a href={`${GATEWAY_URL}/history/export?runId=${encodeURIComponent(selectedRun)}&format=csv`}
+                                    </button>
+                                    <button onClick={() => download('csv')}
                                         className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 text-emerald-300 bg-slate-900">
                                         Export CSV (redacted)
-                                    </a>
+                                    </button>
                                 </div>
                             )}
                         </div>

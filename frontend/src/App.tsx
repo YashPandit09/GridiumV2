@@ -12,6 +12,7 @@ import ReplayPage from './pages/ReplayPage'
 import AboutPage from './pages/AboutPage'
 import MobileGuard from './components/ui/MobileGuard'
 import BootSplash from './components/ui/BootSplash'
+import AccessGate from './AccessGate'
 import './index.css'
 
 // Full-screen intro component
@@ -102,4 +103,6 @@ function App() {
   )
 }
 
-export default App
+export default function Root() {
+  return <AccessGate><App /></AccessGate>
+}

@@ -81,7 +81,7 @@ async function startStubServer() {
     const reqPath = (req.url || '/').split('?')[0]
     if (reqPath === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      return res.end(JSON.stringify({ status: 'ok', gateway: 'stub' }))
+      return res.end(JSON.stringify({ status: 'ok', gateway: 'stub', authRequired: false }))
     }
     if (reqPath === '/market-state') {
       res.writeHead(200, { 'Content-Type': 'application/json' })

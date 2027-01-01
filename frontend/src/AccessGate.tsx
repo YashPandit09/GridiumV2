@@ -1,0 +1,205 @@
+import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
+import { io, type Socket } from 'socket.io-client'
+import ReplayPage from './pages/ReplayPage'
+import fixture from '../../fixtures/tick-v1.json'
+
+const base = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : window.location.origin)
+const panel = 'rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-5'
+const field = 'block w-full rounded-lg bg-slate-950 border border-slate-600 p-3 mt-1 text-white'
+const button = 'rounded-lg bg-sky-300 text-slate-950 font-semibold px-4 py-2 hover:bg-sky-200 disabled:opacity-50'
+
+type Session = { userId: string, token: string, csrfToken: string, expiresAt: string, role: string, nodeId: number | null }
+type Frame = { step: number, runId: string, feeBps?: number, nodes?: typeof fixture.nodes, energyWh?: number, stableMinor?: number }
+type Identity = { sessions: { userId: string, role: string, sessionId: string }[], events: { eventId: string, type: string, actor: string }[] }
+
+async function api<T>(path: string, session?: Session, data?: object): Promise<T> {
+    const response = await fetch(base + path, {
+        method: data ? 'POST' : 'GET',
+        headers: {
+            ...(data ? { 'Content-Type': 'application/json' } : {}),
+            ...(session ? { Authorization: 'Bearer ' + session.token, 'X-CSRF-Token': session.csrfToken } : {}),
+        },
+        body: data ? JSON.stringify(data) : undefined,
+        signal: AbortSignal.timeout(6000),
+    })
+    if (!response.ok) throw new Error('Request failed')
+    return response.json()
+}
+
+function Administration({ session }: { session: Session }) {
+    const [identity, setIdentity] = useState<Identity>()
+    const [message, setMessage] = useState('')
+    async function update(path?: string, data?: object) {
+        try {
+            if (path) await api(path, session, data)
+            setIdentity(await api<Identity>('/identity', session))
+            setMessage(path ? 'Change recorded' : 'Records refreshed')
+        } catch { setMessage('Could not confirm the change. Refresh records before retrying.') }
+    }
+    function device(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        const deviceId = String(form.get('meter'))
+        const registrationVersion = Number(form.get('version'))
+        if ((event.nativeEvent as SubmitEvent).submitter?.id === 'revoke') {
+            void update('/devices/' + encodeURIComponent(deviceId) + '/revoke', { registrationVersion })
+        } else {
+            void update('/devices/enroll', { deviceId, registrationVersion, nodeId: Number(form.get('node')), publicKeyPem: form.get('pem') })
+        }
+    }
+    return <div className={panel}>
+        <h2 className="text-xl font-semibold">Meter registration</h2>
+        <form onSubmit={device} className="space-y-4">
+            <label>Meter ID<input className={field} name="meter" required /></label>
+            <label>Registration version<input className={field} type="number" min="1" name="version" defaultValue="1" required /></label>
+            <label>Household node<input className={field} type="number" min="0" max="14" name="node" defaultValue="0" /></label>
+            <label>Public key (PEM)<textarea className={field} name="pem" /></label>
+            <button className={button}>Enroll or rotate</button> <button id="revoke" className={button}>Revoke meter</button>
+        </form>
+        <p role="status">{message}</p>
+        <button className={button} onClick={() => update()}>Refresh sessions and identity log</button>
+        {identity?.sessions.map(s => <div key={s.sessionId} className="flex justify-between">
+            {s.userId} · {s.role}
+            <button onClick={() => update('/auth/sessions/' + s.sessionId + '/revoke', {})}>Revoke session</button>
+        </div>)}
+        {identity?.events.map(e => <p key={e.eventId}>{e.type} · {e.actor}</p>)}
+    </div>
+}
+
+function Workspace({ session, close }: { session: Session, close: () => void }) {
+    const [frame, setFrame] = useState<Frame>()
+    const [socket, setSocket] = useState<Socket>()
+    const [notice, setNotice] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [pending, setPending] = useState<string>()
+    useEffect(() => {
+        const connection = io(base, { auth: { token: session.token }, transports: ['websocket'], reconnection: false })
+        const timer = setTimeout(close, Math.max(0, Date.parse(session.expiresAt) - Date.now()))
+        connection.on('connect', () => setSocket(connection))
+        connection.on('simulation_tick', setFrame)
+        connection.on('feed_status', () => setFrame(undefined))
+        connection.on('auth_revoked', close)
+        connection.on('disconnect', close)
+        connection.on('connect_error', close)
+        return () => { clearTimeout(timer); connection.removeAllListeners(); connection.disconnect() }
+    }, [session, close])
+
+    async function control(action: string) {
+        setBusy(true)
+        try {
+            const result = await api<{ paused: boolean }>('/market/' + action, session, {})
+            setNotice(result.paused ? 'Market paused' : 'Market resumed')
+        } catch { setNotice('Market change unconfirmed') }
+        finally { setBusy(false) }
+    }
+
+    async function sell() {
+        if (!frame || busy) return
+        setBusy(true)
+        try {
+            const terms = { side: 'energy_to_stable', amountIn: 100, minAmountOut: 1 }
+            const q = await api<{ quoteId: string, step: number, runId: string }>('/quote', session, terms)
+            const commandId = crypto.randomUUID()
+            setPending(commandId)
+            const fill = await api<{ deliveryId: string }>('/execute-trade', session, {
+                ...terms, commandId, quoteId: q.quoteId, step: q.step, expectedRunId: q.runId, nodeId: session.nodeId,
+            })
+            setPending(undefined)
+            setNotice('Filled · ' + fill.deliveryId)
+        } catch { setNotice('Trade unconfirmed. Check the original order before submitting another.') }
+        finally { setBusy(false) }
+    }
+
+    async function check() {
+        try {
+            const result = await api<{ status: string }>('/swap/' + pending, session)
+            setNotice('Order ' + result.status)
+            if (['filled', 'expired', 'rejected'].includes(result.status)) setPending(undefined)
+        } catch { setNotice('No confirmed result yet') }
+    }
+
+    const own = frame?.nodes?.find(n => n.nodeId === session.nodeId)
+    return <div className="mx-auto max-w-6xl p-6 space-y-5">
+        <header className="flex items-center gap-4 flex-wrap border-b border-slate-700 pb-5">
+            <strong className="text-2xl">Gridium</strong>
+            <span className="text-sky-300">{session.role} · {session.userId}</span>
+            <button className={button + ' ml-auto'} onClick={async () => {
+                try { await api('/auth/logout', session, {}) } catch { /* clear local session regardless */ }
+                close()
+            }}>Sign out</button>
+        </header>
+        {session.role === 'auditor' ? <ReplayPage token={session.token} /> :
+            session.role === 'admin' ? <Administration session={session} /> :
+            session.role === 'analyst' ? <p>No assigned cases in this lab.</p> :
+            <section className={panel}>
+                <h1 className="text-xl font-bold">{session.role === 'prosumer' ? 'Household ' + session.nodeId : 'Simulated market'}</h1>
+                <p className="font-mono text-slate-400">{frame ? 'Step ' + frame.step : 'Waiting for a live update'}</p>
+                {own && <div className="grid gap-4 sm:grid-cols-3 text-xl">
+                    <p>Generation {own.generationKW} kW</p><p>Load {own.loadKW} kW</p><p>Charge {own.socPct}%</p>
+                </div>}
+                {frame && frame.feeBps !== undefined && <p>Pool · {frame.energyWh} Wh · {frame.stableMinor} micro-USDC · Fee {frame.feeBps} bps</p>}
+                {session.role === 'prosumer' && (pending ?
+                    <button className={button} disabled={busy} onClick={check}>Check original order</button> :
+                    <button className={button} disabled={busy || !own} onClick={sell}>Simulate sale of 100 Wh</button>)}
+                {session.role === 'operator' && <div className="flex gap-3">
+                    {['pause', 'resume'].map(a => <button disabled={busy} key={a} className={button} onClick={() => control(a)}>{a} market</button>)}
+                </div>}
+                {session.role === 'lab_runner' && <div className="flex flex-wrap gap-3">
+                    {['cloud_cover', 'peak_demand', 'malicious_actor', 'delivery_fail', 'reset'].map(a =>
+                        <button key={a} disabled={!socket || !frame} className={button} onClick={async () => {
+                            try {
+                                const result = await socket?.timeout(4000).emitWithAck('chaos:' + a,
+                                    { commandId: crypto.randomUUID(), expectedRunId: frame?.runId })
+                                setNotice(a + ' · ' + result.status)
+                            } catch { setNotice('Command unconfirmed') }
+                        }}>{a.replaceAll('_', ' ')}</button>)}
+                </div>}
+                <p role="status">{notice}</p>
+            </section>}
+    </div>
+}
+
+export default function AccessGate({ children }: { children: ReactNode }) {
+    const [mode, setMode] = useState<'loading' | 'local' | 'protected' | 'offline'>('loading')
+    const [session, setSession] = useState<Session>()
+    const [error, setError] = useState('')
+    useEffect(() => {
+        let current = true
+        api<{ authRequired: boolean }>('/health')
+            .then(data => { if (current) setMode(data.authRequired === false ? 'local' : 'protected') })
+            .catch(() => { if (current) setMode('offline') })
+        return () => { current = false }
+    }, [])
+    async function login(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const form = event.currentTarget
+        const values = new FormData(form)
+        try {
+            const next = await api<Session>('/auth/login', undefined, { username: values.get('username'), password: values.get('password') })
+            setError('')
+            setSession(next)
+        } catch { setError('Sign-in failed. Only the sample is available.') }
+        form.reset()
+    }
+    if (mode === 'local') return children
+    return <main className="h-full overflow-auto bg-slate-950 text-slate-100">
+        {session ? <Workspace session={session} close={() => setSession(undefined)} /> :
+            <div className="mx-auto max-w-md py-16 px-5 space-y-6">
+                <h1 className="text-4xl font-semibold tracking-tight">Gridium</h1>
+                {mode === 'loading' ? <p>Checking gateway…</p> : mode === 'offline' ?
+                    <button className={button} onClick={() => location.reload()}>Reconnect to gateway</button> :
+                    <form onSubmit={login} className={panel}>
+                        <h2 className="text-xl">Protected simulation</h2>
+                        <label className="block">Username<input required name="username" autoComplete="username" className={field} /></label>
+                        <label className="block">Password<input required type="password" name="password" autoComplete="current-password" className={field} /></label>
+                        <button className={button}>Sign in</button>
+                        {error && <p role="alert" className="text-amber-300">{error}</p>}
+                    </form>}
+                <aside className={panel}>
+                    <p className="text-xs uppercase tracking-widest text-sky-300">Read-only sample</p>
+                    <p>{fixture.nodes.length} simulated households · {fixture.energyWh} Wh in reserve</p>
+                    <p className="text-slate-400">Static example. No live account data.</p>
+                </aside>
+            </div>}
+    </main>
+}
