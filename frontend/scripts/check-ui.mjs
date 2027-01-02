@@ -482,9 +482,18 @@ async function runLiveChecks(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   // Keep browser verification independent of external fonts and CDNs.
   await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
+  // Chromium also logs an HTTP error when we pass through the verified
+  // quote rejection below. Account for it once, only on that endpoint.
+  const tradeUrl = new URL('/execute-trade', url).href
+  let expectedRejections = 0
   const errors = []
   page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))
   page.on('console', msg => {
+    if (expectedRejections > 0 && msg.type() === 'error' && msg.location().url === tradeUrl &&
+        /^Failed to load resource: the server responded with a status of 422\b/.test(msg.text())) {
+      expectedRejections--
+      return
+    }
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
   })
   try {
@@ -527,6 +536,8 @@ async function runLiveChecks(browser, url) {
       const body = await server.json()
       if (server.status() === 422 && body.detail?.status === 'rejected' &&
           body.detail.reason === 'Quote terms changed, request a new quote') {
+        assert.equal(body.detail.commandId, route.request().postDataJSON().commandId)
+        expectedRejections++
         return route.fulfill({ response: server })
       }
       assert.equal(body.status, 'filled', JSON.stringify(body))
