@@ -96,6 +96,7 @@ jobs:
           npm run lint
           npm run build
           node scripts/check-bundles.mjs
+          node scripts/check-tour.mjs
 
   security:
     runs-on: ubuntu-latest

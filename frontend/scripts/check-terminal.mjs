@@ -49,6 +49,10 @@ try{
     const flowText=await page.getByTestId('selected-trade-flow').innerText()
     assert.match(flowText,new RegExp('Node #'+gridTarget.searchParams.get('node')))
     assert.match(flowText,gridTarget.searchParams.get('side')==='stable_to_energy'?/Pool → household/:/Household → pool/)
+    gridTarget.searchParams.set('fill','unknown-delivery')
+    await page.goto(gridTarget.href)
+    await page.getByTestId('node-zero').waitFor()
+    assert.equal(await page.getByTestId('selected-trade-flow').count(),0)
     await page.goto(base+'/amm')
     for(let pass=0;pass<2;pass++){
         if(pass)await page.reload()

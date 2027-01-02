@@ -6,7 +6,7 @@ import database from '../../backend/db/store.js'
 import meters from '../../backend/auth/devices.js'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { port } from './browser-port.mjs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -219,6 +219,11 @@ try {
     await login('operator', users.find(u=>u.role==='operator').password)
     await selectMeterCase()
     await page.getByText('Rejected during hold · '+blockedId).waitFor()
+    await page.getByLabel('Private note').fill('Check whether recovery is permitted without a new reading.')
+    await button('Record release').click()
+    await page.getByText(/Unconfirmed. Refresh/).waitFor()
+    await button('Refresh cases').click()
+    await page.getByText(/denied release denied/).waitFor()
     await followUp()
     await button('Refresh cases').click()
     await page.getByText(/4 kW solar/).waitFor()
@@ -246,6 +251,40 @@ try {
     assert.deepEqual(exported.impact.blockedOrders, [blockedId])
     assert.equal(exported.impact.holdActive, false)
     await capture('auditor')
+    if (process.env.CAPTURE_TOUR) {
+        // Only export allowlisted synthetic values from this drill's disposable cluster.
+        const db = database.createStore(pg.connectionString)
+        try {
+            const {rows:[order]} = await db.pool.query(
+                `SELECT run_id,(request->>'step')::int AS step,receipt->>'status' AS status
+                 FROM trade_intents WHERE command_id=$1 AND request->>'nodeId'='0'`,[blockedId])
+            assert.equal(order.status,'rejected')
+            const run = order.run_id
+            const {rows:[sale]} = await db.pool.query(`
+                SELECT step,delivery_id AS "deliveryId",o.amount_in::int AS wh,amount_out::int AS credit,
+                    fee_amount::int AS fee FROM orders o JOIN fills USING(run_id,command_id)
+                WHERE run_id=$1 AND node_id=0 AND side='energy_to_stable' AND o.amount_in=100
+                AND actor LIKE 'prosumer:%' ORDER BY step LIMIT 1`,[run])
+            assert.ok(sale)
+            const {rows:events} = await db.pool.query(`
+                SELECT h.seq::int,action,split_part(actor,':',1) AS role,
+                  (SELECT max(step) FROM ticks WHERE run_id=$1 AND observed_at<=h.at) AS step
+                FROM case_history h JOIN incidents i ON i.id=h.incident
+                WHERE run_id=$1 AND node_id=0 AND device='roof-01' ORDER BY h.seq`,[run])
+            const {rows:readings} = await db.pool.query(`SELECT generation_kw AS kw FROM readings
+                WHERE run_id=$1 AND device_id='roof-01' ORDER BY sequence`,[run])
+            const {rows:ticks} = await db.pool.query(`SELECT payload FROM ticks
+                WHERE run_id=$1 AND step BETWEEN $2 AND $3 ORDER BY step`,
+                [run, Math.max(1,sale.step-4),events.at(-1).step])
+            const frames = ticks.map(({payload:t})=>[t.step,t.episodeStep,t.feeBps,
+                ...t.nodes.slice().sort((a,b)=>a.nodeId-b.nodeId).flatMap(n=>[n.generationKW,n.loadKW,n.socPct])])
+            const fixture = {version:1,run,seed:parseInt(run.slice(0,8),16)%2**31,sale,
+                rejected:{commandId:blockedId,step:order.step},readings:readings.map(r=>r.kw),events,frames}
+            const {validate} = await import('../src/tour.mjs')
+            validate(fixture)
+            writeFileSync(process.env.CAPTURE_TOUR,JSON.stringify(fixture)+'\n')
+        } finally { await db.close() }
+    }
     if (process.env.DEMO_FRAMES) {
         await button('Sign out').click()
         await login('lab_runner', users.find(u=>u.role==='lab_runner').password)

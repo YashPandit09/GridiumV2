@@ -170,7 +170,9 @@ export default function MicrogridCanvas() {
         } catch { return false }
     })
     const [visible, setVisible] = useState(true)
-    const selectedTrade = useMemo(() => {
+    const run = useGridStore(s => s.source === 'engine' && s.fresh ? s.tick?.runId : undefined)
+    const [verified, setVerified] = useState<{run: string, deliveryId: string, nodeId: number, side: string} | null>(null)
+    const requested = useMemo(() => {
         const deliveryId = searchParams.get('fill')
         const rawNode = searchParams.get('node')
         const side = searchParams.get('side')
@@ -179,6 +181,24 @@ export default function MicrogridCanvas() {
         if (!Number.isInteger(nodeId) || nodeId < 0 || nodeId >= NODE_COUNT) return null
         return { deliveryId, nodeId, side }
     }, [searchParams])
+
+    useEffect(() => {
+        if (!requested || !run) return
+        const controller = new AbortController()
+        const base = import.meta.env.VITE_GATEWAY_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : location.origin)
+        fetch(base + '/terminal', {signal:controller.signal})
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (!controller.signal.aborted && data?.runId === run && data.fills.some(
+                    (fill: typeof requested) => fill.deliveryId === requested.deliveryId &&
+                        fill.nodeId === requested.nodeId && fill.side === requested.side
+                )) setVerified({...requested, run})
+            }).catch(() => { /* Unverified links never create a trade. */ })
+        return () => controller.abort()
+    }, [requested,run])
+    const selectedTrade = verified && verified.run === run && requested &&
+        verified.deliveryId === requested.deliveryId && verified.side === requested.side &&
+        verified.nodeId === requested.nodeId ? verified : null
 
     // Get store data for stats overlay
     const { nodes, generation, gridLoad, price } = useGridStore()
