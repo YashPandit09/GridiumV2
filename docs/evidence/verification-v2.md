@@ -22,7 +22,37 @@ The Live-Ai predecessor is a separate repository.
 | 12. Terminal | Worked portfolio, candle rollover, stale recovery, reload, grid navigation and two exports | [Accounting](../portfolio.md) |
 | 13. Risk | Breaker transitions and drawdown across unpriced intervals | [Policy](../market-policy.md). A deposit previously hid a 5% loss. The regression covers both directions of cash and energy movement. |
 | 14. Experiments | Rebuilt the summary and matched all 360 controller days excluding latency, plus all 170 security cases | [Archive](../../experiments/results/v2/results.md) and [timing](phase-14.md) |
-| 15. Release | Isolated CI build, rollback to `179b15d`, one stored fill after retry, captioned video and commit links | [Release evidence](phase-15.md). Independent reviewer and owner decisions remain open. |
+| 15. Release | Isolated CI build, rollback to `179b15d`, one stored fill after retry, captioned video and commit links | [Release evidence](phase-15.md). Independent review and contributor confirmations remain open. |
+
+## Follow-up on main
+
+The [release candidate](https://github.com/YashPandit09/GridiumV2/commit/6d95857) includes
+the [gateway and browser checks](https://github.com/YashPandit09/GridiumV2/actions/runs/53259720543)
+and [separate settlement and proof jobs](https://github.com/YashPandit09/GridiumV2/actions/runs/53259720485).
+Use the [release manifest](../release-manifest.json) to identify the locks and rollback target.
+
+- **Phase 6.** The PostgreSQL test previously reconstructed a sale but missed ledger postings.
+  The corrected wallet has 99,250 Wh, 106,996,000 stable minor units, 4,000 locked units and
+  25 shares before and after restore. Duplicate postings leave the values unchanged.
+  Run `npm test --prefix backend` to repeat the test.
+- **Phases 6 and 12.** Chrome tested 51 events across two pages, a source filter,
+  an HTTP failure, a response for a different run and a successful retry.
+  The failed requests cleared prior events, gap warnings and export controls.
+- **Phases 2 and 14.** The live day covered 48 consecutive steps. The short load drill
+  sampled age, processing time and queue depth at 1, 5 and 15 viewers and after reconnect.
+  The local drill reconciled 173 fills with zero missing or inconsistent receipts.
+  This short run supplements the archived endurance evidence below.
+- **Phase 15.** A 390-pixel browser opened the [mobile replay](../demo.md#phone-replay),
+  followed the rejected order through release and restarted without fetching the 3D libraries.
+  GitHub reported a public default branch named `main` and Apache-2.0. The documentation
+  check found no missing relative file paths. The linked Git commits and workflow runs resolved.
+
+### Human acceptance record
+
+An independent reviewer should follow the [demo](../demo.md) using a clean checkout and
+record the revision, order ID, reason for rejection, evidence for release and any unclear
+labels. Each contributor should confirm their own statement against the
+[commit evidence](../case-study.md). Automated tests cannot supply those attestations.
 
 ## Detector trade-off
 
@@ -34,7 +64,7 @@ This comparison is separate from the 170-case settlement replay.
 ## Repeat the local checks
 
 Follow the [setup guide](../../README.md) with PostgreSQL tools, Chrome and the Python lab active.
-The final local counts were 123 engine, 42 gateway, 7 startup and 9 contract tests. Browser drills
+The final local counts were 123 engine, 43 gateway, 7 startup and 9 contract tests. Browser drills
 are counted separately. Four consecutive protected drills passed after the incident changes.
 A transient HTTP 503 was observed during review. The route now retries explicitly aborted transactions
 only. The original database error code was unavailable, so the precise cause remains unconfirmed.
@@ -55,7 +85,7 @@ python experiments/verify_archive.py
 For the proof browser drill, follow [the fresh local deployment procedure](../proof-scope.md).
 For chart and queue sampling, use [the load harness](../../experiments/load.md).
 Starlette warns about the test client's HTTP dependency.
-The interface targets desktop browsers. Without WebGL, a keyboard-accessible list provides all 15 households.
+The full dashboard targets desktop browsers. Phones have a read-only sample. Without WebGL, a keyboard-accessible list provides all 15 households.
 
 ## Original load rehearsal
 

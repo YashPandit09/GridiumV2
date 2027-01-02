@@ -154,6 +154,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify nominated release files against Git
+        run: python3 scripts/verify_release.py | tee release-check.txt
+        shell: bash
       - name: Start the packaged lab and read a stored tick
         run: |
           printf 'ENGINE_SHARED_SECRET=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
@@ -217,6 +220,7 @@ jobs:
             images.json
             image-digests.txt
             rehearsal.txt
+            release-check.txt
             rollback-images.txt
             rollback.sha256
             docs/release-manifest.json
