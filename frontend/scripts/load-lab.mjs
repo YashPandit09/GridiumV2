@@ -1,7 +1,7 @@
 // Run from the repository root with PYTHON and CHROME_PATH set.
 import {chromium} from 'playwright-core'
 import {spawn} from 'node:child_process'
-import {createServer} from 'node:net'
+import { port } from './browser-port.mjs'
 import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 import {readFileSync,appendFileSync,mkdirSync,writeFileSync} from 'node:fs'
@@ -11,14 +11,6 @@ import postgres from '../../backend/db/pg_local.js'
 import database from '../../backend/db/store.js'
 import market from '../../backend/market/portfolio.js'
 
-async function port(){
-    const server=createServer().listen(0,'127.0.0.1')
-    await once(server,'listening')
-    const value=server.address().port
-    server.close()
-    await once(server,'close')
-    return String(value)
-}
 
 const python=process.env.PYTHON||'python', children=[]
 
@@ -39,7 +31,7 @@ function start(exe,args,env=process.env,stdio='ignore'){
     return proc
 }
 try{
-    const ai=await port(),gateway=await port(),base='http://127.0.0.1:'+gateway
+    const ai=await port(),gateway = await port(ai),base='http://127.0.0.1:'+gateway
     const user={username:'viewer',userId:'viewer',role:'operator',nodeId:null,password:randomBytes(24).toString('hex')}
     const common={...process.env,AUTH_REQUIRED:'1',ENGINE_SHARED_SECRET:randomBytes(32).toString('hex'),
         GRIDIUM_JOURNAL:pg.tmpRoot+'/load.sqlite',AI_PORT:ai,ENABLE_ONLINE_LEARNING:'0'}

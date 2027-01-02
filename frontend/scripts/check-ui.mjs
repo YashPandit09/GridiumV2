@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
+import { listenBrowser } from './browser-port.mjs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -97,7 +98,7 @@ async function startStubServer() {
     fs.createReadStream(filePath).pipe(res)
   })
   const io = new Server(server, { transports: ['websocket'] })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  await listenBrowser(server)
   const url = `http://127.0.0.1:${server.address().port}`
   return {
     url,

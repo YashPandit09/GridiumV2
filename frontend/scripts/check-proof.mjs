@@ -3,14 +3,9 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {setTimeout as delay} from 'node:timers/promises'
-import {createServer} from 'node:net'
-import {once} from 'node:events'
+import { port as browserPort } from './browser-port.mjs'
 
-const temp=createServer().listen(0,'127.0.0.1')
-await once(temp,'listening')
-const port=temp.address().port
-temp.close()
-await once(temp,'close')
+const port=await browserPort()
 const url='http://127.0.0.1:'+port
 const gateway=spawn(process.execPath,['backend/index.js'],{stdio:['ignore','pipe','pipe'],env:{...process.env,
     AUTH_REQUIRED:'0',DATABASE_URL:'',SERVE_STATIC:'true',PORT:String(port),GATEWAY_HOST:'127.0.0.1'}})

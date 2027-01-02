@@ -6,6 +6,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { port as browserPort } from '../frontend/scripts/browser-port.mjs'
 import postgres from '../backend/db/pg_local.js'
 
 async function available(port) {
@@ -18,8 +19,8 @@ async function available(port) {
 }
 if (!existsSync('frontend/dist/index.html')) throw Error('Run npm run build --prefix frontend first')
 const test = process.argv.includes('--check')
-const port = await available(test ? 0 : Number(process.env.PORT || 18200))
-const engine = await available(0)
+const port = test ? await browserPort() : await available(Number(process.env.PORT || 18200))
+const engine = await browserPort(port)
 const url = 'http://127.0.0.1:' + port
 const roles = ['prosumer', 'operator', 'admin', 'analyst', 'auditor', 'lab_runner']
 const users = roles.map(role => ({role, userId:role, username:role, nodeId:role==='prosumer'?0:null,

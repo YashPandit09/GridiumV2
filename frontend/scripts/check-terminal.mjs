@@ -1,20 +1,11 @@
 import {chromium} from 'playwright-core'
 import {readFileSync} from 'node:fs'
-import {createServer} from 'node:net'
-import {once} from 'node:events'
+import { port } from './browser-port.mjs'
 import {spawn} from 'node:child_process'
 import {setTimeout as delay} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
-async function port(){
-    const server=createServer().listen(0,'127.0.0.1')
-    await once(server,'listening')
-    const number=server.address().port
-    server.close()
-    await once(server,'close')
-    return String(number)
-}
-const ai=await port(), gateway=await port()
+const ai=await port(), gateway = await port(ai)
 const env={...process.env,AUTH_REQUIRED:'0',DATABASE_URL:'',ENGINE_SHARED_SECRET:'',GRIDIUM_JOURNAL:'',
     SERVE_STATIC:'true',PORT:gateway,GATEWAY_HOST:'127.0.0.1',AI_PORT:ai,AI_ENGINE_URL:'http://127.0.0.1:'+ai}
 const services=[spawn(process.env.PYTHON||'python',['ai-engine/main.py'],{env,stdio:'ignore'}),

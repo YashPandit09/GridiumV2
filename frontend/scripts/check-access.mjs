@@ -7,19 +7,11 @@ import meters from '../../backend/auth/devices.js'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { port } from './browser-port.mjs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import postgres from '../../backend/db/pg_local.js'
 
-async function port() {
-    const server = createServer().listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    const value = server.address().port
-    server.close()
-    await once(server, 'close')
-    return String(value)
-}
 
 const executablePath = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && existsSync(p))
@@ -31,7 +23,7 @@ try {
     const roles = ['prosumer', 'operator', 'admin', 'auditor', 'lab_runner', 'analyst']
     const users = roles.map(role => ({ userId: role, username: role, role, nodeId: role === 'prosumer' ? 0 : null,
         password: randomBytes(16).toString('hex') }))
-    const ai = await port(), gateway = await port()
+    const ai = await port(), gateway = await port(ai)
     const url = 'http://127.0.0.1:' + gateway
     const common = { ...process.env, AUTH_REQUIRED: '1', ENGINE_SHARED_SECRET: randomBytes(32).toString('hex'),
         GRIDIUM_JOURNAL: path.join(pg.tmpRoot, 'engine.sqlite'), AI_PORT: ai }
