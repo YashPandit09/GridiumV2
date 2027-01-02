@@ -33,3 +33,16 @@ COPY shared shared
 COPY --from=web /app/frontend/dist frontend/dist
 USER node
 CMD ["node", "backend/index.js"]
+
+# One hosted writer. Only the Node gateway is public. Compose targets the earlier
+# stages explicitly and keeps its isolated local profile.
+FROM engine AS demo
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 gosu \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=gateway /usr/local/bin/node /usr/local/bin/node
+COPY --from=gateway /app/backend backend
+COPY --from=gateway /app/frontend/dist frontend/dist
+COPY app.py .
+ENV GRIDIUM_HOSTED_DEMO=1 PYTHONDONTWRITEBYTECODE=1
+CMD ["sh", "-ec", "chown lab:lab /data && exec gosu lab python app.py --prod"]

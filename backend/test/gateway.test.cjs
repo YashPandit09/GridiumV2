@@ -26,6 +26,8 @@ async function startGateway(t, env) {
 test('gateway liveness is independent of engine availability', { timeout: 15000 }, async t => {
     const url = await startGateway(t, { AI_ENGINE_URL: 'http://127.0.0.1:0' })
     assert.equal((await (await fetch(url + '/health')).json()).status, 'ok')
+    assert.equal((await fetch(url + '/ready')).status, 503)
+    assert.equal((await fetch(url + '/auth/demo', { method: 'POST' })).status, 404)
     assert.equal((await fetch(url + '/market-state')).status, 503)
     assert.equal((await fetch(url + '/api/generate-proof', { method: 'POST' })).status, 400)
 })

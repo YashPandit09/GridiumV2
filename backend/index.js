@@ -119,6 +119,25 @@ if (process.env.LAB_USERS_JSON) {
     }
 }
 
+// Explicitly opt in only on an isolated synthetic lab. No privileged guest roles.
+const demo = process.env.GRIDIUM_PUBLIC_DEMO === '1'
+const demoUser = 'gridium-visitor'
+const demoKey = crypto.randomBytes(32).toString('hex')
+const demoRate = createRateLimiter({ maxRequests: 20 })
+if (demo) {
+    if (!AUTH_REQUIRED || !REQUIRE_STORAGE) throw new Error('Demo requires protected persistent storage')
+    sessionManager.registerUser({ userId: demoUser, username: demoUser, password: demoKey,
+        role: 'prosumer', nodeId: 14 })
+}
+
+app.post('/auth/demo', async (req, res) => {
+    if (!demo) return res.sendStatus(404)
+    if (!sessionManager.checkOrigin(req.headers.origin, { requirePresent: true })) return res.sendStatus(403)
+    if (!demoRate('visitors')) return res.sendStatus(429)
+    if (storageFault || !feed.isStorageHealthy() || feed.stale()) return res.sendStatus(503)
+    res.json(await sessionManager.authenticate(demoUser, demoKey))
+})
+
 async function logAuthDenial(actor, action, reason) {
     if (!store) return
     try {
@@ -347,10 +366,16 @@ require('./market/breaker').mount(app,requireAccess,engine,store,journal,
     ()=>!storageFault && feed.isStorageHealthy() && !feed.stale(),actorOf,AUTH_REQUIRED)
 
 app.use(createHistoryRouter(() => store, { authorize: authorizeHistoryRoute }))
+app.get('/ready', (_req, res) => {
+    const available = !feed.stale() && (!REQUIRE_STORAGE || (store && !storageFault && feed.isStorageHealthy()))
+    res.status(available ? 200 : 503).json({ ready: Boolean(available) })
+})
+
 app.get('/health', (_req, res) => res.json({
     status: 'ok',
     gateway: 'AegisGrid v1',
     authRequired: AUTH_REQUIRED,
+    ...(demo && { interactiveDemo: true }),
     storage: store ? (storageFault ? 'degraded' : 'postgresql') : 'unconfigured',
 }))
 
@@ -376,6 +401,10 @@ app.post('/quote', requireAccess('quote:create'), async (req, res) => {
 })
 
 app.post('/execute-trade', requireAccess('trade:execute', req => ({ nodeId: req.body?.nodeId })), async (req, res) => {
+    if (demo && req.session?.userId === demoUser) {
+        if (req.body?.side !== 'energy_to_stable' || req.body?.amountIn !== 100) return res.sendStatus(403)
+        if (!demoRate('sales')) return res.sendStatus(429)
+    }
     const hold = () => res.status(503).json({
         status: 'hold', reason: 'Storage recovery pending', commandId: req.body?.commandId,
     })

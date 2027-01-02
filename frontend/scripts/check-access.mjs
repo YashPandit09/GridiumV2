@@ -41,11 +41,12 @@ try {
         DATABASE_URL: pg.connectionString, PORT: gateway, GATEWAY_HOST: '127.0.0.1',
         AI_ENGINE_URL: 'http://127.0.0.1:' + ai, ALLOWED_ORIGINS: url, SERVE_STATIC: 'true',
         LAB_USERS_JSON: JSON.stringify(users), SESSION_TTL_MS: '15000',
+        GRIDIUM_PUBLIC_DEMO: '1', REQUIRE_STORAGE: '1',
     }, stdio: 'ignore' }))
     for (let attempt = 0; ; attempt++) {
         if (attempt > 200) throw new Error('Protected service did not become ready')
         const status = await fetch(url + '/health').then(r => r.json()).catch(() => null)
-        if (status?.storage === 'postgresql') break
+        if (status?.storage === 'postgresql' && (await fetch(url + '/ready')).ok) break
         await delay(200)
     }
     browser = await chromium.launch({ executablePath, headless: true })
@@ -72,7 +73,36 @@ try {
     }
     await login('unknown', randomBytes(16).toString('hex'))
     await page.getByRole('alert').waitFor()
-    await page.getByText('Read-only sample').waitFor()
+    async function sell() {
+        // Only a definitive quote rejection permits another sale attempt.
+        for (let attempt=0; attempt<4; attempt++) {
+            const response = page.waitForResponse(r=>new URL(r.url()).pathname==='/execute-trade')
+            await button('Simulate sale of 100 Wh').click()
+            const trade = await response
+            if (trade.ok()) break
+            const reason = (await trade.json()).detail?.reason
+            assert.ok(attempt<3 && trade.status()===422 && /^Quote (expired|terms changed)/.test(reason),
+                'Sale failed with HTTP '+trade.status()+' '+reason)
+            await page.getByText(/Rejected · Quote/).waitFor()
+        }
+        await page.getByText(/Filled ·/).waitFor()
+    }
+    assert.equal((await fetch(url + '/auth/demo', {method:'POST'})).status, 403)
+    const joining = page.waitForResponse(r => new URL(r.url()).pathname === '/auth/demo')
+    await button('Try the live demo').click()
+    const visitor = await (await joining).json()
+    assert.equal(visitor.role, 'prosumer')
+    assert.equal(visitor.nodeId, 14)
+    await page.getByText('Household 14', {exact:true}).waitFor()
+    await sell()
+    const headers = { Origin:url, Authorization:'Bearer ' + visitor.token,
+        'X-CSRF-Token': visitor.csrfToken, 'Content-Type':'application/json' }
+    assert.equal((await fetch(url + '/node/0', {headers})).status, 403)
+    assert.equal((await fetch(url + '/execute-trade', {method:'POST',headers,
+        body:JSON.stringify({nodeId:14,side:'energy_to_stable',amountIn:200})})).status, 403)
+    await button('Sign out').click()
+    await button('Try the live demo').waitFor()
+    console.log('PASS interactive visitor, confirmed sale and account limits')
     assert.equal(await button('Sign out').count(), 0)
     const selectMeterCase = () => page.getByRole('navigation',{name:'Incidents'})
         .getByRole('button').filter({hasText:'Node 0 ·'}).filter({hasText:/capacity/i}).click()
@@ -84,18 +114,7 @@ try {
             await page.getByText('Household 0').waitFor()
             await page.getByText(/Node 0 · weighted average/).waitFor()
             await capture('household')
-            // Only a definitive quote rejection permits another sale attempt.
-            for (let attempt=0; attempt<4; attempt++) {
-                const response = page.waitForResponse(r=>new URL(r.url()).pathname==='/execute-trade')
-                await button('Simulate sale of 100 Wh').click()
-                const trade = await response
-                if (trade.ok()) break
-                const reason = (await trade.json()).detail?.reason
-                assert.ok(attempt<3 && trade.status()===422 && /^Quote (expired|terms changed)/.test(reason),
-                    'Sale failed with HTTP '+trade.status()+' '+reason)
-                await page.getByText(/Rejected · Quote/).waitFor()
-            }
-            await page.getByText(/Filled ·/).waitFor()
+            await sell()
         } else if (role === 'auditor') {
             if (process.env.CHAIN_SWAP_HASH) {
                 await button('Read confirmed receipts').click()

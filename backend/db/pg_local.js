@@ -33,7 +33,7 @@ function getFreePort() {
     })
 }
 
-async function startTempPostgres({ dbName = 'gridium_test' } = {}) {
+async function startTempPostgres({ dbName = 'gridium_test', password = null } = {}) {
     const initdb = findBin('initdb')
     const pgCtl = findBin('pg_ctl')
     const psql = findBin('psql')
@@ -50,13 +50,18 @@ async function startTempPostgres({ dbName = 'gridium_test' } = {}) {
     const port = await getFreePort()
     const env = { ...process.env, LC_ALL: 'C' }
 
-    execFileSync(initdb, [
-        '-D', dataDir,
-        '-U', 'postgres',
-        '-A', 'trust',
-        '--encoding=UTF8',
-        '--no-locale',
-    ], { stdio: 'pipe', env })
+    const pwFile = path.join(tmpRoot, 'init-password')
+    const auth = password ? ['-A', 'scram-sha-256', '--pwfile', pwFile] : ['-A', 'trust']
+    if (password) fs.writeFileSync(pwFile, password + '\n', { mode: 0o600, flag: 'wx' })
+    try {
+        execFileSync(initdb, [
+            '-D', dataDir, '-U', 'postgres', ...auth,
+            '--encoding=UTF8', '--no-locale',
+        ], { stdio: 'pipe', env })
+    } finally {
+        if (password) fs.unlinkSync(pwFile)
+    }
+    if (password) env.PGPASSWORD = password
 
     const unixSock = process.platform === 'win32' ? '' : ` -k ${tmpRoot}`
     const opts = `-p ${port} -h 127.0.0.1${unixSock} -c max_connections=50`
@@ -64,8 +69,9 @@ async function startTempPostgres({ dbName = 'gridium_test' } = {}) {
     execFileSync(pgCtl, ['-D', dataDir, '-l', logFile, '-o', opts, '-w', 'start'], { stdio: 'ignore', env })
     execFileSync(createdb, ['-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', dbName], { stdio: 'ignore', env })
 
-    const connectionString = `postgresql://postgres@127.0.0.1:${port}/${dbName}`
-    const urlFor = name => `postgresql://postgres@127.0.0.1:${port}/${name}`
+    const login = password ? 'postgres:' + encodeURIComponent(password) : 'postgres'
+    const urlFor = name => `postgresql://${login}@127.0.0.1:${port}/${name}`
+    const connectionString = urlFor(dbName)
 
     function createDatabase(name) {
         execFileSync(createdb, ['-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', name], { stdio: 'pipe', env })

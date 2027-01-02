@@ -11,6 +11,22 @@ import pytest
 import app
 
 
+def test_demo_requires_private_state_and_exact_https_origin():
+    sample = dict(DATABASE_URL="postgresql://db/demo", ENGINE_SHARED_SECRET="x" * 32)
+    for origin in ("", "http://demo.example", "https://demo.example/path", "https://*.example",
+                   "https://one.example,https://two.example", "https://user@demo.example"):
+        with pytest.raises(ValueError, match="HTTPS"):
+            app.hosted_demo(dict(sample, GRIDIUM_DEMO_ORIGIN=origin))
+    for key in sample:
+        with pytest.raises(ValueError, match="PostgreSQL"):
+            app.hosted_demo({**sample, key: "", "RAILWAY_PUBLIC_DOMAIN": "demo.example"})
+    for provider in ({"RAILWAY_PUBLIC_DOMAIN": "demo.example"}, {"RENDER_EXTERNAL_URL": "https://demo.example"}):
+        result = app.hosted_demo({**sample, **provider})
+        assert result["ALLOWED_ORIGINS"] == "https://demo.example"
+        assert result["AUTH_REQUIRED"] == result["REQUIRE_STORAGE"] == result["GRIDIUM_PUBLIC_DEMO"] == "1"
+        assert result["GRIDIUM_JOURNAL"] == "/data/engine.sqlite"
+
+
 def flight(engine, gateway, *options):
     shell = shutil.which("pwsh") or (os.name == "nt" and shutil.which("powershell.exe"))
     if not shell:

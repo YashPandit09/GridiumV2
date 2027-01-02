@@ -25,6 +25,14 @@ Training creates a candidate checkpoint rather than pushing directly to live ser
 
 See the [15-phase verification report](docs/evidence/verification-v2.md), [72-second walkthrough](docs/evidence/incident.mp4), [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
 
+## Try the interactive demo
+
+After [setup](#setup-clean-checkout), build the frontend and run `node scripts/demo.mjs`.
+Open [the local demo](http://127.0.0.1:18200) and select **Try the live demo**. Follow a
+real-time simulated household, sell 100 Wh and check the receipt. The launcher also creates
+temporary credentials for all six roles. See the [demo guide](docs/demo.md) for local
+and hosted operation.
+
 ## Run with Docker
 
 Copy `.env.example` to `.env`, fill both values and run `docker compose up --build --wait`. Details and what is not included are in the [release notes](docs/release.md).
@@ -104,6 +112,9 @@ npm run dev --prefix frontend -- --host 127.0.0.1 --port 5173 --strictPort
 On Windows, `ai-engine\start.bat` runs the first command. Set `AI_ENGINE_URL` for Node and `VITE_SOCKET_URL` / `VITE_GATEWAY_URL` for Vite if you change default ports.
 
 ## Documentation & evidence
+
+The [post-v2 plan](docs/post-v2-plan.md) covers independent review, production operations,
+DDPG evaluation and detector calibration.
 
 The **Risk** tab on the AMM floor shows simulated exposure and surveillance. The protected operator workspace adds controls. See the [Phase 13 market policy and drill results](docs/market-policy.md).
 

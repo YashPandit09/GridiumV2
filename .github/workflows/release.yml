@@ -1,0 +1,35 @@
+name: Preserve v2 rollback images
+on:
+  push:
+    tags: [v2.0.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify the archived v2 rollback rehearsal and image IDs
+        run: |
+          set -euo pipefail
+          gh run download 53260102405 -n rollback-179b15d -D bundle
+          gh run download 53260102405 -n compose-images -D details
+          cp details/rollback.sha256 details/rollback-images.txt bundle/
+          cd bundle
+          sha256sum -c rollback.sha256
+          docker load -i rollback.tar.gz
+          for service in engine gateway; do
+            id=$(docker image inspect "gridium-rollback-$service:179b15d" --format '{{.Id}}')
+            grep -Fx "$service $id" rollback-images.txt
+          done
+      - name: Attach verified recovery files to v2.0.0
+        run: |
+          set -euo pipefail
+          gh release create v2.0.0 --verify-tag --title "Gridium v2.0.0" \
+            --notes "Interactive synthetic Gridium lab. The recovery assets are the previous compatible engine and gateway from 179b15d, verified in run 53260102405. See docs/release.md for restore steps. No credentials, databases or volume data are included." \
+            bundle/rollback.tar.gz bundle/rollback.sha256 bundle/rollback-images.txt
+          gh release view v2.0.0 --json assets --jq '.assets[] | [.name, .digest] | @tsv'

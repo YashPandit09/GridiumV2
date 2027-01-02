@@ -64,7 +64,7 @@ This comparison is separate from the 170-case settlement replay.
 ## Repeat the local checks
 
 Follow the [setup guide](../../README.md) with PostgreSQL tools, Chrome and the Python lab active.
-The final local counts were 123 engine, 43 gateway, 7 startup and 9 contract tests. Browser drills
+The v2.0.0 suites cover 123 engine, 43 gateway, 8 startup and 9 contract tests. Browser drills
 are counted separately. Four consecutive protected drills passed after the incident changes.
 A transient HTTP 503 was observed during review. The route now retries explicitly aborted transactions
 only. The original database error code was unavailable, so the precise cause remains unconfirmed.

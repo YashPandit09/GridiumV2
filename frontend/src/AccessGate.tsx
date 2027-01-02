@@ -184,16 +184,33 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
 }
 
 export default function AccessGate({ children }: { children: ReactNode }) {
+    const [demo, setDemo] = useState(false)
+    const [joining, setJoining] = useState(false)
     const [mode, setMode] = useState<'loading' | 'local' | 'protected' | 'offline'>('loading')
     const [session, setSession] = useState<Session>()
     const [error, setError] = useState('')
     useEffect(() => {
         let current = true
-        api<{ authRequired: boolean }>('/health')
-            .then(data => { if (current) setMode(data.authRequired === false ? 'local' : 'protected') })
+        api<{ authRequired: boolean, interactiveDemo?: boolean }>('/health')
+            .then(data => {
+                if (!current) return
+                setDemo(data.interactiveDemo === true)
+                setMode(data.authRequired === false ? 'local' : 'protected')
+            })
             .catch(() => { if (current) setMode('offline') })
         return () => { current = false }
     }, [])
+    async function joinDemo() {
+        setJoining(true)
+        setError('')
+        try {
+            setSession(await api<Session>('/auth/demo', undefined, {}))
+        } catch {
+            setError('Demo temporarily unavailable. Please retry in a minute.')
+        } finally {
+            setJoining(false)
+        }
+    }
     async function login(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
         const form = event.currentTarget
@@ -215,17 +232,24 @@ export default function AccessGate({ children }: { children: ReactNode }) {
                 {mode === 'loading' ? <p>Checking gateway…</p> : mode === 'offline' ?
                     <button className={button} onClick={() => location.reload()}>Reconnect to gateway</button> :
                     <form onSubmit={login} className={panel}>
+                        {demo && <section className="space-y-3 border-b border-slate-700 pb-5">
+                            <h2 className="text-xl">Interactive energy market</h2>
+                            <p className="text-sm text-slate-300">Join the shared synthetic Household 14. Track live power and sell 100 Wh for simulated credit. No real funds.</p>
+                            <button type="button" className={button} disabled={joining} onClick={joinDemo}>
+                                {joining ? 'Connecting…' : 'Try the live demo'}
+                            </button>
+                        </section>}
                         <h2 className="text-xl">Protected simulation</h2>
                         <label className="block">Username<input required name="username" autoComplete="username" className={field} /></label>
                         <label className="block">Password<input required type="password" name="password" autoComplete="current-password" className={field} /></label>
                         <button className={button}>Sign in</button>
                         {error && <p role="alert" className="text-amber-300">{error}</p>}
                     </form>}
-                <aside className={panel}>
+                {!demo && <aside className={panel}>
                     <p className="text-xs uppercase tracking-widest text-sky-300">Read-only sample</p>
                     <p>{fixture.nodes.length} simulated households · {fixture.energyWh} Wh in reserve</p>
                     <p className="text-slate-400">Static example. No live account data.</p>
-                </aside>
+                </aside>}
             </div>}
     </main>
 }

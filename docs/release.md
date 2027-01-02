@@ -20,6 +20,12 @@ needs sign-in and HTTPS, and a forwarder shares its network namespace instead.
 
 ## Retrieve a rollback build
 
+The [v2.0.0 release](https://github.com/YashPandit09/GridiumV2/releases/tag/v2.0.0)
+provides `rollback.tar.gz`, `rollback.sha256` and `rollback-images.txt` as release assets
+without the Actions retention timer. These images are the previous compatible build
+from `179b15d`, exercised in [run 53260102405](https://github.com/YashPandit09/GridiumV2/actions/runs/53260102405).
+Download all three into the same directory and follow the checksum and load steps below.
+
 Successful Compose runs on main retain the two previously tested application images in
 `rollback-179b15d` for one day. The companion `compose-images` artifact contains
 `rollback-images.txt`, `rollback.sha256`, the release manifest, verification report and video.

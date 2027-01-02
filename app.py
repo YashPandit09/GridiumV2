@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit
 from urllib.request import build_opener, ProxyHandler
 
 ROOT = Path(__file__).resolve().parent
@@ -24,11 +25,27 @@ def port(key, default):
     return int(raw)
 
 
+def hosted_demo(env):
+    """Build a protected single-writer demo profile from provider settings."""
+    origin = env.get("GRIDIUM_DEMO_ORIGIN") or env.get("RENDER_EXTERNAL_URL")
+    if not origin and env.get("RAILWAY_PUBLIC_DOMAIN"):
+        origin = "https://" + env["RAILWAY_PUBLIC_DOMAIN"]
+    parsed = urlsplit(origin or "")
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or origin != "https://" + parsed.netloc or any(c in origin for c in " ,\\*")):
+        raise ValueError("Provide the exact public HTTPS origin in GRIDIUM_DEMO_ORIGIN")
+    if not env.get("DATABASE_URL") or len(env.get("ENGINE_SHARED_SECRET", "")) < 32:
+        raise ValueError("Hosted demo needs private PostgreSQL and a strong engine service key")
+    return dict(AUTH_REQUIRED="1", REQUIRE_STORAGE="1", ALLOWED_ORIGINS=origin,
+                GRIDIUM_PUBLIC_DEMO="1", GRIDIUM_JOURNAL="/data/engine.sqlite",
+                ENABLE_ONLINE_LEARNING="0")
+
+
 def services(prod):
     ai = port("AI_PORT", 8001)
     gateway = port("PORT", 8000)
     host = LOCAL
-    if prod and (os.getenv("RENDER") or os.getenv("IS_RENDER")):
+    if prod and (os.getenv("RENDER") or os.getenv("IS_RENDER") or os.getenv("GRIDIUM_HOSTED_DEMO") == "1"):
         # The hosted gateway must accept external connections. The engine stays local.
         host = "0.0.0.0"  # nosec B104
     node = shutil.which("node")
@@ -166,6 +183,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     try:
+        if os.getenv("GRIDIUM_HOSTED_DEMO") == "1":
+            if not args.prod:
+                raise ValueError("Hosted demo requires --prod")
+            os.environ.update(hosted_demo(os.environ))
         run(args.prod or bool((os.getenv("RENDER") or os.getenv("IS_RENDER"))), args.smoke_test)
     except KeyboardInterrupt:
         sys.exit(130)

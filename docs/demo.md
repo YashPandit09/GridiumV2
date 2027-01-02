@@ -2,6 +2,49 @@
 
 All data is synthetic. Use disposable accounts only.
 
+## Interactive desktop demo
+
+Activate the Python lab, install the frontend and backend dependencies and make the PostgreSQL
+tools available as described in the [setup guide](../README.md#setup-clean-checkout).
+
+```sh
+npm run build --prefix frontend
+node scripts/demo.mjs
+```
+
+Open http://127.0.0.1:18200. Choose **Try the live demo** to enter shared household 14.
+Watch the step number advance, sell 100 Wh and inspect the fill ID and market history.
+Use **Check original order** after an uncertain write. A confirmed fill updates synthetic
+balances. All visitors share this account, including its inventory and history. The gateway
+limits visitor sales to 100 Wh each and 20 attempts per minute across the demo.
+
+Sign out to use the six role accounts from the private temporary file printed by the launcher.
+Keep that file on the host. Follow the incident drill below for an operator and analyst session.
+Ctrl+C, a sibling file named `STOP`, or two hours of elapsed time ends the lab and removes its
+temporary state. Rerun the command for a fresh lab. For an automated sale and receipt check
+with a temporary port, use `node scripts/demo.mjs --check`.
+
+## Hosted demo profile
+
+Use a dedicated synthetic environment. The final Docker stage (`demo`) runs one writer,
+with the Python engine on loopback and the gateway on the provider's `PORT`. Use one replica,
+a private PostgreSQL database, a persistent volume mounted at `/data` and a TLS endpoint.
+Set the health check to `/ready`. The visitor account is enabled only in the demo profile.
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | Private connection URL for a dedicated database |
+| `ENGINE_SHARED_SECRET` | Random service key of at least 32 characters stored as a provider secret |
+| `GRIDIUM_DEMO_ORIGIN` | Exact HTTPS origin without a trailing slash. Defaults to `RAILWAY_PUBLIC_DOMAIN` with HTTPS or `RENDER_EXTERNAL_URL` |
+| `LAB_USERS_JSON` | Optional private [role accounts](access-matrix.md) for the team. Keep privileged credentials out of client assets |
+
+Use the root Dockerfile with the default command. Verify `/ready`, open the site in Chrome
+and complete a visitor sale. Run `node scripts/check-demo.mjs https://your-demo-host` for
+one additional test sale. Restart the app and verify that the journal and database still
+agree. Track storage growth and stop the lab outside demonstration windows. Rotate test
+credentials and retire synthetic state together. Local Hardhat proving and settlement
+drills remain isolated from the shared visitor workspace.
+
 ## Reproduce the sample incident
 
 After the [setup steps](../README.md#setup-clean-checkout), with PostgreSQL tools available:
