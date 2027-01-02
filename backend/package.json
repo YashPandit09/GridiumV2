@@ -5,6 +5,7 @@
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
+    "test": "node --test test/gateway.test.cjs tests/*.test.js",
     "start": "node index.js",
     "dev": "node --watch index.js"
   },

@@ -127,9 +127,18 @@ test('complete statement reconstructs identically after PostgreSQL dump and rest
     assert.equal(before.stableMinor,7000000)
     assert.equal(before.energyWh,99000)
     assert.equal(before.cashFlowMinor,1000000)
+    for (const [kind,amount] of [['lock',4000],['sharesIn',25],['transferIn',300],['expiry',50]]) {
+        const event={eventId:run+':posting:'+kind,runId:run,step:1,source:'market',type:'POSTING',
+            outcome:'recorded',payload:{...deposit,postingId:kind,kind,amount}}
+        await src.recordEvent(event)
+        await src.recordEvent(event)
+    }
+    const expected={energyWh:99250,stableMinor:106996000,collateralMinor:4000,shares:25}
+    assert.deepEqual((await src.replayRun(run)).reconstructed.wallets[0],expected)
     const dump=path.join(pg.tmpRoot,'stmt.dump')
     pg.dumpCustom(pg.dbName,dump)
     dst=createStore(pg.createDatabase('stmt_restore'))
     pg.restoreCustom('stmt_restore',dump)
-    assert.deepEqual(await rebuild(dst),before)
+    assert.deepEqual((await dst.replayRun(run)).reconstructed.wallets[0],expected)
+    assert.deepEqual(await rebuild(dst),await rebuild(src))
 })

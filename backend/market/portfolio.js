@@ -47,13 +47,7 @@ function candles(fills,clock) {
 }
 
 // Round disposed cost down to micro-units. The final disposal consumes any remainder.
-function portfolio({nodeId,runId,clock,fills,opening,postings=[],slot=SLOT}) {
-    const eligible = row=>row.runId===runId && row.slot===slot && row.time<=clock
-    const market = fills.filter(eligible)
-    const own = market.filter(f=>f.nodeId===nodeId)
-    const movements = postings.filter(p=>eligible(p) && p.nodeId===nodeId)
-    const mark = market.at(-1)
-    const age = mark ? clock-mark.time : null
+function applyLedger(opening,rows) {
     let {energyWh,stableMinor,collateralMinor=0,shares=0} = opening
     let cost = opening.costMinor ?? (energyWh ? null : 0)
     let realized = 0, cashFlowMinor = 0, feeWh = 0, feeMinor = 0
@@ -69,11 +63,7 @@ function portfolio({nodeId,runId,clock,fills,opening,postings=[],slot=SLOT}) {
         if (basis!==null) cost-=basis
         if (!energyWh) cost=0
     }
-    const ordered = [
-        ...own.map((row,idx)=>({row,time:row.time,hasSeq:Number.isSafeInteger(row.sequence),seq:row.sequence,fallback:idx})),
-        ...movements.map((row,idx)=>({row,time:row.time,hasSeq:Number.isSafeInteger(row.sequence),seq:row.sequence,fallback:own.length+idx})),
-    ].sort((a,b)=>a.time-b.time || (a.hasSeq&&b.hasSeq?a.seq-b.seq:0) || a.fallback-b.fallback)
-    for(const {row} of ordered) {
+    for(const row of rows) {
         if (row.side==='stable_to_energy') {
             acquire(row.energyWh,row.stableMinor)
             stableMinor-=row.stableMinor
@@ -100,6 +90,22 @@ function portfolio({nodeId,runId,clock,fills,opening,postings=[],slot=SLOT}) {
         if (![energyWh,stableMinor,collateralMinor,shares].every(v=>Number.isSafeInteger(v)&&v>=0))
             throw Error('Unreconciled position')
     }
+    return {energyWh,stableMinor,collateralMinor,shares,feeWh,feeMinor,cashFlowMinor,cost,realized}
+}
+
+function portfolio({nodeId,runId,clock,fills,opening,postings=[],slot=SLOT}) {
+    const eligible = row=>row.runId===runId && row.slot===slot && row.time<=clock
+    const market = fills.filter(eligible)
+    const own = market.filter(f=>f.nodeId===nodeId)
+    const movements = postings.filter(p=>eligible(p) && p.nodeId===nodeId)
+    const mark = market.at(-1)
+    const age = mark ? clock-mark.time : null
+    const ordered = [
+        ...own.map((row,idx)=>({row,time:row.time,hasSeq:Number.isSafeInteger(row.sequence),seq:row.sequence,fallback:idx})),
+        ...movements.map((row,idx)=>({row,time:row.time,hasSeq:Number.isSafeInteger(row.sequence),seq:row.sequence,fallback:own.length+idx})),
+    ].sort((a,b)=>a.time-b.time || (a.hasSeq&&b.hasSeq?a.seq-b.seq:0) || a.fallback-b.fallback)
+    const {energyWh,stableMinor,collateralMinor,shares,feeWh,feeMinor,cashFlowMinor,cost,realized} =
+        applyLedger(opening,ordered.map(entry=>entry.row))
     const stale = age===null || age>2*HALF_HOUR
     const marketValue = stale ? null : Number(BigInt(energyWh)*BigInt(mark.stableMinor)/BigInt(mark.energyWh))
     return {nodeId,runId,slot,clock,energyWh,stableMinor,collateralMinor,shares,feeWh,feeMinor,
@@ -107,4 +113,4 @@ function portfolio({nodeId,runId,clock,fills,opening,postings=[],slot=SLOT}) {
         realizedMinor:realized,unrealizedMinor:marketValue===null || cost===null ? null : marketValue-cost,
         mark:mark?.price??null,markAgeMs:age,stale,opening,movements,fills:own}
 }
-module.exports={normalize,candles,portfolio,SLOT,START,HALF_HOUR}
+module.exports={applyLedger,normalize,candles,portfolio,SLOT,START,HALF_HOUR}

@@ -1,4 +1,5 @@
 // PostgreSQL event store, idempotent order/fill ledger, transactional outbox writer, replay, and redacted exports.
+const { applyLedger } = require('../market/portfolio')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -474,7 +475,7 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
         const ticks = await listTicks({ runId }, client)
         const events = await listEvents({ runId }, client)
         const orders = await listOrders({ runId }, client)
-        const wallets = Array.from({ length: 16 }, () => ({ energyWh: 100000, stableMinor: 100000000 }))
+        const ledgers = Array.from({ length: 16 }, () => [])
         const deliveries = new Map(orders.filter(o => o.deliveryId).map(o => [o.deliveryId, o]))
         let energy = null, stable = null
         for (const e of events.items) {
@@ -482,18 +483,28 @@ function createStore(connectionString, { revision = 'local', poolOptions = {} } 
                 energy = e.payload.energyWh
                 stable = e.payload.stableMinor
             }
+            if (e.type === 'POSTING' && e.outcome === 'recorded') {
+                const { nodeId, kind, amount, costMinor } = e.payload
+                if (!Number.isInteger(nodeId) || !ledgers[nodeId]) throw new Error('Invalid posting account')
+                ledgers[nodeId].push({ kind, amount, costMinor })
+            }
             if (e.type !== 'SWAP' || e.outcome !== 'filled') continue
             const order = deliveries.get(e.payload.deliveryId)
             if (!order) throw new Error('Missing settlement receipt')
             energy = order.newEnergyWh
             stable = order.newStableMinor
-            const wallet = wallets[order.nodeId]
-            if (wallet) {
-                const buy = order.side === 'stable_to_energy'
-                wallet.energyWh += buy ? order.amountOut : -order.amountIn
-                wallet.stableMinor += buy ? -order.amountIn : order.amountOut
-            }
+            const buy = order.side === 'stable_to_energy'
+            ledgers[order.nodeId]?.push({
+                side: order.side, feeAmount: order.feeAmount,
+                energyWh: buy ? order.amountOut : order.amountIn,
+                stableMinor: buy ? order.amountIn : order.amountOut,
+            })
         }
+        const wallets = ledgers.map(rows => {
+            const { energyWh, stableMinor, collateralMinor, shares } =
+                applyLedger({ energyWh: 100000, stableMinor: 100000000 }, rows)
+            return { energyWh, stableMinor, ...(collateralMinor && { collateralMinor }), ...(shares && { shares }) }
+        })
         const lastTick = ticks.items.at(-1) || null
         const filledOrders = orders.filter(o => o.status === 'filled')
         return {
