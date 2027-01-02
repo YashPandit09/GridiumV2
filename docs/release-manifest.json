@@ -1,6 +1,6 @@
 {
   "releaseManifestVersion": 2,
-  "baseRevision": "6d95857823670049eb5548693f37d0e2cfa0e410",
+  "baseRevision": "65b2b27eb3eb4c11b3b6c52835277b40d0a61f71",
   "schemaMigrations": [
     "001_core",
     "002_recovery",
@@ -9,15 +9,15 @@
   "experimentRelease": "experiments/results/v2",
   "previousCompatibleRevision": "179b15d0d6716c367608e29bd48d84d79d650875",
   "ciWorkflows": {
-    "gridiumChecks": "https://github.com/YashPandit09/GridiumV2/actions/runs/53259720543",
-    "localContractChecks": "https://github.com/YashPandit09/GridiumV2/actions/runs/53259720485"
+    "gridiumChecks": "https://github.com/YashPandit09/GridiumV2/actions/workflows/ci.yml?query=branch%3Amain",
+    "localContractChecks": "https://github.com/YashPandit09/GridiumV2/actions/workflows/contracts.yml?query=branch%3Amain"
   },
   "containerImageDigests": "See image-digests.txt in the compose-images artifact of gridiumChecks. Local image IDs are recorded when a registry digest is unavailable.",
   "fileSha256": {
     "requirements.txt": "8c3ce544a4662f4322d11b9cfe9997b65ac95c0a8103d83c282be85c1c4fbbca",
     "ai-engine/requirements.txt": "bcb8627a66859dc3a9b2b651892130129e4b20c4141772b232283e6fd1434c68",
     "docs/evidence/case.json": "53406c84c2ed255f60c7ded61ec8124c4d5b07711768d93651410f1d226ee256",
-    "requirements-lab.txt": "816e383736b8f5bf0340a5a60b481b42a3451fb2f52bcf6f150a15af72dbd679",
+    "requirements-lab.txt": "edae02163f411826af1bebc0abc9fd95985195454a667cd9d0224889bf8b1af7",
     "backend/package-lock.json": "b38d58abe0756e916d539fdad556eb0094f54fd8ef6d3fb1a5115eff9cb09280",
     "frontend/package-lock.json": "399cb9f990a2ec4a3be05858a790f13ab32fb7c32050def48f4f15fd4d2a626a",
     "blockchain/package-lock.json": "acad9511310f932b05b297d88e752d89c9615c8f7dd65dd4e647b190bc951764",
