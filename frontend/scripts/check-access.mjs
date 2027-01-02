@@ -224,16 +224,50 @@ try {
     await selectMeterCase()
     await page.getByText('Rejected during hold · '+blockedId).waitFor()
     await page.getByLabel('Private note').fill('Check whether recovery is permitted without a new reading.')
-    await button('Record release').click()
-    await page.getByText(/Unconfirmed. Refresh/).waitFor()
-    await button('Refresh cases').click()
-    await page.getByText(/denied release denied/).waitFor()
+    // A release has two independent gates. Exercise the evidence check only
+    // when the feed is ready. Retry only a recorded, definitive feed denial.
+    async function releaseWithReadyFeed(expectedStatus) {
+        for(let attempt=0;attempt<3;attempt++){
+            const deadline=Date.now()+3500
+            while(!(await fetch(url+'/ready')).ok){
+                assert.ok(Date.now()<deadline,'Recovery feed did not become ready')
+                await delay(100)
+            }
+            const decision=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/release') &&
+                r.request().method()==='POST')
+            await button('Record release').click()
+            const response=await decision
+            if(response.ok()){
+                assert.equal(response.status(),expectedStatus)
+                return
+            }
+            assert.equal(response.status(),409)
+            await page.getByText(/Unconfirmed. Refresh/).waitFor()
+            const snapshot=page.waitForResponse(r=>r.url()===url+'/security' && r.request().method()==='GET')
+            await button('Refresh cases').click()
+            const id=new URL(response.url()).pathname.split('/')[2]
+            const item=(await (await snapshot).json()).cases.find(c=>c.id===id)
+            assert.equal(item.state,'contained')
+            const denial=item.timeline.filter(e=>e.action==='denied').at(-1)
+            assert.ok(denial,'Missing denial in case timeline')
+            if(denial.reason==='Recovery feed unavailable' && !process.env.CAPTURE_TOUR){
+                await page.getByText(/denied Recovery feed unavailable/).last().waitFor()
+                continue
+            }
+            assert.equal(denial.reason,'release denied')
+            assert.equal(expectedStatus,409)
+            await page.getByText(/denied release denied/).waitFor()
+            return
+        }
+        assert.fail('Recovery feed unavailable for three release checks')
+    }
+    await releaseWithReadyFeed(409)
     await followUp()
     await button('Refresh cases').click()
     await page.getByText(/4 kW solar/).waitFor()
     await capture('reading')
     await page.getByLabel('Private note').fill('Meter recalibrated and ledger reviewed.')
-    await button('Record release').click()
+    await releaseWithReadyFeed(200)
     await page.getByText(/release Calibration verified/).waitFor()
     await capture('release')
     await button('Sign out').click()
