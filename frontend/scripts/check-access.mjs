@@ -100,6 +100,8 @@ try {
         .getByRole('button').filter({hasText:'Node 0 ·'}).filter({hasText:/capacity/i}).click()
     let followUp
     for (const { role, password } of users) {
+        const initialCases = role === 'analyst'
+            ? page.waitForResponse(r => new URL(r.url()).pathname === '/security') : null
         await login(role, password)
         await button('Sign out').waitFor()
         if (role === 'prosumer') {
@@ -148,7 +150,19 @@ try {
             await button('reset').click()
             await page.getByText('reset · cleared').waitFor()
         } else {
-            await page.getByText(/No assigned cases/).waitFor()
+            // Market volume or price alerts may already exist before the meter drill.
+            const overview = await initialCases
+            assert.equal(overview.status(), 200)
+            const { cases } = await overview.json()
+            assert.ok(Array.isArray(cases))
+            const incidents = page.getByRole('navigation', { name:'Incidents' }).getByRole('button')
+            if (cases.length === 0) {
+                await page.getByText(/No assigned cases/).waitFor()
+            } else {
+                await incidents.first().waitFor()
+                assert.equal(await incidents.count(), cases.length)
+                assert.equal(await incidents.filter({hasText:/capacity/i}).count(), 0)
+            }
             const store = database.createStore(pg.connectionString)
             try {
                 const { publicKey, privateKey } = generateKeyPairSync('ed25519')
@@ -171,6 +185,7 @@ try {
             } finally { await store.close() }
             await button('Refresh cases').click()
             await selectMeterCase()
+            assert.equal(await incidents.filter({hasText:/capacity/i}).count(), 1)
             await page.getByText(/28 kW solar/).waitFor()
             await page.getByLabel('Private note').fill('Compare adjacent meters and inspect calibration history.')
             await button('Record investigate').click()
