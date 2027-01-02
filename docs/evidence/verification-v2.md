@@ -1,9 +1,9 @@
 # Gridium v2 verification against the 15-phase plan
 
 **Decision.** The local synthetic demonstration is reproducible. Final independent acceptance remains open.
-This review starts at GridiumV2 `179b15d`. The [tested code](https://github.com/YashPandit09/GridiumV2/commit/ddf23f1)
-includes the fixes and measurement tools. The [packaged release checks](https://github.com/YashPandit09/GridiumV2/actions/runs/53164929448)
-and [contract checks](https://github.com/YashPandit09/GridiumV2/actions/runs/53164929365) passed at `ce63305`.
+This review starts at GridiumV2 `179b15d`. The [tested code](https://github.com/YashPandit09/GridiumV2/commit/7b43ed5)
+includes the fixes and measurement tools. The [packaged release checks](https://github.com/YashPandit09/GridiumV2/actions/runs/53168275523)
+and [contract checks](https://github.com/YashPandit09/GridiumV2/actions/runs/53168275459) passed at `7b43ed5`.
 The Live-Ai predecessor is a separate repository.
 
 | Phase | What was verified | Evidence or limit |
@@ -34,7 +34,7 @@ This comparison is separate from the 170-case settlement replay.
 ## Repeat the local checks
 
 Follow the [setup guide](../../README.md) with PostgreSQL tools, Chrome and the Python lab active.
-The final local counts were 122 engine, 40 gateway, 7 startup and 9 contract tests. Browser drills
+The final local counts were 123 engine, 42 gateway, 7 startup and 9 contract tests. Browser drills
 are counted separately. Four consecutive protected drills passed after the incident changes.
 A transient HTTP 503 was observed during review. The route now retries explicitly aborted transactions
 only. The original database error code was unavailable, so the precise cause remains unconfirmed.
@@ -42,6 +42,7 @@ only. The original database error code was unavailable, so the precise cause rem
 ```sh
 npm run lint --prefix frontend
 npm run build --prefix frontend
+node frontend/scripts/check-bundles.mjs
 npm test
 npm run analyze --prefix blockchain
 npm test --prefix blockchain
@@ -53,10 +54,10 @@ python experiments/verify_archive.py
 
 For the proof browser drill, follow [the fresh local deployment procedure](../proof-scope.md).
 For chart and queue sampling, use [the load harness](../../experiments/load.md).
-Vite still reports large chunks and Starlette warns about the test client's HTTP dependency.
+Starlette warns about the test client's HTTP dependency.
 The interface targets desktop browsers. Without WebGL, a keyboard-accessible list provides all 15 households.
 
-## Load rehearsal
+## Original load rehearsal
 
 [Raw observations](phase-14-load.ndjson.gz) and [summary](phase-14-load.json) cover a warmup, one,
 five and fifteen authenticated viewers and a 30-minute replay with two reconnects. Run ID
@@ -79,4 +80,31 @@ To recompute the summary, decompress the raw gzip to a temporary NDJSON file and
 simultaneous 3D dashboards or public network performance.
 
 The post-fix five-stage smoke run compared 174 fills from one snapshot, with 174 unique commands
-and deliveries and zero mismatches. Only the short test was repeated after the counting change.
+and deliveries and zero mismatches. A new full-length run follows below.
+
+
+## Telemetry and bundle retest
+
+The engine retains eight completed snapshots in memory. If a gateway poll skips a step,
+the gateway requests the missing range and validates each frame before publication. A reconnecting
+viewer supplies the last accepted run and step. The gateway applies the current session's role filter
+to each resumed frame. The original 1.5-second freshness limit still applies. A long outage can
+therefore produce a visible gap. Use stored history for older observations.
+
+The frontend now loads routes and feature libraries on demand. The largest production JavaScript
+chunk measured 377.11 kB. All 27 chunks passed the 500 kB budget, and the comparison view passed
+a browser check that watches for unexpected 3D, chain and market libraries. Vite's warning threshold
+is unchanged.
+
+The [retest summary](telemetry-retest.json) covers two independent runs. Each file can be
+decompressed and checked with the same `load_summary` function as the original rehearsal.
+
+- The [viewer stages](telemetry-viewers.ndjson.gz) completed with no gaps or duplicates.
+  The 15-viewer stage recorded 8,877 observations with p95 of 272 ms. This test uses
+  separate connections in one Chromium page. Its subsequent endurance stage was interrupted
+  before reconciliation and is excluded from the archive.
+- The [30-minute endurance repeat](telemetry-endurance.ndjson.gz) used a fresh lab and
+  `node frontend/scripts/load-lab.mjs --recheck`. It delivered 3,551 consecutive steps
+  from 25 through 3,575. After forced disconnects at steps 1,687 and 3,349 the viewer received
+  1,688 and 3,350 next. No ticks were missed or duplicated. All 357 chart checks matched,
+  including 309 full windows, and all 20,724 stored fills reconciled with no duplicates.

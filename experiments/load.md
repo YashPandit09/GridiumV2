@@ -7,7 +7,7 @@ Install `psutil` for resource sampling (tested with 7.2.2). Each full run writes
 
 - Temporary PostgreSQL, temporary engine journal, random service key and viewer password, online learning off.
 - One headless Chromium page holds one authenticated Socket.IO connection per viewer.
-- Stages after a 10 s warmup: one viewer for 120 s, five for 300 s, fifteen for 300 s, one for 1,800 s with a reconnect.
+- Stages after a 10 s warmup: one viewer for 120 s, five for 300 s, fifteen for 300 s, one for 1,800 s with forced 650 ms disconnects at 14 and 28 minutes. The viewer supplies its last received run and step when reconnecting. The harness fails on a skipped, duplicated or out-of-order step, including across reconnects.
 - Stops if available memory falls below 512 MiB. Budget: p95 engine-to-browser receipt below 1,000 ms at 15 viewers.
 
 ## What the numbers mean
