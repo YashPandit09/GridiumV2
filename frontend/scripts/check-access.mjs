@@ -42,7 +42,7 @@ try {
         await delay(200)
     }
     browser = await chromium.launch({ executablePath, headless: true })
-    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } })
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 920 } })
     page.setDefaultTimeout(12000)
     const errors = []
     page.on('response', r=>{

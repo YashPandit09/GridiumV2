@@ -56,12 +56,12 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
     const metric=(icon:'sun'|'bolt'|'battery',title:string,value:number,unit='kW')=>
         <div className={'reading '+icon}><Icon name={icon}/><div><small>{title}</small><strong>{nodes.length?two(value):'—'} <i>{unit}</i></strong></div></div>
     const explanation=[
-        'Each step spans 30 minutes. Select any home to inspect its solar output, demand and battery. Play the tour to follow a sale and a meter investigation.',
-        'Household 00 sold '+fill?.wh+' Wh. The pool credited '+two((fill?.credit??0)/10000)+' cents of simulated USDC. The '+fill?.fee+' Wh fee is included in the sale.',
-        'Household 00 reported 28 kW against a 6 kW rating. The analyst opened a calibration investigation. The grid still shows simulated generation.',
+        'Each step spans 30 minutes. Pins show net power in kW. Select any home to inspect its solar output, demand and battery. Play the tour to follow a sale and a meter investigation.',
+        'Household 00 sold '+fill?.wh+' Wh. The pool credited '+((fill?.credit??0)/10000).toFixed(3)+' cents of simulated USDC. The '+fill?.fee+' Wh fee is included in the sale.',
+        'Household 00 reported 28 kW against a 6 kW rating. The analyst disputed the reading and opened a calibration investigation. The grid still shows simulated generation.',
         blocked?'The gateway rejected this 100 Wh sale. No credit was issued. The physical grid kept running.':'An operator held new settlements for Household 00. Other homes could still trade.',
         decision==='denied'?'Release denied. The operator needs a new signed reading and reconciled balances.':'A fresh signed reading of 4 kW arrived. Trading stays paused until the operator verifies recovery.',
-        'The operator verified calibration and released the hold. The rejected sale stays rejected. Any new sale needs a new order.',
+        'The operator verified calibration, reconciled balances and released the hold. The rejected sale stays rejected. Any new sale needs a new order.',
         'The analyst closed the case as a sensor fault. In a separate 80-case study, enforcement cut incorrect settlement from 25 to 0 Wh per disputed case, while holding 10 legitimate trades. DDPG left 9.35 more kWh unmet per ordinary day than fixed fees (30 pairs).',
     ][chapter]
     return <section className={'tour'+(live?' live':'')} aria-label={live?'Live neighborhood':'Recorded neighborhood'}>
@@ -90,11 +90,11 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
                     {list?<div className="node-list" aria-label="Household readings">{nodes.map(n=><button key={n.nodeId} aria-pressed={selected===n.nodeId} onClick={()=>setSelected(n.nodeId)}>
                         <b>Household {n.nodeId}</b> {two(n.generationKW)} kW solar · {two(n.loadKW)} kW load · {two(n.socPct)}% charge
                     </button>)}</div>:<Suspense fallback={<p role="status">Preparing neighborhood…</p>}>
-                        <District readings={nodes} selected={selected} select={setSelected} held={held} flow={flow}
+                        <District readings={nodes} selected={selected} select={setSelected} held={held} flow={flow} delivery={live?live.sale:fill?.deliveryId}
                             focus={focus} reset={reset} motion={motion} interval={live?undefined:state.interval} fallback={()=>setList(true)}/>
                     </Suspense>}
                 </div>
-                <div className="map-key"><span>Surplus</span><span>Deficit</span><span>Market fill</span>
+                <div className="map-key"><span>Surplus</span><span>Deficit</span><span>Market fill</span><span>Market pool</span>
                     <button aria-pressed={!motion} onClick={()=>setMotion(!motion)}>{motion?'Reduce motion':'Enable motion'}</button></div>
             </div>
             <aside>

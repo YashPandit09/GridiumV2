@@ -45,6 +45,7 @@ export default function MobileGuard({ children }: { children: ReactNode }) {
                                 {step === highlights.length - 1 ? 'Start over' : 'Next step'}
                             </button>
                         </nav>
+                        <a className="block text-teal-300" href="/tour">Explore the 3D neighborhood →</a>
                         <p className="text-sm text-slate-400">Read-only sample. Open Gridium on a wider screen for the interactive dashboard.</p>
                     </div>
                 </main>

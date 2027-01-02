@@ -5,7 +5,7 @@ import type { Reading } from '../../tour.mjs'
 
 type Props = {
     readings: Reading[], selected: number, select: (id:number)=>void,
-    held: boolean, flow: number | null, focus: boolean, reset: number, motion: boolean,
+    held: boolean, flow: number | null, delivery?:string, focus: boolean, reset: number, motion: boolean,
     fallback: ()=>void, interval?:number
 }
 const lots = [9,0,1,2,3,4,5,6,7,8,10,11,12,13,15].map(i=>({
@@ -38,6 +38,7 @@ function build(root:HTMLDivElement, update:()=>Props) {
     const cylinder=new T.CylinderGeometry(.5,.5,1,24)
     const groups=new Map<T.BufferGeometry,{matrices:T.Matrix4[],colors:T.Color[]}>()
     const dummy=new T.Object3D()
+    let contextOnly=false
     const shape=(geo:T.BufferGeometry,c:number,x:number,y:number,z:number,w:number,h:number,d:number,rz=0,ry=0)=>{
         let group=groups.get(geo)
         if(!group){group={matrices:[],colors:[]};groups.set(geo,group)}
@@ -46,7 +47,7 @@ function build(root:HTMLDivElement, update:()=>Props) {
         dummy.scale.set(w,h,d)
         dummy.updateMatrix()
         group.matrices.push(dummy.matrix.clone())
-        group.colors.push(new T.Color(c))
+        group.colors.push(contextOnly?new T.Color(0x394c64):new T.Color(c))
     }
     const box=(...a:Parameters<typeof shape> extends [unknown,...infer R]?R:never)=>shape(cube,...a)
     // A cutaway base, street grid and sidewalks.
@@ -86,6 +87,7 @@ function build(root:HTMLDivElement, update:()=>Props) {
     const selection=ring(1.42,mint)
     const paths:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>[]=[]
     lots.forEach(({x,z},i)=>{
+        contextOnly=update().interval===undefined && i!==update().selected
         const h=.82+(i%3)*.075
         positions.push(new T.Vector3(x,h+1.02,z))
         box(0x859eaa,x,.065,z,3.42,.095,2.77)
@@ -115,12 +117,12 @@ function build(root:HTMLDivElement, update:()=>Props) {
         tree(x-1.26,z-.6,1.04+i%4*.1,i)
         tree(x-1.32,z+.41,.71+i%3*.13,i+1)
         tree(x+1.29,z-.67,.75+i%5*.12,i)
+        contextOnly=false
         const point=new T.Vector3(x,.19,z+1.25)
         const bend=new T.Vector3(x,.19,z+1.61)
         const corner=new T.Vector3(0,.19,bend.z)
-        const end=new T.Vector3(0,.19,0)
         const line=new T.CurvePath<T.Vector3>()
-        line.add(new T.LineCurve3(point,bend));line.add(new T.LineCurve3(bend,corner));line.add(new T.LineCurve3(corner,end))
+        line.add(new T.LineCurve3(point,bend));line.add(new T.LineCurve3(bend,corner))
         const path=new T.Mesh(new T.TubeGeometry(line,100,.022,4,false),new T.MeshBasicMaterial())
         scene.add(path);paths.push(path)
     })
@@ -191,7 +193,7 @@ function build(root:HTMLDivElement, update:()=>Props) {
             selection.position.set(lots[selected].x,.205,lots[selected].z)
             selection.material.color.set(held&&selected===0?amber:mint)
             sun.position.x=-12*Math.cos(Math.PI*(props.interval??12)/24)
-            if(flow!==null && previous?.flow!==flow){
+            if(flow!==null && previous?.delivery!==props.delivery){
                 started=now
                 const {x,z}=lots[flow]
                 curve=new T.QuadraticBezierCurve3(new T.Vector3(x,1.8,z),new T.Vector3(x/2,4.6,z/2),core.position)
@@ -214,8 +216,10 @@ function build(root:HTMLDivElement, update:()=>Props) {
             }
             previous=props;changed=true
         }
-        if(!changed && (!motion || now-last<33))return
-        if(motion)core.rotation.y=now*.0004
+        // Keep the live workspace idle between telemetry updates and actual deliveries.
+        const animate=motion && (props.interval!==undefined || (flow!==null && now-started<2300))
+        if(!changed && (!animate || now-last<20))return
+        if(animate)core.rotation.y=now*.0004
         if(curve && flow!==null)dot.position.copy(curve.getPoint(motion?Math.min(1,(now-started)/2200):.5))
         if(changed)labels.forEach((label,i)=>{
             const p=positions[i].clone().project(camera)
@@ -247,12 +251,15 @@ export default function District(props:Props) {
         catch {queueMicrotask(()=>setFailed(true))}
     },[failed])
     useEffect(()=>{if(failed)props.fallback()},[failed,props])
+    const active=props.readings.find(n=>n.nodeId===props.selected)
+    const net=active?active.generationKW-active.loadKW:0
     return <div className="district" ref={root}>
         {lots.map((_,id)=><button type="button" data-pin={id} key={id}
             aria-label={'Inspect household '+id} aria-pressed={id===props.selected}
             disabled={!props.readings.some(n=>n.nodeId===id)}
             onClick={()=>props.select(id)}>
             {id===0&&props.held?'🔒 ':''}{String(id).padStart(2,'0')}
+            {id===props.selected&&active&&<span>{net>0?'↗':net<0?'↙':'='} {Math.abs(net).toFixed(2)} kW</span>}
         </button>)}
     </div>
 }

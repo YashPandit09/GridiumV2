@@ -18,7 +18,7 @@ const field = 'block w-full rounded-lg bg-slate-950 border border-slate-600 p-3 
 const button = 'rounded-lg bg-sky-300 text-slate-950 font-semibold px-4 py-2 hover:bg-sky-200 disabled:opacity-50'
 
 type Session = { userId: string, token: string, csrfToken: string, expiresAt: string, role: string, nodeId: number | null }
-type Frame = { step: number, runId: string, feeBps?: number, nodes?: typeof fixture.nodes, energyWh?: number, stableMinor?: number }
+type Frame = { timestamp:number, step: number, runId: string, feeBps?: number, nodes?: typeof fixture.nodes, energyWh?: number, stableMinor?: number }
 type Identity = { sessions: { userId: string, role: string, sessionId: string }[], events: { eventId: string, type: string, actor: string }[] }
 
 class RejectedOrder extends Error {
@@ -110,13 +110,20 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
         let previous: Frame | undefined
         connection.on('simulation_tick', (tick: Frame) => {
             if(previous && previous.runId===tick.runId && tick.step<=previous.step)return
-            const gap=session.userId==='gridium-visitor' && previous && previous.runId===tick.runId && tick.step!==previous.step+1
+            if(session.userId!=='gridium-visitor'){setFrame(tick);return}
+            const gap=previous && previous.runId===tick.runId && tick.step!==previous.step+1
             previous=tick
             clearTimeout(stale)
-            setFrame(gap?undefined:tick)
-            if(session.userId==='gridium-visitor') stale=setTimeout(()=>setFrame(undefined),10000)
+            const age=Date.now()-tick.timestamp
+            if(gap || !Number.isFinite(age) || age>=3000 || age < -3000){
+                setFrame(undefined)
+                setSale(undefined)
+                return
+            }
+            setFrame(tick)
+            stale=setTimeout(()=>{setFrame(undefined);setSale(undefined)},3000-Math.max(age,0))
         })
-        connection.on('feed_status', () => setFrame(undefined))
+        connection.on('feed_status', () => {setFrame(undefined);setSale(undefined)})
         connection.on('auth_revoked', close)
         connection.on('disconnect', close)
         connection.on('connect_error', close)
@@ -125,24 +132,33 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
 
     async function sell() {
         if (!frame || busy) return
+        if(session.userId==='gridium-visitor' && Date.now()-frame.timestamp>=3000)return
         setBusy(true)
+        setSale(undefined)
+        let submitted=false
         try {
             const terms = { side: 'energy_to_stable', amountIn: 100, minAmountOut: 1 }
             const q = await api<{ quoteId: string, step: number, runId: string }>('/quote', session, terms)
             if (q.runId!==frame.runId) { setNotice('Run changed. Request another quote.'); return }
             const commandId = crypto.randomUUID()
             setPending(commandId)
+            submitted=true
             const fill = await api<{ deliveryId: string }>('/execute-trade', session, {
                 ...terms, commandId, quoteId: q.quoteId, step: q.step, expectedRunId: q.runId, nodeId: session.nodeId,
             })
+            if (!fill.deliveryId?.startsWith('dlv-'+q.runId.slice(0,8)+'-')){
+                setNotice('Trade unconfirmed. Check the original order.')
+                return
+            }
             setPending(undefined)
-            if (fill.deliveryId) setSale({run:q.runId,id:fill.deliveryId})
+            setSale({run:q.runId,id:fill.deliveryId})
             setNotice('Filled · ' + fill.deliveryId)
         } catch (error) {
             if (error instanceof RejectedOrder) {
                 setPending(undefined)
                 setNotice('Rejected · ' + error.message + ' · ' + error.commandId)
-            } else setNotice('Trade unconfirmed. Check the original order before submitting another.')
+            } else if(!submitted) setNotice('Quote unavailable. No order was submitted.')
+            else setNotice('Trade unconfirmed. Check the original order before submitting another.')
         }
         finally { setBusy(false) }
     }
