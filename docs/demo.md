@@ -26,6 +26,19 @@ with a temporary port, use `node scripts/demo.mjs --check`.
 
 ## Hosted demo profile
 
+The optional [Render Blueprint](../render.yaml) is a paid fallback. The local launcher
+does not use it. Applying it creates billable infrastructure even with automatic deploys
+off. Check the current total for compute, PostgreSQL, storage and network before approval.
+The proposed Singapore configuration is sized for short supervised demos. It has no
+automatic history deletion. Monitor both 1 GB disks during use and stop the simulation
+before storage is exhausted. Idle volumes and databases can still incur charges.
+
+For an approved launch, select the reviewed revision in Render, check the proposed
+resources, apply the Blueprint and use its default HTTPS address. Configure private
+role credentials only if needed. Follow the sale and restart checks below. For recovery,
+suspend writes, snapshot both stores, restore a matching pair in isolation and run
+the [reconciliation checks](recovery.md) before switching traffic.
+
 Use a dedicated synthetic environment. The final Docker stage (`demo`) runs one writer,
 with the Python engine on loopback and the gateway on the provider's `PORT`. Use one replica,
 a private PostgreSQL database, a persistent volume mounted at `/data` and a TLS endpoint.

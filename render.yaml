@@ -1,0 +1,30 @@
+# Optional paid fallback. Applying this Blueprint provisions billable resources.
+services:
+  - type: web
+    name: gridium-v2-demo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 1c-2g
+    numInstances: 1
+    autoDeployTrigger: "off"
+    healthCheckPath: /ready
+    disk:
+      name: gridium-journal
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ENGINE_SHARED_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gridium-v2-db
+          property: connectionString
+databases:
+  - name: gridium-v2-db
+    region: singapore
+    plan: basic-256mb
+    postgresMajorVersion: "17"
+    diskSizeGB: 1
+    ipAllowList: []
