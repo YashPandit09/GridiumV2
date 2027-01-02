@@ -115,6 +115,8 @@ On Windows, `ai-engine\start.bat` runs the first command. Set `AI_ENGINE_URL` fo
 
 The [post-v2 plan](docs/post-v2-plan.md) covers independent review, production operations,
 DDPG evaluation and detector calibration.
+The [frontend and 3D plan](docs/frontend-3d-plan.md) maps the incident to a guided
+90-second replay, a live visitor workspace and browser acceptance checks.
 
 The **Risk** tab on the AMM floor shows simulated exposure and surveillance. The protected operator workspace adds controls. See the [Phase 13 market policy and drill results](docs/market-policy.md).
 
