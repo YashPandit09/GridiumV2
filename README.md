@@ -28,7 +28,12 @@ See the [15-phase verification report](docs/evidence/verification-v2.md), [72-se
 ## Try the interactive demo
 
 After [setup](#setup-clean-checkout), build the frontend and run `node scripts/demo.mjs`.
-Open [the local demo](http://127.0.0.1:18200) and select **Try the live demo**. Follow a
+Open [the local demo](http://127.0.0.1:18200) and press **Play replay** for the
+[90-second neighborhood tour](docs/frontend-3d-plan.md). Pick a roof number,
+drag the scene to orbit or switch to the household list. Use the slider's arrow
+keys to step through the investigation. The recording uses synthetic data.
+
+Select **Try the live demo** on the home page to enter the shared visitor account. Follow a
 real-time simulated household, sell 100 Wh and check the receipt. The launcher also creates
 temporary credentials for all six roles. See the [demo guide](docs/demo.md) for local
 and hosted operation.

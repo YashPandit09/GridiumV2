@@ -19,8 +19,16 @@ const icons={
 function Icon({name}:{name:keyof typeof icons}){
     return <svg width="18" height="18" viewBox="0 0 24 24" fill={name==='play'?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d={icons[name]}/></svg>
 }
-type Live={node?:Reading,run:string,step:number,sale?:string,controls:ReactNode}
+type Live={timestamp?:number,node?:Reading,run:string,step:number,sale?:string,controls:ReactNode}
 type Props={join?:()=>void, login?:()=>void, joining?:boolean, error?:string, live?:Live, exit?:()=>void}
+function FeedAge({timestamp}:{timestamp:number}){
+    const [now,setNow]=useState(Date.now)
+    useEffect(()=>{
+        const timer=setInterval(()=>setNow(Date.now()),500)
+        return ()=>clearInterval(timer)
+    },[])
+    return <span>{(Math.max(0,now-timestamp)/1000).toFixed(1)} s ago</span>
+}
 export default function Tour({join,login,joining,error,live,exit}:Props){
     const [seconds,setSeconds]=useState(0)
     const [playing,setPlaying]=useState(false)
@@ -32,6 +40,13 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
     const [motion,setMotion]=useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches)
     const state=project(seconds)
     const {chapter,fill,blocked,decision}=state
+    useEffect(()=>{
+        const current=document.querySelector<HTMLElement>('.tour nav [aria-current]')
+        if(current && current.parentElement){
+            const nav=current.parentElement
+            nav.scrollLeft+=current.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-current.offsetWidth)/2
+        }
+    },[chapter])
     const held=!live&&state.held
     const nodes=live?(live.node?[live.node]:[]):state.nodes
     const own=nodes.find(n=>n.nodeId===selected)
@@ -62,11 +77,11 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
         blocked?'The gateway rejected this 100 Wh sale. No credit was issued. The physical grid kept running.':'An operator held new settlements for Household 00. Other homes could still trade.',
         decision==='denied'?'Release denied. The operator needs a new signed reading and reconciled balances.':'A fresh signed reading of 4 kW arrived. Trading stays paused until the operator verifies recovery.',
         'The operator verified calibration, reconciled balances and released the hold. The rejected sale stays rejected. Any new sale needs a new order.',
-        'The analyst closed the case as a sensor fault. In a separate 80-case study, enforcement cut incorrect settlement from 25 to 0 Wh per disputed case, while holding 10 legitimate trades. DDPG left 9.35 more kWh unmet per ordinary day than fixed fees (30 pairs).',
+        'Sensor fault confirmed. Separate study of 170 cases (80 disputed) · incorrect settlement fell from 25 to 0 Wh per dispute, with 10 false holds. DDPG left 9.35 kWh/day more unmet than fixed fees (30 ordinary pairs).',
     ][chapter]
     return <section className={'tour'+(live?' live':'')} aria-label={live?'Live neighborhood':'Recorded neighborhood'}>
         <header>
-            <a className="wordmark" href="/"><svg viewBox="0 0 36 36" width="34" height="34" aria-hidden><path fill="#54efca" d="M18 1 34 10 18 19 2 10zM2 15l16 9 16-9v6l-16 9L2 21z"/><path fill="#3b94ff" d="m2 25 16 9 16-9v3l-16 8-16-8z"/></svg>Gridium</a>
+            <a className="wordmark" href={live?'#market':'/'}><svg viewBox="0 0 36 36" width="34" height="34" aria-hidden><path fill="#54efca" d="M18 1 34 10 18 19 2 10zM2 15l16 9 16-9v6l-16 9L2 21z"/><path fill="#3b94ff" d="m2 25 16 9 16-9v3l-16 8-16-8z"/></svg>Gridium</a>
             <div className="navtag"><span/>{live?'Live market':'Incident replay'}</div>
             <div className="tour-actions">
                 {exit&&<button onClick={exit}>Sign out</button>}
@@ -98,7 +113,7 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
                     <button aria-pressed={!motion} onClick={()=>setMotion(!motion)}>{motion?'Reduce motion':'Enable motion'}</button></div>
             </div>
             <aside>
-                <div className="run-line"><small>{live?(live.node?'Live feed':'Waiting / gap'):'Recorded'}</small><span>Step {step||'—'}</span></div>
+                <div className="run-line"><small>{live?(live.node?'Live feed':'Waiting / gap'):'Recorded'}</small>{live?.timestamp&&<FeedAge timestamp={live.timestamp}/>}<span>Step {step||'—'}</span></div>
                 <h2>{live?'Your telemetry':'Grid telemetry'}</h2>
                 <div className="metrics">
                     {metric('sun','Generation',total('generationKW'))}
@@ -115,7 +130,7 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
                     <small>{String(chapter+1).padStart(2,'0')} / 07 · {labels[chapter]}</small>
                     <p>{explanation}</p>
                     {chapter===1&&fill&&<code>Receipt {fill.deliveryId}<br/>−100 Wh · +{(fill.credit/1e6).toFixed(6)} USDC</code>}
-                    {blocked&&chapter<6&&<code>Rejected · Household 00 on hold · {blocked}</code>}
+                    {blocked&&chapter<6&&<code>Rejected · Household 00 · Settlement hold · {blocked}</code>}
                     {chapter===6&&<a href="https://github.com/YashPandit09/GridiumV2/blob/main/experiments/results/v2/results.md" target="_blank" rel="noreferrer">Paired difference −25 Wh · 95% CI −25 to −25 ↗</a>}
                 </div>}
                 <div className="run-id" title={run}>Run {run?.slice(0,8)||'—'} {live?'· Synthetic balances':'· Fee '+state.fee+' bps'}</div>
@@ -127,7 +142,7 @@ export default function Tour({join,login,joining,error,live,exit}:Props){
                 <button className="play" aria-label={active?'Pause replay':'Play replay'} onClick={()=>{if(seconds===90)seek(0);setPlaying(!active)}}><Icon name={active?'pause':'play'}/></button>
                 <button aria-label="Next chapter" disabled={chapter===6} onClick={()=>seek(chapters[chapter+1])}><Icon name="next"/></button>
                 <time>{stamp(seconds)} <span>/ 1:30</span></time>
-                <input aria-label="Incident time" type="range" min={0} max={90} value={seconds} onChange={e=>seek(Number(e.target.value))}/>
+                <input aria-label="Incident time" aria-valuetext={stamp(seconds)+' · '+labels[chapter]} type="range" min={0} max={90} value={seconds} onChange={e=>seek(Number(e.target.value))}/>
                 <select aria-label="Playback speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.5,1,2,4].map(x=><option key={x} value={x}>{x}×</option>)}</select>
             </div>
             <nav aria-label="Incident chapters">{labels.map((name,i)=><button key={name} aria-current={i===chapter?'step':undefined} onClick={()=>seek(chapters[i])}><span>{String(i+1).padStart(2,'0')}</span>{name}</button>)}</nav>

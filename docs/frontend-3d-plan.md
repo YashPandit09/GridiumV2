@@ -2,8 +2,39 @@
 
 **Goal.** In 90 seconds a reviewer should be able to explain where electricity was
 generated, what was traded, why one sale failed and what allowed trading to resume.
-This is a design and implementation plan. The current visitor demo already supports
-live telemetry, a simulated sale and receipt lookup. The guided scene is proposed work.
+
+## v2.1 preview
+
+Run the [local demo](../README.md) and open [the replay](http://127.0.0.1:18200/tour).
+The home page also offers visitor access. Only the live workspace can submit a
+synthetic sale. The visitor sees household 14 and neutral buildings for other lots.
+The market terminal below the scene lists receipts. It uses simulated balances.
+The diamond is an accounting pool. The solid arrows show net power at each home,
+without modeling a physical path between homes.
+
+The replay uses [a single recorded drill](../frontend/src/tour.json). It has a
+different order ID from the earlier walkthrough. Seek to 44 seconds for the
+rejection, 52 for the denied release and 59 for the follow-up. The final screen
+reports a separate experiment. The original dashboard and role-specific case
+review remain accessible. Select **Sign in** for the role login.
+
+### Validation on 2 January 2027
+
+A Lenovo 83GS with an RTX 3050 Laptop GPU ran Chrome 159.0.8154.113 using
+ANGLE Direct3D 11 at 1280 × 720. The full 1× replay had 4,373 intervals between
+WebGL clears over 90.54 seconds, averaging 48.3 draws/s with a 21.4 ms p95.
+Peak sampled JavaScript heap was 13.6 MiB. These measurements track scene
+submissions and JS memory only. They exclude GPU memory and display latency.
+
+To repeat, build the frontend, start the demo and open the tour. In a Chromium
+performance trace, count scene draws between play and the end at 1:30. For the
+above run a Playwright probe timestamped WebGL2 clear calls with performance.now()
+and sampled performance.memory.usedJSHeapSize with precise memory enabled.
+The browser suite also checks all seven stops, no replay writes, keyboard seeking
+and 15 list entries with WebGL disabled at 390 × 844. Run
+`node frontend/scripts/check-ui.mjs` and `node frontend/scripts/check-access.mjs`
+after building. An independent usability review is still open.
+
 
 ## Screen layout
 

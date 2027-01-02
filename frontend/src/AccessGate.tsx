@@ -171,10 +171,16 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
         } catch { setNotice('No confirmed result yet') }
     }
 
+    useEffect(()=>{
+        if(!pending && !busy)return
+        const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true}
+        window.addEventListener('beforeunload',warn)
+        return ()=>window.removeEventListener('beforeunload',warn)
+    },[pending,busy])
     const own = frame?.nodes?.find(n => n.nodeId === session.nodeId)
     if(session.userId==='gridium-visitor' && session.nodeId===14 && location.pathname==='/'){
         return <Suspense fallback={<p>Loading live market…</p>}>
-            <Tour live={{node:own,run:frame?.runId??'',step:frame?.step??0,
+            <Tour live={{timestamp:frame?.timestamp,node:own,run:frame?.runId??'',step:frame?.step??0,
                 sale:sale && sale.run===frame?.runId?sale.id:undefined,
                 controls:<>
                     {pending?<button onClick={check} disabled={busy}>Check original order</button>:
@@ -182,6 +188,7 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
                     <p role="status">{notice||(!own?'Waiting for a fresh update':'Simulator only · No real funds')}</p>
                     <a href="#market">Market &amp; receipts ↓</a>
                 </>}} exit={async()=>{
+                    if((pending||busy)&&!window.confirm('An order is unconfirmed. Sign out and leave this order behind?'))return
                     try {await api('/auth/logout',session,{})} catch { /* session ends locally */ }
                     close()
                 }}/>
