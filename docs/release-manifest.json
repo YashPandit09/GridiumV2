@@ -1,6 +1,6 @@
 {
   "releaseManifestVersion": 2,
-  "baseRevision": "65b2b27eb3eb4c11b3b6c52835277b40d0a61f71",
+  "baseRevision": "bddc210fc15c5bac1b8b56b2fa5fc72edf1438af",
   "schemaMigrations": [
     "001_core",
     "002_recovery",
@@ -21,7 +21,7 @@
     "backend/package-lock.json": "b38d58abe0756e916d539fdad556eb0094f54fd8ef6d3fb1a5115eff9cb09280",
     "frontend/package-lock.json": "399cb9f990a2ec4a3be05858a790f13ab32fb7c32050def48f4f15fd4d2a626a",
     "blockchain/package-lock.json": "acad9511310f932b05b297d88e752d89c9615c8f7dd65dd4e647b190bc951764",
-    "Dockerfile": "844413b08149956d594d5620c02adfc24281d5b29b62c60378483c41b667252b",
+    "Dockerfile": "d254d2f6b4d435a36a28e3fe0068a95ce11081eb6acad9eed23337aa0e65ddd4",
     "compose.yaml": "71107625f9a9ec478dc603b433c52bbdf325b567b8dc2f1924a6ab9f3e82b3e1",
     "backend/db/001_core.sql": "89779b1f7eff83fd350f8bc8191c58fb3ae2cdb0a8a6647c8f7a2c113e7145d6",
     "backend/db/002_recovery.sql": "c51d19638a801e1155cef6df2ebbc067472eb9486756748d112ba55698286f3b",
@@ -39,5 +39,5 @@
   ],
   "modelVersion": "ddpg-v2-synthetic-v3.1-s42-e6",
   "license": "Apache-2.0 for Gridium-owned code. See README.md for third-party exceptions.",
-  "rollbackArtifact": "rollback-179b15d on main, retained for 1 day"
+  "rollbackArtifact": "https://github.com/YashPandit09/GridiumV2/releases/tag/v2.0.0"
 }
