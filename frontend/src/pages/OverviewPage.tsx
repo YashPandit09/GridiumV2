@@ -94,6 +94,7 @@ export default function OverviewPage() {
         animate={{ opacity: showContent ? 1 : 0, y: showContent ? 0 : -20 }}
         transition={{ duration: 0.5, delay: 0.2 }}
       >
+        <a className="float-right text-teal-300" href="/tour">Watch the incident →</a>
         <p className="text-base font-semibold text-slate-200">Microgrid Network</p>
         <p className="text-[11px] text-slate-500">{activeNodes} households • simulation only</p>
       </motion.div>

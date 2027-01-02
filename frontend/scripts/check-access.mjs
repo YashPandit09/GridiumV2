@@ -80,6 +80,8 @@ try {
         await page.getByText(/Filled ·/).waitFor()
     }
     assert.equal((await fetch(url + '/auth/demo', {method:'POST'})).status, 403)
+    await page.goto(url+'/')
+    await page.getByRole('heading',{name:'Neighborhood grid'}).waitFor()
     const joining = page.waitForResponse(r => new URL(r.url()).pathname === '/auth/demo')
     await button('Try the live demo').click()
     const visitor = await (await joining).json()
@@ -96,6 +98,8 @@ try {
     await button('Try the live demo').waitFor()
     console.log('PASS interactive visitor, confirmed sale and account limits')
     assert.equal(await button('Sign out').count(), 0)
+    await button('Sign in').click()
+    await page.waitForURL(url+'/replay')
     const selectMeterCase = () => page.getByRole('navigation',{name:'Incidents'})
         .getByRole('button').filter({hasText:'Node 0 ·'}).filter({hasText:/capacity/i}).click()
     let followUp

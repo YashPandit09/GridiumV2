@@ -111,6 +111,40 @@ async function startStubServer() {
   }
 }
 
+async function checkTour(browser) {
+  const stub=await startStubServer()
+  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'})
+  const errors=[]
+  page.on('pageerror', e=>errors.push(e.message))
+  page.on('request',r=>{if(r.method()!=='GET')errors.push(r.method()+' '+r.url())})
+  try {
+    await page.goto(stub.url+'/tour')
+    await page.locator('.district canvas').waitFor({timeout:15000})
+    assert.equal(await page.locator('[data-pin]:enabled').count(),15)
+    await page.getByRole('button',{name:'Inspect household 12'}).click()
+    await page.locator('.home-data').getByText('Household 12').waitFor()
+    const time=page.getByRole('slider')
+    const jump=async s=>time.fill(String(s))
+    for(const [second,text] of [[0,'30 minutes'],[12,'Receipt dlv-'],[25,'28 kW'],[38,'held new settlements'],
+      [44,'Rejected ·'],[52,'Release denied'],[59,'signed reading'],[66,'verified calibration'],[78,'DDPG']]){
+      await jump(second)
+      await page.locator('.story').getByText(text).first().waitFor({timeout:4000})
+      assert.equal((await page.locator('[data-pin="0"]').innerText()).includes('🔒'),second>=38&&second<66)
+    }
+    await time.press('Home')
+    await page.getByRole('button',{name:'Play replay'}).click()
+    await page.waitForFunction(()=>document.querySelector('input[type=range]').valueAsNumber>0)
+    await page.getByRole('button',{name:'Pause replay'}).click()
+    await page.getByRole('button',{name:'List view'}).click()
+    await page.locator('.node-list').waitFor()
+    assert.deepEqual(errors,[])
+    console.log('PASS 3D incident replay, all chapters, keyboard seek, playback, no writes')
+  } finally {
+    await page.close()
+    await stub.close()
+  }
+}
+
 async function checkFallback(browser) {
   const stub = await startStubServer()
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -132,6 +166,15 @@ async function checkFallback(browser) {
     await page.getByText('Controlled experiments').waitFor({timeout:10000})
     assert.equal(scripts.some(path => /\/(three-core|three-renderer|ethers|recharts|market-chart)-/.test(path)), false,
       'Comparison must not fetch 3D, chain or trading bundles')
+    await page.setViewportSize({width:390,height:844})
+    await page.goto(stub.url+'/tour')
+    const homes=page.locator('.node-list button')
+    await homes.first().waitFor()
+    assert.equal(await homes.count(),15)
+    await homes.last().press('Enter')
+    await page.locator('.home-data').getByText('Household 14').waitFor()
+    assert.equal(await page.locator('.tour').evaluate(el=>el.scrollWidth<=el.clientWidth),true)
+    await page.setViewportSize({width:1280,height:800})
     stub.io.on('connection', socket => socket.emit('simulation_tick', makeTick(1, { soc: 0 })))
     await page.goto(stub.url + '/overview')
     const list = page.getByRole('region', { name: 'Household list' })
@@ -562,6 +605,7 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 try {
+  await checkTour(browser)
   await checkFallback(browser)
   await checkReplay(browser)
   await runStubChecks(browser)

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode, type 
 import { io, type Socket } from 'socket.io-client'
 import fixture from '../../fixtures/tick-v1.json'
 
+const Tour = lazy(() => import('./pages/Tour'))
 const SecurityPage = lazy(() => import('./pages/SecurityPage'))
 const LabPage = lazy(() => import('./pages/LabPage'))
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
@@ -94,17 +95,32 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
     const [socket, setSocket] = useState<Socket>()
     const [notice, setNotice] = useState('')
     const [busy, setBusy] = useState(false)
+    const [sale,setSale]=useState<{run:string,id:string}>()
+    useEffect(()=>{
+        if (!sale) return
+        const timer=setTimeout(()=>setSale(undefined),4000)
+        return ()=>clearTimeout(timer)
+    },[sale])
     const [pending, setPending] = useState<string>()
     useEffect(() => {
         const connection = io(base, { auth: { token: session.token }, transports: ['websocket'], reconnection: false })
         const timer = setTimeout(close, Math.max(0, Date.parse(session.expiresAt) - Date.now()))
         connection.on('connect', () => setSocket(connection))
-        connection.on('simulation_tick', setFrame)
+        let stale: ReturnType<typeof setTimeout>
+        let previous: Frame | undefined
+        connection.on('simulation_tick', (tick: Frame) => {
+            if(previous && previous.runId===tick.runId && tick.step<=previous.step)return
+            const gap=session.userId==='gridium-visitor' && previous && previous.runId===tick.runId && tick.step!==previous.step+1
+            previous=tick
+            clearTimeout(stale)
+            setFrame(gap?undefined:tick)
+            if(session.userId==='gridium-visitor') stale=setTimeout(()=>setFrame(undefined),10000)
+        })
         connection.on('feed_status', () => setFrame(undefined))
         connection.on('auth_revoked', close)
         connection.on('disconnect', close)
         connection.on('connect_error', close)
-        return () => { clearTimeout(timer); connection.removeAllListeners(); connection.disconnect() }
+        return () => { clearTimeout(stale); clearTimeout(timer); connection.removeAllListeners(); connection.disconnect() }
     }, [session, close])
 
     async function sell() {
@@ -113,12 +129,14 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
         try {
             const terms = { side: 'energy_to_stable', amountIn: 100, minAmountOut: 1 }
             const q = await api<{ quoteId: string, step: number, runId: string }>('/quote', session, terms)
+            if (q.runId!==frame.runId) { setNotice('Run changed. Request another quote.'); return }
             const commandId = crypto.randomUUID()
             setPending(commandId)
             const fill = await api<{ deliveryId: string }>('/execute-trade', session, {
                 ...terms, commandId, quoteId: q.quoteId, step: q.step, expectedRunId: q.runId, nodeId: session.nodeId,
             })
             setPending(undefined)
+            if (fill.deliveryId) setSale({run:q.runId,id:fill.deliveryId})
             setNotice('Filled · ' + fill.deliveryId)
         } catch (error) {
             if (error instanceof RejectedOrder) {
@@ -138,6 +156,24 @@ function Workspace({ session, close }: { session: Session, close: () => void }) 
     }
 
     const own = frame?.nodes?.find(n => n.nodeId === session.nodeId)
+    if(session.userId==='gridium-visitor' && session.nodeId===14 && location.pathname==='/'){
+        return <Suspense fallback={<p>Loading live market…</p>}>
+            <Tour live={{node:own,run:frame?.runId??'',step:frame?.step??0,
+                sale:sale && sale.run===frame?.runId?sale.id:undefined,
+                controls:<>
+                    {pending?<button onClick={check} disabled={busy}>Check original order</button>:
+                        <button className="go" onClick={sell} disabled={busy||!own}>Simulate sale of 100 Wh</button>}
+                    <p role="status">{notice||(!own?'Waiting for a fresh update':'Simulator only · No real funds')}</p>
+                    <a href="#market">Market &amp; receipts ↓</a>
+                </>}} exit={async()=>{
+                    try {await api('/auth/logout',session,{})} catch { /* session ends locally */ }
+                    close()
+                }}/>
+            <div id="market" className="mx-auto max-w-6xl p-6">
+                {frame&&<MarketTerminal key={frame.runId} runId={frame.runId} token={session.token} nodeId={14}/>}
+            </div>
+        </Suspense>
+    }
     return <div className="mx-auto max-w-6xl p-6 space-y-5">
         <header className="flex items-center gap-4 flex-wrap border-b border-slate-700 pb-5">
             <strong className="text-2xl">Gridium</strong>
@@ -221,6 +257,13 @@ export default function AccessGate({ children }: { children: ReactNode }) {
             setSession(next)
         } catch { setError('Sign-in failed. Only the sample is available.') }
         form.reset()
+    }
+    if (location.pathname==='/tour' || (mode==='protected' && demo && !session && location.pathname==='/')) {
+        return <main className="h-full overflow-auto bg-slate-950 text-slate-100">
+            <Suspense fallback={<p>Loading replay…</p>}>
+                {location.pathname==='/tour'?<Tour/>:<Tour join={joinDemo} joining={joining} error={error} login={()=>location.assign('/replay')}/>}
+            </Suspense>
+        </main>
     }
     if (mode === 'local') return children
     return <main className="h-full overflow-auto bg-slate-950 text-slate-100">
