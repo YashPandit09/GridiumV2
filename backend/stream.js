@@ -9,6 +9,7 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
     const swapIds = new Set()
     let failures = 0
     let pending = false
+    let processingMs = null
     const recent = []
     let latest
     let fault = 'Waiting for engine'
@@ -76,8 +77,10 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
     async function poll() {
         if (pending) return
         pending = true
+        let started
         try {
             const response = await engine.get('/tick', { timeout: 400 })
+            started = performance.now()
             const tick = adaptLegacy(response.data)
             if (!validate(tick) || tick.source !== 'engine') return fail('Invalid engine snapshot')
             const received = now()
@@ -106,6 +109,7 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
         } catch {
             fail('Engine unreachable')
         } finally {
+            if (started !== undefined) processingMs = performance.now() - started
             pending = false
         }
     }
@@ -161,7 +165,12 @@ function stream(io, engine, now = Date.now, { store = null, recovery = null, onS
         })
     }
 
-    return { poll, resume, command, stale, recordSwapEvent, isStorageHealthy: () => !store || storageHealthy }
+    // Most recent completed response, including validation, recovery and publication.
+    function diagnostics() {
+        return { processingMs, feedAgeMs: latest ? now() - Date.parse(latest.observedAt) : null }
+    }
+
+    return { poll, diagnostics, resume, command, stale, recordSwapEvent, isStorageHealthy: () => !store || storageHealthy }
 }
 
 module.exports = { stream }

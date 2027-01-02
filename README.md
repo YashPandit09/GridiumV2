@@ -21,7 +21,7 @@ Training creates a candidate checkpoint rather than pushing directly to live ser
 - Synthetic readings and simulated balances only. No power equipment, real money or customer data.
 - The trained DDPG controller did worse than a fixed fee in [controlled runs](experiments/results/v2/results.md).
 - The zero-knowledge proof covers one subtraction, not whether a reading is true.
-- No professional security audit, public deployment or license yet.
+- No professional security audit or public deployment.
 
 See the [15-phase verification report](docs/evidence/verification-v2.md), [72-second walkthrough](docs/evidence/incident.mp4), [demonstration guide](docs/demo.md), [case study](docs/case-study.md) and [release notes](docs/release.md).
 
@@ -31,7 +31,7 @@ Copy `.env.example` to `.env`, fill both values and run `docker compose up --bui
 
 ## Setup (clean checkout)
 
-Tested with Python 3.12, Node 22.14.0, npm, and PowerShell 7 (Windows PowerShell 5.1 works too). CPU PyTorch wheels are pinned for Windows x64 and Linux x64 in `requirements-lab.txt`. Ignore the older broad `requirements.txt` unless you need separate workflows.
+Tested with Python 3.12, Node 22.14.0, npm, and PowerShell 7 (Windows PowerShell 5.1 works too). CPU PyTorch wheels are pinned for Windows x64 and Linux x64 in `requirements-lab.txt`. Both `requirements.txt` entry points use this same lock. The optional Python tick watcher needs `python-socketio[asyncio_client]` from the separate, unpinned `requirements-extras.txt`.
 
 ```sh
 git clone https://github.com/YashPandit09/GridiumV2.git
@@ -116,3 +116,10 @@ Open the AMM floor at `/amm` for executed prices, simulated quotes and household
 - Phase records: [P1](docs/evidence/phase-1.md) · [P2](docs/evidence/phase-2.md) · [P3](docs/evidence/phase-3.md) · [Review 2–3](docs/evidence/review-2-3.md) · [P4](docs/evidence/phase-4.md) · [P5](docs/evidence/phase-5.md) · [P6](docs/evidence/phase-6.md) · [P7](docs/evidence/phase-7.md)
 
 Originally created by the Live-Ai team (Shaunak Rane, Yash Pandit, and Sanket Deka). Historical `AegisGrid` identifiers remain in older imported files.
+
+## License
+
+Gridium-owned code is available under the [Apache License 2.0](LICENSE).
+Third-party code, libraries and datasets retain their own terms. The generated
+[snarkjs verifier](blockchain/contracts/EnergyProofVerifier.sol) carries its own GPL notice.
+See [data provenance](docs/data.md) for the source datasets and attribution.

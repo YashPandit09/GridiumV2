@@ -1,7 +1,8 @@
 {
     "name": "aegisgrid-blockchain",
+    "license": "Apache-2.0",
     "version": "1.0.0",
-    "description": "AegisGrid ERC-1155 AMM Smart Contracts",
+    "description": "Gridium ERC-1155 AMM Smart Contracts",
     "scripts": {
         "proof:build": "node circuits/build.cjs",
         "proof:local": "hardhat run scripts/proof.js --network localhost",

@@ -78,7 +78,7 @@ const io = new Server(server, {
 if (process.send) process.on('message', message => {
     if (message !== 'sampleQueues' || !process.connected) return
     const depths = Array.from(io.sockets.sockets.values(), socket => socket.conn.writeBuffer.length)
-    process.send({ viewers: depths.length, queuedPackets: depths.reduce((a,b) => a+b, 0),
+    process.send({ ...feed.diagnostics(), viewers: depths.length, queuedPackets: depths.reduce((a,b) => a+b, 0),
         maxPerViewer: Math.max(0, ...depths) })
 })
 

@@ -1,7 +1,8 @@
 {
   "name": "aegisgrid-gateway",
+  "license": "Apache-2.0",
   "version": "1.0.0",
-  "description": "AegisGrid Node.js Socket.io Gateway (Phase 1)",
+  "description": "Gridium Node.js Socket.io Gateway (Phase 1)",
   "main": "index.js",
   "type": "commonjs",
   "scripts": {

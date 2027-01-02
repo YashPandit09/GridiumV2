@@ -256,3 +256,17 @@ test('a recent cached tick cannot revive a disconnected feed', async () => {
     await lab.api.poll()
     lab.api.resume({runId:'lab',step:2},()=>assert.fail('published during outage'))
 })
+
+test('private load diagnostics keep aging the last valid observation through an outage', async () => {
+    const lab = setup()
+    assert.deepEqual(lab.api.diagnostics(), { processingMs: null, feedAgeMs: null })
+    await lab.poll(sample(1))
+    lab.advance(250)
+    const stats = lab.api.diagnostics()
+    assert.equal(stats.feedAgeMs, 250)
+    assert.ok(Number.isFinite(stats.processingMs) && stats.processingMs >= 0)
+    lab.engine.get = async () => { throw Error('offline') }
+    await lab.api.poll()
+    lab.advance(1500)
+    assert.deepEqual(lab.api.diagnostics(), { ...stats, feedAgeMs: 1750 })
+})

@@ -1,7 +1,13 @@
 # Phase 14 bounded load test
 
 Script: `frontend/scripts/load-lab.mjs` with `PYTHON` and `CHROME_PATH` set, run from the repository root.
-Install `psutil` for resource sampling (tested with 7.2.2). Each full run writes a new `reports/load-<timestamp>/load.ndjson`. `--smoke` runs a short version into `reports/smoke`.
+Install the sampler with `python -m pip install -r requirements-load.txt`. Each full run writes a new `reports/load-<timestamp>/load.ndjson`. `--smoke` runs a short version into `reports/smoke`.
+
+The private IPC sample in `queues` includes the total and maximum per-viewer write queue,
+`feedAgeMs` since the latest accepted observation, and `processingMs` for the last completed
+gateway response. Processing starts when the engine response arrives and includes validation,
+recovery and publication when applicable. A duplicate poll can be cheaper than a new tick.
+Older archived runs predate these timing fields.
 
 ## Setup
 

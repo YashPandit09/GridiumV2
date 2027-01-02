@@ -14,21 +14,27 @@
   },
   "containerImageDigests": "See image-digests.txt in the compose-images artifact of gridiumChecks. Local image IDs are recorded when a registry digest is unavailable.",
   "fileSha256": {
-    "requirements-lab.txt": "025d5f530b6c4b471607dead0d02d67375b8f771f412dcf87ff771b4e02705be",
-    "backend/package-lock.json": "be5bb6bbcd145bf83b70a7bd379c56122085f297fe912b190fe684147bbfd525",
-    "frontend/package-lock.json": "2d259a23a35b598a2ccdabf07a98a2bb4f81fd7363478cf465ef10209ce265fc",
-    "blockchain/package-lock.json": "3a6c87c4eb8314b36012798c68ca75b6b8d87e70002145e0f7048167b7d93dcc",
+    "requirements-lab.txt": "816e383736b8f5bf0340a5a60b481b42a3451fb2f52bcf6f150a15af72dbd679",
+    "backend/package-lock.json": "b38d58abe0756e916d539fdad556eb0094f54fd8ef6d3fb1a5115eff9cb09280",
+    "frontend/package-lock.json": "399cb9f990a2ec4a3be05858a790f13ab32fb7c32050def48f4f15fd4d2a626a",
+    "blockchain/package-lock.json": "acad9511310f932b05b297d88e752d89c9615c8f7dd65dd4e647b190bc951764",
     "Dockerfile": "844413b08149956d594d5620c02adfc24281d5b29b62c60378483c41b667252b",
     "compose.yaml": "71107625f9a9ec478dc603b433c52bbdf325b567b8dc2f1924a6ab9f3e82b3e1",
     "backend/db/001_core.sql": "89779b1f7eff83fd350f8bc8191c58fb3ae2cdb0a8a6647c8f7a2c113e7145d6",
     "backend/db/002_recovery.sql": "c51d19638a801e1155cef6df2ebbc067472eb9486756748d112ba55698286f3b",
-    "backend/db/003_security.sql": "849026b36a6d87b79c5f2572edc2ed66b14af76e07dcdec5a7d067664c496640"
+    "backend/db/003_security.sql": "849026b36a6d87b79c5f2572edc2ed66b14af76e07dcdec5a7d067664c496640",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "requirements-load.txt": "34888ca395288c0b4f3ba63c32ddfa72da4711562883488ba5909854a03a7dc8",
+    "requirements-security.txt": "e0fd166b4b70749a5e7776d1827b152eda3b2b68b2f3b1abfc8f2625d3a7eae4",
+    "requirements-checks.txt": "1859a8e9d79139c186905379286412daff5877d3c3c35caf0493ffaf2672e34d",
+    "docs/evidence/incident.mp4": "be90d4839f18bb28064a9f2d8645a3e459954b551c4b39477fcd7e220c596616"
   },
   "walkthrough": "docs/evidence/incident.mp4",
   "ownerPending": [
-    "License selection by repository owners",
     "External independent reviewer walkthrough",
     "Per-author signed contribution statements linked to commits"
   ],
-  "modelVersion": "ddpg-v2-synthetic-v3.1-s42-e6"
+  "modelVersion": "ddpg-v2-synthetic-v3.1-s42-e6",
+  "license": "Apache-2.0 for Gridium-owned code. See README.md for third-party exceptions.",
+  "rollbackArtifact": "rollback-179b15d on main, retained for 1 day"
 }

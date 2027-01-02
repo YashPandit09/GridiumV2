@@ -2,7 +2,7 @@
 
 ## Reproduce from a fresh checkout
 
-Use the [install instructions](../README.md) with the two npm locks and requirements-lab.txt. Stop any Gridium launcher first. Use a clean checkout without model weights or circuit artifacts. Reserve the development ports and ports 18080/18081 for the static test. If the default gateway is busy, export PORT=18000. Do not use a production or shared service for flight checks.
+Use the [install instructions](../README.md) with the backend, frontend and blockchain npm locks and requirements-lab.txt. Stop any Gridium launcher first. Use a clean checkout without model weights or circuit artifacts. Reserve the development ports and ports 18080/18081 for the static test. If the default gateway is busy, export PORT=18000. Do not use a production or shared service for flight checks.
 
 Run from the root with the lab environment active. Build before testing. `npm test` runs the engine, gateway and startup suites. The final command separately checks the built UI with a local Chromium browser and its own short-lived lab. It uses ports 18100 and 18101 unless `PORT` or `AI_PORT` overrides them.
 

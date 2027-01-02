@@ -18,6 +18,17 @@ needs sign-in and HTTPS, and a forwarder shares its network namespace instead.
 
 **Rollback:** To revert from this release to the previous compatible revision (`179b15d`), stop writes, back up PostgreSQL (`pg_dump -Fc`) and the engine journal, verify restoration in isolation per [recovery.md](recovery.md), check out `179b15d` (schema-compatible with `001_core`–`003_security`), rebuild the frontend, and confirm `/health`, `/market-state`, and pending intents before reopening writes.
 
+## Retrieve a rollback build
+
+Successful Compose runs on main retain the two previously tested application images in
+`rollback-179b15d` for one day. The companion `compose-images` artifact contains
+`rollback-images.txt`, `rollback.sha256`, the release manifest, verification report and video.
+Extract both artifacts into one directory, run `sha256sum -c rollback.sha256`, then
+`docker image load -i rollback.tar.gz`. Compare the loaded IDs with `rollback-images.txt`.
+Use the tags `gridium-rollback-engine:179b15d` and `gridium-rollback-gateway:179b15d`
+as image overrides with the matching checkout and `--no-build` in an isolated environment.
+The archive excludes mounted volumes, secrets, database dumps and journals.
+
 ## Before presenting a build
 
 1. Record the commit, `requirements-lab.txt` and npm lockfiles, and image digests (`docker compose images`).
@@ -32,5 +43,9 @@ needs sign-in and HTTPS, and a forwarder shares its network namespace instead.
 - Hosted deployment, public capacity testing or a professional security audit.
 - Image digest pinning. Tags are pinned by version only.
 - Tracing or metrics dashboards. No measured question has needed them yet.
-- A license file. The owners have not chosen one, so do not redistribute.
-- `requirements.txt` and `ai-engine/requirements.txt` remain unpinned. Use `requirements-lab.txt`.
+
+## Source and dependencies
+
+Gridium-owned code uses [Apache 2.0](../LICENSE). See the [license scope](../README.md#license)
+for third-party exceptions. Both Python entry points install the same hash-checked CPU lab.
+Optional legacy tools in `requirements-extras.txt` are outside the release lock.

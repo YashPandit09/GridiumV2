@@ -46,5 +46,5 @@ repository digests. Rebuilding a source revision does not guarantee byte-identic
 
 - An independent reviewer should reproduce the case, name the rejected order, explain why it was blocked
   and identify the evidence used to release the hold.
-- Repository owners still need to choose a license. Contributors should confirm their individual claims
+- Gridium-owned code uses [Apache 2.0](../../LICENSE). Contributors should confirm their individual claims
   against the [commit history](../case-study.md).

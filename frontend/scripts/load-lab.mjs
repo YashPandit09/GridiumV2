@@ -128,6 +128,8 @@ try{
         const reply=once(server,'message',{signal:AbortSignal.timeout(5000)})
         server.send('sampleQueues')
         const [queues]=await reply
+        if(tier!=='warmup' && ![queues.processingMs,queues.feedAgeMs].every(Number.isFinite))
+            throw Error('Gateway timing sample unavailable')
         let replay
         if(tier==='endurance'){
             const {rows:[head]}=await store.pool.query('SELECT run_id,step FROM ticks ORDER BY step DESC LIMIT 1')
