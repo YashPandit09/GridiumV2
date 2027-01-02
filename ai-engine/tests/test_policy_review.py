@@ -156,7 +156,11 @@ def test_slow_actor_does_not_block_subsequent_decisions(first, monkeypatch):
 def test_rollback_and_held_out_guard(first, tmp_path):
     pointer = approve(first, tmp_path)
     def compare(seed):
-        result = evaluate_policies(seeds=[seed], manifest_path=pointer, allowed_dir=tmp_path)
+        # Compare model outputs on rollback without scheduler jitter. Live timeout
+        # behavior is covered by test_slow_actor_does_not_block_subsequent_decisions.
+        result = evaluate_policies(seeds=[seed], manifest_path=pointer, allowed_dir=tmp_path,
+                                   enforce_deadline=False)
+        assert result["deadlineEnforced"] is False
         actors = result["policies"]["ddpg"]
         assert actors["fallbackCount"] == 0
         trace = actors["episodes"][0]["trace"]

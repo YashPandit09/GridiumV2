@@ -84,7 +84,7 @@ python experiments/verify_archive.py
 
 For the proof browser drill, follow [the fresh local deployment procedure](../proof-scope.md).
 For chart and queue sampling, use [the load harness](../../experiments/load.md).
-Starlette warns about the test client's HTTP dependency.
+Starlette uses the pinned `httpx2` client. Engine CI treats Starlette deprecations as errors.
 The full dashboard targets desktop browsers. Phones have a read-only sample. Without WebGL, a keyboard-accessible list provides all 15 households.
 
 ## Original load rehearsal

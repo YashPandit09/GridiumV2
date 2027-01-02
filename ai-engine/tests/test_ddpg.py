@@ -163,6 +163,7 @@ def test_drift_summary_flags_sustained_shift():
 def test_held_out_comparison_exports_three_aligned_policies(tmp_path):
     out_file = tmp_path / "cmp.json"
     art = evaluate_policies(seeds=[100], manifest_path=tmp_path / "absent.json", output_path=out_file, include_traces=True)
+    assert art["deadlineEnforced"] is True
     assert out_file.exists()
     assert set(art["policies"].keys()) == {"fixed_134bps", "rule_based", "ddpg"}
     assert art["explorationDisabled"] is True

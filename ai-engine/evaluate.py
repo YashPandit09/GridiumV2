@@ -149,6 +149,7 @@ def evaluate_policies(
     output_path: str | Path | None = None,
     include_traces: bool = True,
     allowed_dir: str | Path | None = None,
+    enforce_deadline: bool = True,
 ) -> dict:
     held_out = seeds if seeds is not None else [100, 101, 102]
     if not held_out or len(set(held_out)) != len(held_out) or any(type(s) is not int or s < 0 for s in held_out):
@@ -171,7 +172,7 @@ def evaluate_policies(
     for name in policy_names:
         episodes = []
         for s in held_out:
-            ep = run_policy_episode(env, name, controller, seed=s)
+            ep = run_policy_episode(env, name, controller, seed=s, enforce_deadline=enforce_deadline)
             digests = [r["scenarioSha256"] for r in ep["trace"]]
             if scenarios.setdefault(s, digests) != digests:
                 raise RuntimeError("Exogenous scenarios diverged")
@@ -206,6 +207,7 @@ def evaluate_policies(
         "flexibleFraction": flexible_fraction,
         "explorationDisabled": True,
         "updatesDisabled": True,
+        "deadlineEnforced": enforce_deadline,
         "constraints": {
             "feeRangeBps": [10, 500],
             "authority": "recommend_fee_only",
