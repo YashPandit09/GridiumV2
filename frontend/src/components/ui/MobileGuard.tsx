@@ -1,89 +1,55 @@
-/**
- * MobileGuard.tsx
- * Shows a polished overlay on screens narrower than 768px.
- * Wrap around the main app in App.tsx.
- */
-import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useEffect, useState, type ReactNode } from 'react'
 
-export default function MobileGuard({ children }: { children: React.ReactNode }) {
-    const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches)
+// Read-only highlights from docs/evidence/case.json. Never connect to a live case here.
+const highlights = [
+    ['Capacity alert', 'The roof meter reported 28 kW. Its rating was 6 kW. An analyst opened a calibration investigation.'],
+    ['Settlement hold', 'An operator paused new trades for Household 0. Other households could keep trading.'],
+    ['Order rejected', 'Order “blocked” was rejected because of the incident hold. The 100 Wh sale never settled.'],
+    ['Release denied', 'The operator needed fresh, signed evidence before lifting the hold. Two release attempts failed.'],
+    ['Calibration verified', 'After a fresh 4 kW reading and calibration review, the operator released the hold. The analyst closed the case as a sensor fault. The rejected order stayed rejected.'],
+]
+
+export default function MobileGuard({ children }: { children: ReactNode }) {
+    const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches)
+    const [desktopStarted, setDesktopStarted] = useState(!mobile)
+    const [step, setStep] = useState(0)
 
     useEffect(() => {
-        const mq = window.matchMedia('(max-width: 767px)')
-        const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-        mq.addEventListener('change', handler)
-        return () => mq.removeEventListener('change', handler)
+        const query = window.matchMedia('(max-width: 767px)')
+        const update = () => {
+            setMobile(query.matches)
+            if (!query.matches) setDesktopStarted(true)
+        }
+        query.addEventListener('change', update)
+        return () => query.removeEventListener('change', update)
     }, [])
 
     return (
         <>
-            <AnimatePresence>
-                {isMobile && (
-                    <motion.div
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="Desktop required"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-6 px-8 text-center"
-                        style={{
-                            background: 'radial-gradient(ellipse at center, #0a0f1e 0%, #020408 100%)',
-                        }}
-                    >
-                        {/* Animated grid lines */}
-                        <div className="absolute inset-0 opacity-10"
-                            style={{
-                                backgroundImage: 'linear-gradient(rgba(99,102,241,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,0.4) 1px, transparent 1px)',
-                                backgroundSize: '40px 40px',
-                            }}
-                        />
-
-                        {/* Glowing icon */}
-                        <motion.div
-                            animate={{ rotate: [0, 10, -10, 0], scale: [1, 1.05, 1] }}
-                            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                            className="relative text-7xl"
-                            aria-hidden="true"
-                        >
-                            🖥️
-                            <motion.div
-                                className="absolute inset-0 rounded-full"
-                                animate={{ boxShadow: ['0 0 20px rgba(99,102,241,0.3)', '0 0 50px rgba(99,102,241,0.6)', '0 0 20px rgba(99,102,241,0.3)'] }}
-                                transition={{ duration: 2, repeat: Infinity }}
-                            />
-                        </motion.div>
-
-                        <div className="relative z-10 space-y-3">
-                            <h1 className="text-2xl font-bold text-white tracking-tight">
-                                Command Center
-                            </h1>
-                            <p className="text-slate-400 text-sm leading-relaxed max-w-xs">
-                                Gridium is a full-screen protocol terminal. Please rotate your device to landscape,
-                                or switch to a desktop browser for the full command center experience.
-                            </p>
-                        </div>
-
-                        {/* Rotate hint */}
-                        <motion.div
-                            animate={{ rotate: [0, 90, 0] }}
-                            transition={{ duration: 2, repeat: Infinity, repeatDelay: 1, ease: 'easeInOut' }}
-                            aria-hidden="true"
-                            className="text-4xl"
-                        >
-                            📱
-                        </motion.div>
-
-                        <p className="relative z-10 text-[11px] text-indigo-400 uppercase tracking-widest">
-                            Gridium · Autonomous Energy Protocol
-                        </p>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            {/* Always render children so state is maintained */}
-            <div className="h-full" aria-hidden={isMobile} inert={isMobile}>{children}</div>
+            {mobile && (
+                <main aria-label="Incident replay" className="fixed inset-0 z-50 overflow-y-auto bg-slate-950 text-slate-100">
+                    <div className="mx-auto max-w-md px-6 py-10 space-y-6">
+                        <p className="text-xs font-semibold tracking-widest uppercase text-sky-300">Gridium · Synthetic replay</p>
+                        <h1 className="text-3xl font-semibold tracking-tight">Household 0<br />Meter investigation</h1>
+                        <section aria-live="polite" aria-atomic="true" className="rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-4">
+                            <p className="text-sm text-sky-300">Step {step + 1} of {highlights.length}</p>
+                            <progress className="w-full h-2 accent-sky-400" aria-label="Replay progress" value={step + 1} max={highlights.length} />
+                            <h2 className="text-xl font-medium">{highlights[step][0]}</h2>
+                            <p className="text-slate-300 leading-relaxed">{highlights[step][1]}</p>
+                        </section>
+                        <nav aria-label="Replay steps" className="flex justify-between gap-4">
+                            <button className="px-5 py-3 rounded-xl border border-slate-600 disabled:opacity-40"
+                                disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>
+                            <button className="px-6 py-3 rounded-xl bg-sky-300 text-slate-950 font-semibold"
+                                onClick={() => setStep((step + 1) % highlights.length)}>
+                                {step === highlights.length - 1 ? 'Start over' : 'Next step'}
+                            </button>
+                        </nav>
+                        <p className="text-sm text-slate-400">Read-only sample. Open Gridium on a wider screen for the interactive dashboard.</p>
+                    </div>
+                </main>
+            )}
+            {desktopStarted && <div className="h-full" hidden={mobile} inert={mobile}>{children}</div>}
         </>
     )
 }

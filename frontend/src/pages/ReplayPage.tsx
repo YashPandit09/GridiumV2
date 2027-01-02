@@ -65,6 +65,13 @@ interface ReplayBundle {
     }
 }
 
+const PAGE_SIZE = 50
+
+async function checkedJson(response: Response) {
+    if (!response.ok) throw new Error('History unavailable')
+    return response.json()
+}
+
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
     return (
         <div className={`rounded-2xl border p-5 ${className}`} style={{ background: '#171A21', borderColor: '#2A2E39' }}>
@@ -76,6 +83,10 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
 export default function ReplayPage({ token }: { token?: string }) {
     const selected = useGridStore(s => s.source)
     const source = token ? 'engine' : selected
+    return <RunHistory key={token || source} source={source} token={token} />
+}
+
+function RunHistory({ source, token }: { source: string, token?: string }) {
     const [exportError, setExportError] = useState(false)
 
     async function download(format: string) {
@@ -96,6 +107,9 @@ export default function ReplayPage({ token }: { token?: string }) {
     const [selectedRun, setSelectedRun] = useState<string>('')
     const [sourceFilter, setSourceFilter] = useState<string>('all')
     const [replay, setReplay] = useState<ReplayBundle | null>(null)
+    const [failed, setFailed] = useState(false)
+    const [attempt, setAttempt] = useState(0)
+    const [page, setPage] = useState(0)
     const [cursorIdx, setCursorIdx] = useState(0)
     const [playing, setPlaying] = useState(false)
     const [speed, setSpeed] = useState(1)
@@ -104,7 +118,7 @@ export default function ReplayPage({ token }: { token?: string }) {
         if (source !== 'engine') return
         let cancelled = false
         fetch(`${GATEWAY_URL}/storage-status`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
-            .then(async res => res.json())
+            .then(checkedJson)
             .then(data => {
                 if (cancelled) return
                 if (!data.configured) {
@@ -112,12 +126,13 @@ export default function ReplayPage({ token }: { token?: string }) {
                 } else if (!data.healthy) {
                     setStorageState('offline')
                 } else {
-                    setStorageState('ready')
                     return fetch(`${GATEWAY_URL}/history/runs`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
-                        .then(r => r.json())
+                        .then(checkedJson)
                         .then(d => {
                             if (cancelled) return
-                            const list = Array.isArray(d.runs) ? d.runs : []
+                            if (!Array.isArray(d.runs)) throw new Error('Missing run list')
+                            setStorageState('ready')
+                            const list = d.runs
                             setRuns(list)
                             if (list.length > 0) setSelectedRun(prev => prev || list[0].runId)
                         })
@@ -131,16 +146,19 @@ export default function ReplayPage({ token }: { token?: string }) {
         if (source !== 'engine' || storageState !== 'ready' || !selectedRun) return
         let cancelled = false
         fetch(`${GATEWAY_URL}/history/replay/${encodeURIComponent(selectedRun)}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
-            .then(res => (res.ok ? res.json() : null))
+            .then(checkedJson)
             .then((data: ReplayBundle | null) => {
-                if (cancelled || !data) return
+                if (cancelled) return
+                if (data?.run?.runId !== selectedRun || !Array.isArray(data.ticks) || !Array.isArray(data.events)) {
+                    throw new Error('Invalid replay')
+                }
                 setReplay(data)
                 setCursorIdx(0)
                 setPlaying(false)
             })
-            .catch(() => { if (!cancelled) setReplay(null) })
+            .catch(() => { if (!cancelled) setFailed(true) })
         return () => { cancelled = true }
-    }, [source, storageState, selectedRun, token])
+    }, [source, storageState, selectedRun, token, attempt])
 
     useEffect(() => {
         if (!playing || !replay || replay.ticks.length === 0) return
@@ -215,7 +233,15 @@ export default function ReplayPage({ token }: { token?: string }) {
                     <Card>
                         <div className="flex flex-wrap items-center justify-between gap-4">
                             <div className="flex flex-wrap items-center gap-3">
-                                <select aria-label="Select run" value={selectedRun} onChange={e => setSelectedRun(e.target.value)}
+                                <select aria-label="Select run" value={selectedRun} onChange={e => {
+                                    setPlaying(false)
+                                    setReplay(null)
+                                    setFailed(false)
+                                    setExportError(false)
+                                    setSourceFilter('all')
+                                    setPage(0)
+                                    setSelectedRun(e.target.value)
+                                }}
                                     className="text-xs px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 font-mono">
                                     {runs.length === 0 && <option value="">No recorded runs</option>}
                                     {runs.map(r => (
@@ -235,7 +261,7 @@ export default function ReplayPage({ token }: { token?: string }) {
                                     <option value={2}>2×</option>
                                     <option value={4}>4×</option>
                                 </select>
-                                <select aria-label="Source filter" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}
+                                <select aria-label="Source filter" value={sourceFilter} onChange={e => { setPage(0); setSourceFilter(e.target.value) }}
                                     className="text-xs px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200">
                                     <option value="all">All sources</option>
                                     <option value="engine">engine</option>
@@ -246,7 +272,13 @@ export default function ReplayPage({ token }: { token?: string }) {
                                 </select>
                             </div>
                             {exportError && <p role="alert">Export unavailable</p>}
-                            {selectedRun && (
+                            {selectedRun && !replay && (failed ? (
+                                <p role="alert" className="text-sm text-amber-300">
+                                    Could not load this run.{' '}
+                                    <button className="underline" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>Retry replay</button>
+                                </p>
+                            ) : <p role="status">Loading replay…</p>)}
+                            {replay && (
                                 <div className="flex gap-2">
                                     <button onClick={() => download('json')}
                                         className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 text-sky-300 bg-slate-900">
@@ -287,9 +319,16 @@ export default function ReplayPage({ token }: { token?: string }) {
 
                     {currentTick && replay?.run.runId===selectedRun &&
                         <MarketTerminal key={selectedRun+':'+currentTick.step} runId={selectedRun} step={currentTick.step} token={token}/>}
-                    <Card>
+                    {replay && <Card>
                         <p className="text-sm font-bold text-slate-100 mb-3">Ordered Operational Events ({filteredEvents.length})</p>
-                        <div className="max-h-96 overflow-y-auto">
+                        {filteredEvents.length > PAGE_SIZE && (
+                            <nav aria-label="Event pages" className="flex items-center gap-4 mb-3 text-sm text-sky-300">
+                                <button disabled={!page} className="disabled:opacity-40" onClick={() => setPage(page - 1)}>Previous events</button>
+                                <span>Page {page + 1} of {Math.ceil(filteredEvents.length / PAGE_SIZE)}</span>
+                                <button disabled={(page + 1) * PAGE_SIZE >= filteredEvents.length} className="disabled:opacity-40" onClick={() => setPage(page + 1)}>Next events</button>
+                            </nav>
+                        )}
+                        <div key={sourceFilter + page} className="max-h-96 overflow-y-auto">
                             <table className="w-full text-left text-xs font-mono">
                                 <thead>
                                     <tr className="border-b border-slate-800 text-slate-400">
@@ -303,7 +342,7 @@ export default function ReplayPage({ token }: { token?: string }) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredEvents.map(ev => (
+                                    {filteredEvents.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(ev => (
                                         <tr key={ev.eventId} className="border-b border-slate-800/60 text-slate-200">
                                             <td className="py-1.5 pr-3">{ev.sequence}</td>
                                             <td className="py-1.5 pr-3">{ev.step}</td>
@@ -317,7 +356,7 @@ export default function ReplayPage({ token }: { token?: string }) {
                                 </tbody>
                             </table>
                         </div>
-                    </Card>
+                    </Card>}
                 </>
             )}
         </motion.div>

@@ -137,7 +137,22 @@ async function checkFallback(browser) {
     await list.waitFor({timeout:10000})
     assert.equal(await list.getByRole('link').count(), 15)
     await page.setViewportSize({width:390,height:844})
-    await page.getByRole('dialog', {name:'Desktop required'}).waitFor()
+    await page.getByRole('main', {name:'Incident replay'}).waitFor()
+    scripts.length = 0
+    await page.reload()
+    await page.getByText('Capacity alert', { exact: true }).waitFor()
+    const { timeline } = JSON.parse(fs.readFileSync(path.join(root, 'docs/evidence/case.json'), 'utf8'))
+    const order = timeline.find(entry => entry.action === 'blocked').orders[0]
+    for (const title of ['Settlement hold', 'Order rejected', 'Release denied', 'Calibration verified']) {
+      await page.getByRole('button', { name: 'Next step' }).click()
+      await page.getByRole('heading', { name: title }).waitFor()
+      if (title === 'Order rejected') {
+        await page.getByText('Order “' + order.command_id + '” was ' + order.status).waitFor()
+      }
+    }
+    await page.getByRole('button', { name: 'Start over' }).click()
+    await page.getByText('Capacity alert', { exact: true }).waitFor()
+    assert.equal(scripts.some(path => /three-core|three-renderer|market-chart/.test(path)), false)
     assert.equal(await list.count(), 0)
     await page.setViewportSize({width:1280,height:800})
     const link = list.getByRole('link').last()
@@ -147,6 +162,51 @@ async function checkFallback(browser) {
     await page.getByTestId('node-reading').waitFor()
     assert.deepEqual(errors, [])
     console.log('PASS offline comparison, unavailable WebGL, mobile guard and keyboard household navigation')
+  } finally {
+    await page.close()
+    await stub.close()
+  }
+}
+
+async function checkReplay(browser) {
+  const stub = await startStubServer()
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  try {
+    const runs = ['first', 'second'].map(runId => ({runId, tickCount:0, fillCount:0}))
+    const events = Array.from({length:51}, (_, index) => ({
+      sequence:index+1, eventId:'history-' + (index+1), source:index ? 'market' : 'engine',
+    }))
+    await page.route('**/storage-status', route => route.fulfill({json:{configured:true, healthy:true}}))
+    await page.route('**/history/runs', route => route.fulfill({json:{runs}}))
+    let attempt = 0
+    await page.route('**/history/replay/*', route => {
+      const second = route.request().url().endsWith('/second')
+      if (second && ++attempt === 1) return route.fulfill({status:503})
+      return route.fulfill({json:second && attempt > 2
+        ? {run:runs[1], ticks:[], events:[{eventId:'recovered'}]}
+        : {run:runs[0], ticks:[], events, sequenceGaps:[{from:52,to:53}]}})
+    })
+    await page.goto(stub.url + '/replay')
+    await page.getByTestId('replay-gap-banner').waitFor({timeout:10000})
+    assert.equal(await page.locator('tbody tr').count(), 50)
+    await page.getByRole('button', {name:'Next events'}).click()
+    await page.getByText('history-51').waitFor()
+    await page.getByLabel('Source filter').selectOption('engine')
+    await page.getByText('history-1', {exact:true}).waitFor()
+    await page.getByLabel('Select run').selectOption('second')
+    for (let i=0; i<2; i++) {
+      const retry = page.getByRole('button', {name:'Retry replay'})
+      await retry.waitFor()
+      assert.equal(await page.locator('tbody tr').count(), 0)
+      assert.equal(await page.getByText(/Export JSON/).count(), 0)
+      assert.equal(await page.getByTestId('replay-gap-banner').count(), 0)
+      await retry.click()
+    }
+    await page.getByText('recovered', {exact:true}).waitFor()
+    assert.deepEqual(errors, [])
+    console.log('PASS replay pagination, filtering, failed and mismatched runs, retry')
   } finally {
     await page.close()
     await stub.close()
@@ -502,6 +562,7 @@ const browser = await chromium.launch({
 })
 try {
   await checkFallback(browser)
+  await checkReplay(browser)
   await runStubChecks(browser)
   if (liveUrl) await runLiveChecks(browser, liveUrl)
 } finally {

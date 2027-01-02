@@ -28,6 +28,13 @@ It runs unattended and removes its lab when it ends. To walk through the same ca
 | 55–75 s | Fresh reading, release, auditor view | Release needs a new signed reading; the auditor sees no private values |
 | 75–90 s | Comparison page | Enforcement stopped the wrong settlements and also held valid trades; the learned fee did worse than the fixed one |
 
+## Phone replay
+
+Open the local dashboard below 768 pixels wide. The five-step read-only replay follows the
+[synthetic incident](evidence/case.json) from alert through closure. Use **Next step** to find
+the rejected order and the release decision. A phone-sized first visit skips the 3D dashboard
+and its live feed. Protected workspaces still require sign-in.
+
 ## Recorded walkthrough
 
 [Watch the 72-second captioned walkthrough](evidence/incident.mp4). This silent recording uses eight
